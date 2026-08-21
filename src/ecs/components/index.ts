@@ -71,16 +71,19 @@ export type Entity = {
     loreIndex?: number; // index into the data-pad lore table
   };
 
-  // Storm-spawn: crystalline creatures that drain O₂ on contact
+  // Storm-spawn: crystalline creatures that drain O₂ on contact (skitter)
+  // or lob corrosive bolts from range (spitter)
   creature?: {
+    kind: "skitter" | "spitter";
     hp: number;
     maxHp: number;
-    state: "burrow" | "hunt" | "telegraph" | "lunge" | "dying";
+    state: "burrow" | "hunt" | "telegraph" | "lunge" | "windup" | "dying";
     stateTime: number; // seconds in the current state
     speed: number;
     phase: number; // animation phase offset
     lungeDir?: { x: number; y: number; z: number };
     hitFlash: number; // seconds of damage flash remaining
+    spitCooldown?: number; // spitter: seconds until it can wind up again
   };
 
   // Hazard data
