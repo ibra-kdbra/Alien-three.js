@@ -317,16 +317,28 @@ async function bootstrap() {
     },
     // Test-only: arena state + a legit way to resolve a wave in scripts.
     async getCombat() {
-      const { aliveCreatureCount } = await import("./ecs/systems/CreatureSystem");
+      const { aliveCreatureCount, activeBoltCount } = await import("./ecs/systems/CreatureSystem");
       const { queries: q } = await import("./ecs/World");
       const { weaponDebug } = await import("./ecs/systems/WeaponSystem");
       const positions = q.creatures.entities
         .filter((c) => c.creature.state !== "dying")
         .map((c) => {
           const p = c.object3d.position;
-          return { x: p.x, y: p.y, z: p.z, state: c.creature.state, hp: c.creature.hp };
+          return {
+            x: p.x,
+            y: p.y,
+            z: p.z,
+            kind: c.creature.kind,
+            state: c.creature.state,
+            hp: c.creature.hp,
+          };
         });
-      return { alive: aliveCreatureCount(), positions, weapon: weaponDebug() };
+      return {
+        alive: aliveCreatureCount(),
+        bolts: activeBoltCount(),
+        positions,
+        weapon: weaponDebug(),
+      };
     },
     async killWave() {
       const { damageCreature } = await import("./ecs/systems/CreatureSystem");
