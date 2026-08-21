@@ -34,6 +34,17 @@ const DRAIN_RANGE = 1.7; // suit drain radius while hunting/lunging
 const DRAIN_RATE = 7.0; // O₂ per second on contact
 const MAX_ALIVE = 12;
 
+// Spitter: hangs back and lobs corrosive bolts — punishes standing still,
+// forces target-switching while skitters close in.
+const SPITTER_HP = 60; // two cutter hits
+const SPITTER_RANGE = 13.0; // stops approaching inside this
+const SPITTER_WINDUP = 0.8; // flare before the shot — the dodge cue
+const SPITTER_COOLDOWN = 2.6;
+const BOLT_SPEED = 15.0;
+const BOLT_HIT_RADIUS = 1.3;
+const BOLT_DAMAGE = 8; // O₂ per hit
+const BOLT_LIFE = 3.5;
+
 // Deterministic spawn placement (combat stays reproducible run-to-run)
 let seed = 4242;
 function rand() {
@@ -58,15 +69,17 @@ const _basisRight = new THREE.Vector3();
 const _matrix = new THREE.Matrix4();
 const UP = new THREE.Vector3(0, 1, 0);
 
-function buildBody(): THREE.Group {
+function buildBody(kind: "skitter" | "spitter"): THREE.Group {
   if (!shardGeo) shardGeo = new THREE.ConeGeometry(0.16, 0.85, 5);
   if (!coreGeo) coreGeo = new THREE.OctahedronGeometry(0.22, 0);
 
   const group = new THREE.Group();
+  const spitter = kind === "spitter";
 
+  // Skitter: violet crystal crown. Spitter: amber, taller, unmistakable.
   const shardMat = new THREE.MeshStandardMaterial({
-    color: 0x2b1b3d,
-    emissive: 0x7733cc,
+    color: spitter ? 0x3d2415 : 0x2b1b3d,
+    emissive: spitter ? 0xcc7722 : 0x7733cc,
     emissiveIntensity: 0.9,
     roughness: 0.25,
     metalness: 0.2,
@@ -74,31 +87,88 @@ function buildBody(): THREE.Group {
   });
   const coreMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    emissive: 0xcc66ff,
+    emissive: spitter ? 0xffaa33 : 0xcc66ff,
     emissiveIntensity: 2.4,
     roughness: 0.1,
     transparent: true, // fades out in the death shatter
   });
 
-  // A crown of leaning shards around a bright core — the planet's crystal
-  // motif turned predatory.
-  const shardCount = 6;
-  for (let i = 0; i < shardCount; i++) {
-    const s = new THREE.Mesh(shardGeo, shardMat);
-    const a = (i / shardCount) * Math.PI * 2;
-    s.position.set(Math.cos(a) * 0.28, 0.34, Math.sin(a) * 0.28);
-    s.rotation.set(Math.sin(a) * 0.55, 0, -Math.cos(a) * 0.55);
-    s.castShadow = false;
-    group.add(s);
+  if (spitter) {
+    // Three tall shards splayed like an open maw around an elevated core
+    for (let i = 0; i < 3; i++) {
+      const s = new THREE.Mesh(shardGeo, shardMat);
+      const a = (i / 3) * Math.PI * 2;
+      s.scale.set(1.1, 1.9, 1.1);
+      s.position.set(Math.cos(a) * 0.22, 0.55, Math.sin(a) * 0.22);
+      s.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
+      group.add(s);
+    }
+    const core = new THREE.Mesh(coreGeo, coreMat);
+    core.position.y = 0.85;
+    core.scale.setScalar(1.25);
+    group.add(core);
+    group.userData.core = core;
+  } else {
+    // A crown of leaning shards around a bright core — the planet's crystal
+    // motif turned predatory.
+    const shardCount = 6;
+    for (let i = 0; i < shardCount; i++) {
+      const s = new THREE.Mesh(shardGeo, shardMat);
+      const a = (i / shardCount) * Math.PI * 2;
+      s.position.set(Math.cos(a) * 0.28, 0.34, Math.sin(a) * 0.28);
+      s.rotation.set(Math.sin(a) * 0.55, 0, -Math.cos(a) * 0.55);
+      s.castShadow = false;
+      group.add(s);
+    }
+    const core = new THREE.Mesh(coreGeo, coreMat);
+    core.position.y = 0.42;
+    group.add(core);
+    group.userData.core = core;
   }
-  const core = new THREE.Mesh(coreGeo, coreMat);
-  core.position.y = 0.42;
-  group.add(core);
-  group.userData.core = core;
   group.userData.coreMat = coreMat;
   group.userData.shardMat = shardMat;
 
   return group;
+}
+
+// --- Spitter bolts: pooled emissive projectiles, no physics bodies ---
+interface Bolt {
+  mesh: THREE.Mesh;
+  vel: THREE.Vector3;
+  life: number;
+}
+const bolts: Bolt[] = [];
+let boltGeo: THREE.SphereGeometry | null = null;
+let boltMat: THREE.MeshBasicMaterial | null = null;
+
+function fireBolt(from: THREE.Vector3, toward: THREE.Vector3) {
+  if (!boltGeo) boltGeo = new THREE.SphereGeometry(0.16, 8, 8);
+  if (!boltMat) {
+    boltMat = new THREE.MeshBasicMaterial({
+      color: 0xffbb44,
+      transparent: true,
+      opacity: 0.95,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    });
+  }
+  const mesh = new THREE.Mesh(boltGeo, boltMat);
+  mesh.position.copy(from);
+  renderer.scene.add(mesh);
+  const vel = toward.clone().sub(from).normalize().multiplyScalar(BOLT_SPEED);
+  bolts.push({ mesh, vel, life: BOLT_LIFE });
+  audioManager.playArcFire(); // reuse the zap, pitched by proximity later if needed
+}
+
+function removeBolt(i: number) {
+  renderer.scene.remove(bolts[i].mesh);
+  bolts.splice(i, 1);
+}
+
+/** Test hook: live bolt count. */
+export function activeBoltCount(): number {
+  return bolts.length;
 }
 
 function surfacePlace(group: THREE.Group, dir: THREE.Vector3, sink = 0) {
@@ -117,8 +187,9 @@ export function aliveCreatureCount(): number {
 /**
  * Vent a wave of storm-spawn from the ground around a world position,
  * scattered 8–16m out so they converge instead of dog-piling.
+ * `spitters` of the count come up as ranged spitters (default 0).
  */
-export function spawnWave(count: number, around: THREE.Vector3) {
+export function spawnWave(count: number, around: THREE.Vector3, spitters = 0) {
   const capacity = Math.max(0, MAX_ALIVE - aliveCreatureCount());
   const n = Math.min(count, capacity);
   if (n <= 0) return;
@@ -131,8 +202,11 @@ export function spawnWave(count: number, around: THREE.Vector3) {
   const t2 = new THREE.Vector3().crossVectors(center, t1).normalize();
 
   for (let i = 0; i < n; i++) {
+    // Spitters vent farther out — they never intend to close the distance
+    const isSpitter = i < spitters;
     const angle = rand() * Math.PI * 2;
-    const arc = (8 + rand() * 8) / PLANET_RADIUS; // 8–16m of arc
+    const arcMeters = isSpitter ? 12 + rand() * 6 : 8 + rand() * 8;
+    const arc = arcMeters / PLANET_RADIUS;
     const dir = center
       .clone()
       .multiplyScalar(Math.cos(arc))
@@ -140,7 +214,8 @@ export function spawnWave(count: number, around: THREE.Vector3) {
       .addScaledVector(t2, Math.sin(arc) * Math.sin(angle))
       .normalize();
 
-    const group = buildBody();
+    const kind = isSpitter ? "spitter" : "skitter";
+    const group = buildBody(kind);
     surfacePlace(group, dir, 0.9); // start sunk into the ground
     group.quaternion.setFromUnitVectors(UP, dir);
     renderer.scene.add(group);
@@ -150,13 +225,15 @@ export function spawnWave(count: number, around: THREE.Vector3) {
       isCreature: true,
       object3d: group,
       creature: {
-        hp: HP,
-        maxHp: HP,
+        kind,
+        hp: isSpitter ? SPITTER_HP : HP,
+        maxHp: isSpitter ? SPITTER_HP : HP,
         state: "burrow",
         stateTime: 0,
-        speed: HUNT_SPEED * (0.9 + rand() * 0.25),
+        speed: HUNT_SPEED * (0.9 + rand() * 0.25) * (isSpitter ? 0.7 : 1),
         phase: rand() * Math.PI * 2,
         hitFlash: 0,
+        spitCooldown: 1.2 + rand(),
       },
     });
   }
@@ -181,17 +258,20 @@ export function damageCreature(entity: Entity, amount: number): boolean {
   return false;
 }
 
-/** Remove every living creature (used on game over / mission complete). */
+/** Remove every living creature and bolt (game over / mission complete). */
 export function clearCreatures() {
   for (const entity of [...queries.creatures.entities]) {
     if (entity.object3d) renderer.scene.remove(entity.object3d);
     world.remove(entity);
   }
+  for (let i = bolts.length - 1; i >= 0; i--) removeBolt(i);
 }
 
 /** Fixed-tick: AI, movement, contact drain. */
 export function updateCreatureSystem(dt: number, elapsed: number) {
-  if (queries.creatures.entities.length === 0) return;
+  tickDamageCooldown(dt);
+  // Bolts can outlive their spitter — keep ticking while any are in flight
+  if (queries.creatures.entities.length === 0 && bolts.length === 0) return;
 
   const player = queries.player.first;
   if (!player?.object3d || !player.playerControl) return;
@@ -232,21 +312,48 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
 
       case "hunt": {
         if (!playing) break;
-        // Rotate this creature's direction vector toward the player's along
-        // the great circle — surface-locked pursuit.
-        const arcStep = (c.speed * dt) / PLANET_RADIUS;
-        const totalAngle = _dir.angleTo(_playerDir);
-        if (totalAngle > 1e-4) {
-          _axis.crossVectors(_dir, _playerDir).normalize();
-          _quat.setFromAxisAngle(_axis, Math.min(arcStep, totalAngle));
-          _dir.applyQuaternion(_quat);
+        c.spitCooldown = Math.max(0, (c.spitCooldown ?? 0) - dt);
+
+        // Spitters hold their range; skitters always close
+        const wantsToMove = c.kind === "spitter" ? distToPlayer > SPITTER_RANGE : true;
+        if (wantsToMove) {
+          // Rotate this creature's direction vector toward the player's along
+          // the great circle — surface-locked pursuit.
+          const arcStep = (c.speed * dt) / PLANET_RADIUS;
+          const totalAngle = _dir.angleTo(_playerDir);
+          if (totalAngle > 1e-4) {
+            _axis.crossVectors(_dir, _playerDir).normalize();
+            _quat.setFromAxisAngle(_axis, Math.min(arcStep, totalAngle));
+            _dir.applyQuaternion(_quat);
+          }
         }
         surfacePlace(group as THREE.Group, _dir);
         // Skitter bob
         group.position.addScaledVector(_dir, Math.abs(Math.sin(elapsed * 9 + c.phase)) * 0.16);
 
-        if (distToPlayer < LUNGE_RANGE) {
+        if (c.kind === "spitter") {
+          if (distToPlayer < SPITTER_RANGE + 8 && c.spitCooldown <= 0) {
+            c.state = "windup";
+            c.stateTime = 0;
+          }
+        } else if (distToPlayer < LUNGE_RANGE) {
           c.state = "telegraph";
+          c.stateTime = 0;
+        }
+        break;
+      }
+
+      case "windup": {
+        // Flare bright, then loose a bolt at the player's chest
+        if (ud.coreMat) {
+          ud.coreMat.emissiveIntensity = 2.4 + (c.stateTime / SPITTER_WINDUP) * 5;
+        }
+        if (c.stateTime >= SPITTER_WINDUP) {
+          const from = group.position.clone().addScaledVector(_dir, 0.9);
+          const target = playerPos.clone().addScaledVector(_playerDir, 1.2);
+          if (playing) fireBolt(from, target);
+          c.spitCooldown = SPITTER_COOLDOWN;
+          c.state = "hunt";
           c.stateTime = 0;
         }
         break;
@@ -300,8 +407,8 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       }
     }
 
-    // Face the player (hunt/telegraph) or the lunge direction
-    if (c.state === "hunt" || c.state === "telegraph") {
+    // Face the player (hunt/telegraph/windup) or the lunge direction
+    if (c.state === "hunt" || c.state === "telegraph" || c.state === "windup") {
       _upright.setFromUnitVectors(UP, _dir);
       _fwd.copy(playerPos).sub(group.position).projectOnPlane(_dir);
       if (_fwd.lengthSq() > 1e-4) {
@@ -329,10 +436,54 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       const pc = player.playerControl;
       pc.oxygen = Math.max(0, pc.oxygen - DRAIN_RATE * dt);
       events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
+      damageFeedback(DRAIN_RATE * dt);
       if (pc.oxygen <= 0) {
         events.emit("game:over", "SUIT BREACHED BY STORM-SPAWN");
         events.emit("log:message", "SUIT FAILURE — O₂ VENTED", "danger");
       }
     }
   }
+
+  // --- Bolts: integrate, collide with player or ground, expire ---
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const b = bolts[i];
+    b.life -= dt;
+    b.mesh.position.addScaledVector(b.vel, dt);
+
+    if (b.life <= 0) {
+      removeBolt(i);
+      continue;
+    }
+    // Ground impact (spherical surface)
+    _dir.copy(b.mesh.position).normalize();
+    const groundR = getPlanetHeight(_dir, PLANET_RADIUS);
+    if (b.mesh.position.length() <= groundR + 0.15) {
+      removeBolt(i);
+      continue;
+    }
+    // Player hit
+    if (playing && b.mesh.position.distanceTo(playerPos) < BOLT_HIT_RADIUS) {
+      const pc = player.playerControl;
+      pc.oxygen = Math.max(0, pc.oxygen - BOLT_DAMAGE);
+      events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
+      damageFeedback(BOLT_DAMAGE);
+      events.emit("log:message", "CORROSIVE HIT — O₂ −8%", "danger");
+      if (pc.oxygen <= 0) {
+        events.emit("game:over", "SUIT BREACHED BY STORM-SPAWN");
+      }
+      removeBolt(i);
+    }
+  }
+}
+
+// Throttle the damage event so per-tick contact drain doesn't spam the
+// vignette/alarm — one pulse per 0.7s of continuous damage.
+let damageEventCooldown = 0;
+function damageFeedback(amount: number) {
+  if (damageEventCooldown > 0) return;
+  damageEventCooldown = 0.7;
+  events.emit("player:damaged", amount);
+}
+export function tickDamageCooldown(dt: number) {
+  damageEventCooldown = Math.max(0, damageEventCooldown - dt);
 }
