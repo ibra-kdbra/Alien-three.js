@@ -28,6 +28,15 @@ export class UIManager {
 
   private gameStarted = false;
   private isGameOver = false;
+  // One-click retry: set before reload so the next boot drops the player
+  // straight back into the run (no start screen, no intro descent).
+  private quickRestart = (() => {
+    try {
+      return sessionStorage.getItem("astra.quickrestart") === "1";
+    } catch {
+      return false;
+    }
+  })();
 
   // Loading text rotation
   private loadingMessages = [
@@ -44,6 +53,46 @@ export class UIManager {
     this.initListeners();
     this.initStartScreen();
     this.startLoadingTextRotation();
+    if (this.quickRestart) {
+      try {
+        sessionStorage.removeItem("astra.quickrestart");
+      } catch {
+        /* private browsing */
+      }
+      // Hide the start screen right away so there's no title-card flash
+      if (this.startScreen) this.startScreen.style.display = "none";
+    }
+  }
+
+  /** Reload into a fresh run, skipping the start screen and intro. */
+  public static requestQuickRestart() {
+    try {
+      sessionStorage.setItem("astra.quickrestart", "1");
+    } catch {
+      /* private browsing */
+    }
+    window.location.reload();
+  }
+
+  private maybeQuickStart() {
+    if (!this.quickRestart || this.gameStarted || !this.assetsLoaded) return;
+    this.gameStarted = true;
+    events.emit("game:start");
+    this.hideLoadingScreen();
+    this.showHUD();
+    this.playInitialLogs();
+    import("../ecs/systems/CameraSystem").then((m) => m.skipIntro());
+
+    // Pointer lock and AudioContext both need a user gesture, which the
+    // reload consumed — arm a one-shot handler for the first click.
+    const engage = () => {
+      audioManager.init();
+      audioManager.startAmbientDrone();
+      inputManager.lockPointer();
+      document.removeEventListener("click", engage);
+    };
+    document.addEventListener("click", engage);
+    events.emit("log:message", "REDEPLOYED — CLICK TO ENGAGE CONTROLS", "warn");
   }
 
   private assetsLoaded = false;
@@ -125,6 +174,7 @@ export class UIManager {
         this.showHUD();
         this.playInitialLogs();
       }
+      this.maybeQuickStart();
     });
 
     // 2. Oxygen updates
@@ -211,9 +261,9 @@ export class UIManager {
           }
         }
 
-        // Click to reload
+        // Click to retry — straight back into a fresh run
         this.gameOverScreen?.addEventListener("click", () => {
-          window.location.reload();
+          UIManager.requestQuickRestart();
         });
 
         // Release pointer
@@ -233,6 +283,9 @@ export class UIManager {
           this.missionCompleteScreen.style.opacity = "1";
         }
         document.exitPointerLock();
+        this.missionCompleteScreen?.addEventListener("click", () => {
+          UIManager.requestQuickRestart();
+        });
       }, 6500);
     });
 
@@ -243,6 +296,18 @@ export class UIManager {
       } else if (this.gameStarted) {
         this.hud?.classList.add("paused");
       }
+    });
+
+    // 8b. Damage feedback: red-violet edge vignette pulse + suit alarm
+    const vignette = document.createElement("div");
+    vignette.id = "damage-vignette";
+    document.body.appendChild(vignette);
+    let vignetteTimer: number | undefined;
+    events.on("player:damaged", () => {
+      vignette.classList.add("hit");
+      audioManager.playDamageAlarm();
+      window.clearTimeout(vignetteTimer);
+      vignetteTimer = window.setTimeout(() => vignette.classList.remove("hit"), 450);
     });
 
     // 9. Sprint indicator
@@ -273,7 +338,15 @@ export class UIManager {
           ? "rgba(255, 136, 51, 0.06)"
           : "rgba(0, 255, 204, 0.06)";
       };
-      // Reflect a restored/auto-detected tier once things settle
+      // Track restored/auto-detected tier changes (auto-detect can step the
+      // quality down ~20s into a run — the label must follow)
+      let shown = renderer.quality;
+      setInterval(() => {
+        if (renderer.quality !== shown) {
+          shown = renderer.quality;
+          paint();
+        }
+      }, 2000);
       setTimeout(paint, 1200);
 
       this.btnPerfToggle.addEventListener("click", (e) => {
