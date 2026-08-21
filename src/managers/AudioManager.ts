@@ -8,6 +8,10 @@ class AudioManager {
   private ambientGain: GainNode | null = null;
   private jetpackGain: GainNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private droneOsc1: OscillatorNode | null = null;
+  private droneOsc2: OscillatorNode | null = null;
+  private droneFilter: BiquadFilterNode | null = null;
+  private windGain: GainNode | null = null;
 
   // States
   private isJetpacking = false;
@@ -39,24 +43,29 @@ class AudioManager {
 
   public startAmbientDrone() {
     if (!this.ctx) return;
-    
+
     // Create a deep, low frequency drone with layered oscillators
     const osc1 = this.ctx.createOscillator();
     const osc2 = this.ctx.createOscillator();
-    
+
     osc1.type = 'sine';
     osc2.type = 'triangle';
-    
+
     osc1.frequency.value = 55.0; // Low A1
     osc2.frequency.value = 55.5; // Slight detune for phasing
-    
+
     this.ambientGain = this.ctx.createGain();
     this.ambientGain.gain.value = 0.15; // Keep it subtle
-    
+
     // Lowpass filter to make it distant
     const filter = this.ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.value = 200;
+
+    // Keep handles so the drone can retune per act
+    this.droneOsc1 = osc1;
+    this.droneOsc2 = osc2;
+    this.droneFilter = filter;
     
     // LFO for volume pulsing
     const lfo = this.ctx.createOscillator();
@@ -325,6 +334,85 @@ class AudioManager {
       gain.connect(delay);
       osc.start(start);
       osc.stop(start + 0.55);
+    });
+  }
+
+  /**
+   * Retune the ambient bed per act: I calm, II brighter and tenser,
+   * III darker with a storm-wind layer on top.
+   */
+  public setActTone(act: number) {
+    if (!this.ctx || !this.droneOsc1 || !this.droneOsc2 || !this.droneFilter) return;
+    const t = this.ctx.currentTime;
+    const freq = act === 1 ? 62 : act === 2 ? 46 : 55;
+    const cutoff = act === 1 ? 280 : act === 2 ? 140 : 200;
+    this.droneOsc1.frequency.linearRampToValueAtTime(freq, t + 4);
+    this.droneOsc2.frequency.linearRampToValueAtTime(freq + 0.6, t + 4);
+    this.droneFilter.frequency.linearRampToValueAtTime(cutoff, t + 4);
+    this.setStormWind(act === 2);
+  }
+
+  /** Looping filtered-noise wind that fades in when the storm breaks. */
+  private setStormWind(on: boolean) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (on && !this.windGain) {
+      const len = Math.floor(this.ctx.sampleRate * 3);
+      const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = 320;
+      filter.Q.value = 0.6;
+
+      // Slow gusting: LFO sweeps the band center
+      const lfo = this.ctx.createOscillator();
+      lfo.type = "sine";
+      lfo.frequency.value = 0.13;
+      const lfoGain = this.ctx.createGain();
+      lfoGain.gain.value = 140;
+      lfo.connect(lfoGain);
+      lfoGain.connect(filter.frequency);
+
+      this.windGain = this.ctx.createGain();
+      this.windGain.gain.setValueAtTime(0.0001, t);
+      this.windGain.gain.exponentialRampToValueAtTime(0.055, t + 8);
+
+      src.connect(filter);
+      filter.connect(this.windGain);
+      this.windGain.connect(this.ctx.destination);
+      src.start();
+      lfo.start();
+    } else if (!on && this.windGain) {
+      this.windGain.gain.exponentialRampToValueAtTime(0.0001, t + 3);
+      this.windGain = null; // source keeps running silent; next run recreates
+    }
+  }
+
+  /** Two harsh low blips — suit taking damage. */
+  private lastAlarm = 0;
+  public playDamageAlarm() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (t - this.lastAlarm < 0.5) return;
+    this.lastAlarm = t;
+    [0, 0.13].forEach((offset) => {
+      const osc = this.ctx!.createOscillator();
+      const gain = this.ctx!.createGain();
+      osc.type = "square";
+      osc.frequency.setValueAtTime(210, t + offset);
+      osc.frequency.exponentialRampToValueAtTime(140, t + offset + 0.1);
+      gain.gain.setValueAtTime(0.09, t + offset);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.12);
+      osc.connect(gain);
+      gain.connect(this.ctx!.destination);
+      osc.start(t + offset);
+      osc.stop(t + offset + 0.14);
     });
   }
 
