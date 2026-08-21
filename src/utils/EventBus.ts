@@ -26,6 +26,7 @@ export interface GameEvents {
   "mission:failed": (reason: string) => void;
   "datapad:collected": (loreIndex: number) => void;
   "creature:killed": () => void;
+  "player:damaged": (amount: number) => void;
 
   // Game State
   "game:start": () => void;
