@@ -115,6 +115,7 @@ class MissionManager {
   private warned = new Set<number>();
   private ended = false;
   private evacSpawnTimer = 0;
+  private evacPackCounter = 0;
 
   constructor() {
     this.buildDOM();
@@ -219,11 +220,15 @@ class MissionManager {
       }
 
       // The storm hunts: spawn pursuers along the evac run. Killing them
-      // drops the O₂ that keeps the sprint alive.
+      // drops the O₂ that keeps the sprint alive. Every other pack brings
+      // a spitter so the chase has incoming fire, not just pursuit.
       this.evacSpawnTimer -= dt;
       if (this.evacSpawnTimer <= 0) {
         this.evacSpawnTimer = 22;
-        if (player.playerControl?.hasCutter) spawnWave(2, playerPos);
+        this.evacPackCounter++;
+        if (player.playerControl?.hasCutter) {
+          spawnWave(2, playerPos, this.evacPackCounter % 2 === 0 ? 1 : 0);
+        }
       }
     }
 
@@ -244,6 +249,7 @@ class MissionManager {
     this.actCard.classList.add("visible");
     window.setTimeout(() => this.actCard.classList.remove("visible"), 4200);
     audioManager.playUIClick();
+    audioManager.setActTone(index);
 
     events.emit("log:message", `${card.num} — ${card.title}`, "warn");
     this.objectivePanel.style.display = "";
