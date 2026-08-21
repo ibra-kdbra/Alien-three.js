@@ -951,3 +951,25 @@ body {
   background: linear-gradient(90deg, #88ffee, #44ddcc);
   box-shadow: 0 0 8px rgba(136, 255, 238, 0.2);
 }
+
+/* --- Damage vignette: pulses on O₂ loss from storm-spawn --- */
+
+#damage-vignette {
+  position: fixed;
+  inset: 0;
+  z-index: 95;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.45s ease-out;
+  background: radial-gradient(
+    ellipse at center,
+    transparent 52%,
+    rgba(255, 40, 90, 0.28) 82%,
+    rgba(200, 30, 120, 0.5) 100%
+  );
+}
+
+#damage-vignette.hit {
+  opacity: 1;
+  transition: opacity 0.06s ease-in;
+}
