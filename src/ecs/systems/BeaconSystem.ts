@@ -15,7 +15,9 @@ let signalStrength = 0;
 const IDLE_DIM = 0.22;
 
 // Arena escalation: storm-spawn per relay boot, in mission order.
+// From the second node on, part of the wave is ranged spitters.
 const WAVE_SIZES = [3, 5, 8];
+const WAVE_SPITTERS = [0, 1, 2];
 
 export function updateBeaconSystem(delta: number, elapsed: number) {
   if (queries.player.entities.length === 0) return;
@@ -75,10 +77,10 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
     const dist = playerPos.distanceTo(object3d.position);
 
     if (isCurrent && !beacon.booting && dist < 3.5) {
-      const waveSize = WAVE_SIZES[Math.min(collectedCount, WAVE_SIZES.length - 1)];
+      const waveIdx = Math.min(collectedCount, WAVE_SIZES.length - 1);
       if (player.playerControl?.hasCutter) {
         beacon.booting = true;
-        spawnWave(waveSize, object3d.position);
+        spawnWave(WAVE_SIZES[waveIdx], object3d.position, WAVE_SPITTERS[waveIdx]);
         events.emit(
           "log:message",
           "NODE BOOT SEQUENCE STARTED — HOLD THE AREA",
