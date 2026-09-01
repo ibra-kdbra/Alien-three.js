@@ -18,6 +18,7 @@ import { updateHazardVisuals } from "../ecs/factories/HazardFactory";
 import { updateParticleSystem } from "../ecs/systems/ParticleSystem";
 import { updateDropshipSystem } from "../ecs/systems/DropshipSystem";
 import { updateCreatureSystem } from "../ecs/systems/CreatureSystem";
+import { updateDebrisSystem } from "../ecs/systems/DebrisSystem";
 import { updateWeaponSystem, updateWeaponVisuals } from "../ecs/systems/WeaponSystem";
 import { updateMissionSystem } from "../managers/MissionManager";
 import { inputManager } from "../managers/InputManager";
@@ -89,6 +90,7 @@ export class Engine {
     updateCreatureSystem(dt, this.fixedElapsed);
     updateWeaponSystem(dt);
     updateMissionSystem(dt);
+    updateDebrisSystem(dt);
 
     // 3. Physics step + transform snapshot for render interpolation
     physicsManager.stepOnce();
