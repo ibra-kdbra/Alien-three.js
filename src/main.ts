@@ -8,9 +8,11 @@ import { createPickups, createDataPads } from "./ecs/factories/PickupFactory";
 import { createSupplyCache } from "./ecs/factories/CacheFactory";
 import { missionManager, missionState } from "./managers/MissionManager";
 import { initParticleSystem } from "./ecs/systems/ParticleSystem";
+import { scatterPebbles } from "./ecs/systems/DebrisSystem";
 import { snapTransform } from "./ecs/systems/PhysicsSystem";
 import * as THREE from "three";
 import { renderer } from "./core/Renderer";
+import { initIBL } from "./core/EnvironmentIBL";
 import { createSun } from "./core/Sun";
 import { uiManager } from "./managers/UIManager";
 import { settingsMenu } from "./managers/SettingsMenu";
@@ -198,21 +200,23 @@ async function bootstrap() {
   await engine.init();
 
   // Load Assets
+  assetManager.anisotropy = renderer.renderer.capabilities.getMaxAnisotropy();
   await assetManager.loadAllAssets();
 
   // --- Lighting Setup ---
+  // The IBL capture below supplies most of the ambient term now; the
+  // hemisphere/ambient lights are kept as a weaker directional-tint layer
+  // (and as the whole ambient term when the IBL capture fails).
 
-  // Hemisphere light for natural ambient bounce — strong enough that the
-  // shadow side of objects still reads as shape, never as a black cutout.
   const hemiLight = new THREE.HemisphereLight(
     0x9d8bd6, // Sky color (nebula violet)
     0x5a3a28, // Ground color (warm rust bounce)
-    0.7,
+    0.5,
   );
   renderer.scene.add(hemiLight);
 
   // Ambient fill
-  const ambientLight = new THREE.AmbientLight(0x353050, 0.45);
+  const ambientLight = new THREE.AmbientLight(0x353050, 0.25);
   renderer.scene.add(ambientLight);
 
   // Sun with a player-following shadow frustum
@@ -242,6 +246,10 @@ async function bootstrap() {
   skybox.name = "Skybox";
   renderer.scene.add(skybox);
 
+  // Capture the sky into scene.environment so metals have something to
+  // reflect (see EnvironmentIBL.ts).
+  initIBL();
+
   // --- World Generation (Spherical Planet) ---
   createPlanet({ x: 0, y: 0, z: 0 }, PLANET_RADIUS);
   createLandingZone(PLANET_RADIUS);
@@ -256,6 +264,9 @@ async function bootstrap() {
 
   // Initialize particles
   initParticleSystem();
+
+  // Kickable pebbles around the landing mesa (dynamic bodies, visual-only)
+  scatterPebbles(new THREE.Vector3(0, PLANET_RADIUS, 0), 10);
 
   // Spawn player on the landing pad next to the dropship. Height is derived
   // from the pad surface (which sits at pole height − 0.05), not the noise
