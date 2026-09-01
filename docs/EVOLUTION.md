@@ -2,18 +2,21 @@
 
 How a spherical-gravity physics demo became a three-act survival-action game,
 change by change. The companion knowledge graph — [`evolution.svg`](./evolution.svg) —
-shows the same history as seven system lanes crossing six eras; this file is the
+shows the same history as seven system lanes crossing the eras; this file is the
 written record behind every node in that picture.
 
 **Was:** a monolithic demo with a rigidbody astronaut that sank into terrain, a
 camera that flipped upside-down past the equator, an unusable hover rover, stock
 textures, no story, no combat, no audio, no tests.
 
-**Now:** a fixed-timestep, ECS-driven, fully procedural survival-action game —
-three narrative acts, three creature kinds, a mini-boss guarding a terrain
-feature sculpted two eras before it mattered, generative music, gamepad support,
-act checkpoints, an assist mode, and a headless browser test suite that walks
-the entire win path and the death/retry path in CI on every push.
+**Now:** a fixed-timestep, ECS-driven survival-action game — three narrative
+acts, three creature kinds, a mini-boss guarding a terrain feature sculpted
+eras before it mattered, generative music, gamepad support, act checkpoints, an
+assist mode, a headless browser test suite that walks the entire win path and
+the death/retry path in CI on every push — and, since the v8 presentation
+overhaul, a rigged CC0 astronaut with skeletal animation, PBR-textured terrain
+under image-based lighting captured from its own procedural sky, dynamic
+rigid-body debris, and a camera that bobs, dips, leans and kicks.
 
 ---
 
@@ -188,6 +191,58 @@ Playability, fairness, payoff, and verification.
   (instant extraction on checkpoint restore). `snapTransform()` now hard-cuts
   the object and its interpolation snapshot on every scripted reposition.
 
+## Era 7 — Presentation Overhaul (v8)
+
+The game was mechanically complete but presented like a prototype: untextured
+primitives, no environment lighting (metals rendered black), a vertex-color
+terrain, and a UI with inline-style leaks. v8 attacked presentation on every
+axis at once — without moving a single gameplay number the test suite checks.
+
+- **Asset pipeline reborn**: the vestigial prototype loader (14 MB of orphaned
+  Khronos sample files fetched at boot and thrown away) was deleted and
+  replaced by a manifest-driven, failure-tolerant AssetManager — every asset
+  is optional, a missing file logs a warning and falls back to the procedural
+  version, and `assets:loaded` always fires. CI can never wedge on an asset.
+- **GLB astronaut**: the CC0 Quaternius armored-EVA astronaut (rigged, 20.7k
+  verts) replaces the primitive rig, with an AnimationMixer state machine
+  (idle/idle-gun/aim/walk/run/run-shoot) whose loop speed tracks actual
+  velocity. The procedural arc cutter rides the hand bone; nozzle locators
+  keep the jetpack trails glued on. The old procedural astronaut remains as
+  the load-failure fallback behind the same rig contract. Gotchas encoded:
+  GLTFLoader sanitizes bone names (`Wrist.R` → `WristR`), `Box3.setFromObject`
+  measures skinned meshes in bind space (wrong by ~35×), and FBX armatures
+  carry a baked ×100 bone scale that bone-space attachments must divide out.
+- **Creatures upgraded, deliberately not replaced**: every open-licensed
+  rigged creature surveyed was cartoonish — swapping them in would have cost
+  the game its crystalline storm-spawn identity. Instead the procedural bodies
+  gained staggered double shard rings, dark basalt root collars, and additive
+  core halos.
+- **Terrain textures**: ambientCG rock + cracked-ground PBR sets (CC0, 1K)
+  blended per-fragment by a per-vertex rock mask (ranges, cliffs, the Scar)
+  through world-space triplanar projection — the biome vertex colors became
+  the tint layer, the hash grain now also breaks tiling. Geometry, noise and
+  the physics trimesh are untouched: determinism bit-for-bit.
+- **IBL from the game's own sky**: the procedural skybox is rendered once at
+  boot into a 128px cube target and PMREM-convolved into `scene.environment`
+  — visors, hulls and beacon crystals finally reflect the actual nebula, at
+  zero asset cost.
+- **First dynamic rigid bodies**: a pooled 40-slot debris system with manual
+  radial gravity (impulses skip sleeping bodies so chunks settle). Creature
+  deaths burst chunks, the brute's slam scatters a ring and wakes nearby
+  debris, kickable pebbles dot the landing mesa. Strictly visual — collision
+  groups keep debris out of the character controller and the camera boom, so
+  the deterministic suites never see it.
+- **Feel pass**: gravity 18→22 with jump speed rebalanced to keep the apex
+  (falls read planetary, not moon-bouncy), split accel/decel for a momentum
+  skid, stronger air control, slope-slide creep above 42° from the KCC's real
+  contact normals; camera head bob, spring-damped landing dip, strafe lean,
+  and a per-shot weapon kick — every one behind a settings toggle.
+- **UI redesign**: translucent blurred panels, bar state classes replacing
+  JS-inline gradients, the quality button and crosshair brought into the token
+  system (`currentColor`), SVG waypoint icons replacing platform-dependent
+  Unicode glyphs, a crosshair hit-confirm pulse, `prefers-reduced-motion`
+  support, and real responsive coverage.
+
 ---
 
 ## Engineering lessons the history encodes
@@ -205,9 +260,17 @@ Playability, fairness, payoff, and verification.
    visual, and interpolation history — or one stale tick can end the game.
 6. **Pay off your terrain.** The Scar existed for two eras as scenery; moving
    the finale into it turned topology into narrative for free.
+7. **Assets are optional, always.** Every external file degrades to a
+   procedural fallback with a warning, never an error — so the presentation
+   can grow without ever holding the boot path or CI hostage.
+8. **Match found art to your identity, not the other way round.** The one GLB
+   that fit (the astronaut) went in; the creatures that didn't stay
+   procedural. A worse-fitting "real" model is a downgrade.
 
 ## Stack
 
 Three.js · Rapier (WASM) · miniplex ECS · eventemitter3 · WebAudio (all sound
 synthesized) · Vite · TypeScript · puppeteer-core + headless Chrome ·
-GitHub Actions. Planet radius 200 m; simulation locked at 60 Hz; 285+ commits.
+GitHub Actions · CC0 assets (Quaternius, ambientCG) listed in
+README_ASSETS.md. Planet radius 200 m; simulation locked at 60 Hz; 300+
+commits.
