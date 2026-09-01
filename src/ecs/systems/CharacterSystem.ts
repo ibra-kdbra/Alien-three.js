@@ -6,7 +6,13 @@ import { renderer } from "../../core/Renderer";
 import { events } from "../../utils/EventBus";
 import { audioManager } from "../../managers/AudioManager";
 import { gameState } from "../../core/GameState";
-import { updateAstronautRig, type AstronautRig } from "../factories/AstronautFactory";
+import { updatePlayerRig, type PlayerRig } from "../factories/PlayerRig";
+import {
+  ALL_GROUPS,
+  GROUP_DEBRIS,
+  GROUP_PLAYER,
+  interactionGroups,
+} from "../../core/CollisionGroups";
 
 /**
  * Spherical-gravity kinematic character controller.
@@ -19,15 +25,18 @@ import { updateAstronautRig, type AstronautRig } from "../factories/AstronautFac
  */
 
 // --- Tuning ---------------------------------------------------------------
-const GRAVITY = 18.0; // m/s² toward planet center
+const GRAVITY = 22.0; // m/s² toward planet center — the 200m horizon makes slower falls read as moon-bouncy
 const TERMINAL_SPEED = 45.0; // max fall speed
-const JUMP_SPEED = 7.5; // initial jump velocity along the normal
+const JUMP_SPEED = 8.2; // initial jump velocity — apex height ≈ unchanged (v²/2g), arc timing snappier
 const JUMP_BUFFER_TIME = 0.15; // press jump slightly before landing → still jumps
 const COYOTE_TIME = 0.12; // jump slightly after walking off a ledge → still jumps
-const GROUND_ACCEL_RATE = 12.0; // exponential approach rate toward target velocity
-const AIR_ACCEL_RATE = 4.5; // air control: enough to steer a jetpack arc
+const GROUND_ACCEL_RATE = 10.0; // exponential approach rate toward target velocity
+const GROUND_DECEL_RATE = 7.0; // slower on release: a short momentum skid instead of a hard stop
+const AIR_ACCEL_RATE = 6.0; // air control: agile steering to pair with the heavier gravity
 const GROUND_STICK_SPEED = 2.5; // constant downward bias to hug slopes
-const JETPACK_ACCEL = 30.0; // thrust as acceleration — overcomes gravity, feels punchy
+const SLIDE_START = THREE.MathUtils.degToRad(42); // slopes steeper than this start creeping downhill
+const SLIDE_FULL = THREE.MathUtils.degToRad(60); // full slide force (KCC force-slides past 65°)
+const JETPACK_ACCEL = 34.0; // thrust as acceleration — must beat gravity by the same margin
 const JETPACK_MAX_RISE = 6.5; // climb speed ceiling
 const LANDING_EVENT_SPEED = 5.0; // min impact speed to fire "player:land"
 const JETPACK_DRAIN = 38.0; // fuel per second while thrusting
@@ -40,6 +49,10 @@ let coyoteTimer = 0;
 let wasJetpacking = false;
 const lastNormal = new THREE.Vector3();
 let hasLastNormal = false;
+// Ground contact normal from the previous tick's KCC collisions (world
+// space) — drives slope sliding. One tick of lag is imperceptible at 60Hz.
+const groundContactNormal = new THREE.Vector3();
+let hasGroundContact = false;
 const lastHeading = new THREE.Quaternion();
 let hasHeading = false;
 const targetOrientation = new THREE.Quaternion();
@@ -152,9 +165,15 @@ export function updateCharacterSystem(dt: number) {
   playerControl.isSprinting = isSprinting;
   const targetSpeed = isSprinting ? playerControl.sprintSpeed : playerControl.speed;
 
-  // Frame-rate-independent exponential acceleration toward the target velocity
+  // Frame-rate-independent exponential acceleration toward the target
+  // velocity. Releasing input decelerates at a lower rate — a readable skid
+  // that preserves momentum instead of stopping on a dime.
   _targetVel.copy(_moveDir).multiplyScalar(targetSpeed);
-  const accelRate = playerControl.grounded ? GROUND_ACCEL_RATE : AIR_ACCEL_RATE;
+  const accelRate = !playerControl.grounded
+    ? AIR_ACCEL_RATE
+    : hasInput
+      ? GROUND_ACCEL_RATE
+      : GROUND_DECEL_RATE;
   _horizontal.lerp(_targetVel, 1 - Math.exp(-accelRate * dt));
 
   // --- Vertical: gravity, jump, jetpack ---
@@ -163,6 +182,29 @@ export function updateCharacterSystem(dt: number) {
 
   if (grounded) {
     vertical = -GROUND_STICK_SPEED;
+    // Slope creep: on steep faces (using last tick's KCC contact normal),
+    // gravity's tangent component pulls the player downhill, blending in
+    // from SLIDE_START and saturating before the KCC's own 65° force-slide.
+    if (hasGroundContact) {
+      const slopeAngle = Math.acos(
+        THREE.MathUtils.clamp(groundContactNormal.dot(_normal), -1, 1),
+      );
+      const slide = THREE.MathUtils.clamp(
+        (slopeAngle - SLIDE_START) / (SLIDE_FULL - SLIDE_START),
+        0,
+        1,
+      );
+      if (slide > 0) {
+        // Downslope tangent: -normal projected onto the ground plane
+        _basisFwd.copy(_normal).negate().projectOnPlane(groundContactNormal);
+        if (_basisFwd.lengthSq() > 1e-6) {
+          _horizontal.addScaledVector(
+            _basisFwd.normalize(),
+            GRAVITY * slide * 0.6 * dt,
+          );
+        }
+      }
+    }
   } else {
     vertical -= GRAVITY * dt;
   }
@@ -216,6 +258,7 @@ export function updateCharacterSystem(dt: number) {
   // EXCLUDE_SENSORS is load-bearing: beacon/hazard proximity sensors are big
   // invisible balls — without the filter the KCC treats them as solid walls
   // and the player physically can't reach anything with a trigger radius.
+  // The group filter drops debris chunks: a pebble must never be a wall.
   kcc.computeColliderMovement(
     collider,
     {
@@ -224,7 +267,35 @@ export function updateCharacterSystem(dt: number) {
       z: _vel.z * dt,
     },
     RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+    interactionGroups(GROUP_PLAYER, ALL_GROUPS & ~GROUP_DEBRIS),
   );
+
+  // Capture the steepest ground-like contact for next tick's slope creep.
+  // The normal's sign convention varies with which side reported it, so
+  // orient every candidate to point away from the planet before comparing.
+  hasGroundContact = false;
+  let bestUp = 1.1;
+  for (let i = 0; i < kcc.numComputedCollisions(); i++) {
+    const col = kcc.computedCollision(i);
+    if (!col || !col.normal1) continue;
+    const n = col.normal1;
+    let up = n.x * _normal.x + n.y * _normal.y + n.z * _normal.z;
+    let sx = n.x;
+    let sy = n.y;
+    let sz = n.z;
+    if (up < 0) {
+      up = -up;
+      sx = -sx;
+      sy = -sy;
+      sz = -sz;
+    }
+    // Ground-like (not a wall), and steeper than what we have
+    if (up > 0.15 && up < bestUp) {
+      groundContactNormal.set(sx, sy, sz);
+      bestUp = up;
+      hasGroundContact = true;
+    }
+  }
 
   const moved = kcc.computedMovement();
   rigidBody.setNextKinematicTranslation({
@@ -301,7 +372,7 @@ export function updateCharacterVisuals(delta: number) {
 
   object3d.quaternion.slerp(targetOrientation, 1 - Math.exp(-14 * delta));
 
-  const rig = object3d.userData.rig as AstronautRig | undefined;
+  const rig = object3d.userData.rig as PlayerRig | undefined;
   if (!rig) return;
 
   // Derive pose state from simulation velocity
@@ -311,7 +382,7 @@ export function updateCharacterVisuals(delta: number) {
   _horizontal.copy(_vel).addScaledVector(_normal, -verticalSpeed);
   const horizontalSpeed = _horizontal.length();
 
-  const footstep = updateAstronautRig(
+  const footstep = updatePlayerRig(
     rig,
     {
       horizontalSpeed,
