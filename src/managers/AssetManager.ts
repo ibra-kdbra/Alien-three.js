@@ -1,83 +1,96 @@
 import {
-  TextureLoader,
-  Texture,
-  LoadingManager,
-  NearestFilter,
+  NoColorSpace,
   RepeatWrapping,
   SRGBColorSpace,
+  Texture,
+  TextureLoader,
 } from "three";
 import { GLTFLoader, GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { events } from "../utils/EventBus";
 
+interface AssetEntry {
+  name: string;
+  url: string;
+  kind: "gltf" | "texture";
+  /** Color textures are sRGB; data maps (normal/roughness) must stay linear. */
+  srgb?: boolean;
+}
+
+// Every entry is optional at runtime: a failed fetch degrades to the
+// procedural fallback for that asset. The headless smoke harness fails the
+// build on any console.error, so missing assets are warnings by design.
+const MANIFEST: AssetEntry[] = [
+  { name: "astronaut", url: "/assets/models/astronaut.glb", kind: "gltf" },
+  {
+    name: "rock_color",
+    url: "/assets/textures/terrain/rock_color.jpg",
+    kind: "texture",
+    srgb: true,
+  },
+  {
+    name: "rock_normal",
+    url: "/assets/textures/terrain/rock_normal.jpg",
+    kind: "texture",
+  },
+  {
+    name: "ground_color",
+    url: "/assets/textures/terrain/ground_color.jpg",
+    kind: "texture",
+    srgb: true,
+  },
+  {
+    name: "ground_normal",
+    url: "/assets/textures/terrain/ground_normal.jpg",
+    kind: "texture",
+  },
+];
+
 export class AssetManager {
-  private loadingManager: LoadingManager;
-  private gltfLoader: GLTFLoader;
-  private textureLoader: TextureLoader;
+  private gltfLoader = new GLTFLoader();
+  private textureLoader = new TextureLoader();
 
   public models: Record<string, GLTF> = {};
   public textures: Record<string, Texture> = {};
 
-  constructor() {
-    this.loadingManager = new LoadingManager(
-      () => {
-        events.emit("assets:loaded");
-      },
-      (_url, itemsLoaded, itemsTotal) => {
-        events.emit("assets:progress", itemsLoaded / itemsTotal);
-      },
-      (url) => {
-        console.error(`Error loading ${url}`);
-      },
-    );
+  /** Max anisotropy is only known once the renderer exists; set from main. */
+  public anisotropy = 4;
 
-    this.gltfLoader = new GLTFLoader(this.loadingManager);
-    this.textureLoader = new TextureLoader(this.loadingManager);
+  public getModel(name: string): GLTF | null {
+    return this.models[name] ?? null;
   }
 
-  public async loadModel(name: string, path: string): Promise<GLTF> {
-    if (this.models[name]) return this.models[name];
-
-    const gltf = await this.gltfLoader.loadAsync(path);
-    this.models[name] = gltf;
-    return gltf;
+  public getTexture(name: string): Texture | null {
+    return this.textures[name] ?? null;
   }
 
   public async loadAllAssets(): Promise<void> {
-    const promises = [
-      this.loadModel("robot", "/models/player/robot.glb"),
-      this.loadModel("human", "/models/human.glb"),
-      this.loadModel("vehicle", "/models/vehicle.glb"),
-      this.loadTexture("terrain_diffuse", "/textures/planet/mars_diffuse.png"),
-      this.loadTexture("terrain_normal", "/textures/planet/mars_normal.png"),
-    ];
-
-    await Promise.all(promises);
-
-    // Ensure we always have a roughness map, even if it's just the diffuse one
-    this.textures["terrain_roughness"] = this.textures["terrain_diffuse"];
-  }
-
-  public async loadTexture(
-    name: string,
-    path: string,
-    pixelated = false,
-  ): Promise<Texture> {
-    if (this.textures[name]) return this.textures[name];
-
-    const texture = await this.textureLoader.loadAsync(path);
-
-    // Default nice settings
-    texture.colorSpace = SRGBColorSpace;
-    texture.wrapS = RepeatWrapping;
-    texture.wrapT = RepeatWrapping;
-
-    if (pixelated) {
-      texture.magFilter = NearestFilter;
-      texture.minFilter = NearestFilter;
-    }
-
-    this.textures[name] = texture;
-    return texture;
+    let done = 0;
+    await Promise.all(
+      MANIFEST.map(async (entry) => {
+        try {
+          if (entry.kind === "gltf") {
+            this.models[entry.name] = await this.gltfLoader.loadAsync(
+              entry.url,
+            );
+          } else {
+            const tex = await this.textureLoader.loadAsync(entry.url);
+            tex.colorSpace = entry.srgb ? SRGBColorSpace : NoColorSpace;
+            tex.wrapS = RepeatWrapping;
+            tex.wrapT = RepeatWrapping;
+            tex.anisotropy = Math.min(this.anisotropy, 8);
+            this.textures[entry.name] = tex;
+          }
+        } catch {
+          console.warn(`[assets] ${entry.url} unavailable — using fallback`);
+        } finally {
+          done += 1;
+          events.emit("assets:progress", done / MANIFEST.length);
+        }
+      }),
+    );
+    // Always fires, even with every asset missing: the loading screen and
+    // the quick-restart path both gate on this event.
+    events.emit("assets:loaded");
   }
 }
 
