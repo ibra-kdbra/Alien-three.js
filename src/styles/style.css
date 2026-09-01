@@ -1,6 +1,8 @@
 /* ======================================
    ASTRA: LOST SIGNAL — HUD Stylesheet
-   Sci-Fi Glassmorphism Design System
+   Tactical sci-fi design system: square edges, cyan accent, hard glows.
+   Semantics — cyan: system/nominal · orange: warning/salvage ·
+   red: critical/evac · green: success · purple: signal/datapads.
    ====================================== */
 
 * {
@@ -18,8 +20,11 @@
   --astra-green: #44ff88;
   --astra-purple: #aa66ff;
   --astra-bg: #000;
-  --panel-bg: rgba(8, 12, 16, 0.95);
-  --panel-border: rgba(0, 255, 204, 0.3);
+  --panel-bg: rgba(8, 12, 16, 0.82);
+  --panel-border: rgba(0, 255, 204, 0.28);
+  --text-hi: #e8fff8;
+  --text-mid: rgba(255, 255, 255, 0.6);
+  --text-low: rgba(255, 255, 255, 0.4);
   --font-display: "Orbitron", monospace;
   --font-mono: "Share Tech Mono", monospace;
 }
@@ -90,7 +95,7 @@ body {
   opacity: 0.3 !important;
 }
 
-/* ---- Crosshair ---- */
+/* ---- Crosshair (SVG strokes inherit via currentColor) ---- */
 #crosshair {
   position: absolute;
   top: 50%;
@@ -100,17 +105,32 @@ body {
   height: 32px;
   opacity: 0.7;
   transition: opacity 0.2s;
+  color: var(--astra-cyan);
+}
+
+/* Hit confirm: a quick expand-and-settle pulse on a landed cutter shot */
+#crosshair.hit {
+  animation: crosshair-hit 0.18s ease-out;
+  color: #aaffee;
+}
+
+@keyframes crosshair-hit {
+  0% { transform: translate(-50%, -50%) scale(1.35); opacity: 1; }
+  100% { transform: translate(-50%, -50%) scale(1); opacity: 0.7; }
 }
 
 /* ---- Panels ---- */
 .panel {
   position: absolute;
-  padding: 16px 20px;
+  padding: 14px 18px;
   background: var(--panel-bg);
+  backdrop-filter: blur(6px);
   border: 1px solid var(--panel-border);
-  border-left: 4px solid var(--astra-cyan);
+  border-left: 3px solid var(--astra-cyan);
   border-radius: 0;
-  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.8), inset 0 0 10px rgba(0, 255, 204, 0.05);
+  box-shadow:
+    0 4px 18px rgba(0, 0, 0, 0.7),
+    inset 0 0 12px rgba(0, 255, 204, 0.04);
   min-width: 180px;
   font-size: 12px;
   letter-spacing: 0.08em;
@@ -250,9 +270,29 @@ body {
   position: relative;
 }
 
+/* Subtle top sheen so bars read as lit strips, not flat rectangles */
+.bar::after {
+  content: "";
+  position: absolute;
+  inset: 0 0 55% 0;
+  background: rgba(255, 255, 255, 0.18);
+  pointer-events: none;
+}
+
 .oxygen-bar {
   background: linear-gradient(90deg, var(--astra-cyan), #00ddaa);
   box-shadow: 0 0 8px var(--astra-cyan-glow);
+}
+
+/* State classes (toggled from JS — never inline gradients) */
+.bar.warn {
+  background: linear-gradient(90deg, #ff8833, var(--astra-orange));
+  box-shadow: 0 0 8px rgba(255, 170, 68, 0.35);
+}
+
+.bar.crit {
+  background: linear-gradient(90deg, #ff2233, #ff5566);
+  box-shadow: 0 0 10px rgba(255, 51, 68, 0.45);
 }
 
 .signal-bar {
@@ -590,6 +630,30 @@ body {
   .top-right {
     max-width: 200px;
   }
+  .bar-container {
+    width: 100px;
+  }
+  .bar-text {
+    right: -32px;
+    font-size: 9px;
+  }
+  #act-card .act-title {
+    font-size: 26px;
+  }
+  #transmission {
+    bottom: 100px;
+    padding: 10px 14px;
+  }
+  #transmission .tx-body {
+    font-size: 12px;
+  }
+  .settings-row {
+    grid-template-columns: 110px 1fr 48px;
+    gap: 8px;
+  }
+  .settings-panel {
+    padding: 18px 20px;
+  }
 }
 
 /* === Jetpack Fuel Bar === */
@@ -613,7 +677,7 @@ body {
   align-items: center;
   gap: 2px;
   transform: translate(-50%, -50%);
-  font-family: "Share Tech Mono", monospace;
+  font-family: var(--font-mono);
   text-align: center;
   will-change: left, top;
 }
@@ -768,7 +832,7 @@ body {
   left: 50%;
   transform: translateX(-50%);
   text-align: center;
-  font-family: "Share Tech Mono", monospace;
+  font-family: var(--font-mono);
   pointer-events: none;
   padding: 8px 26px;
   background: rgba(4, 8, 12, 0.45);
@@ -785,7 +849,7 @@ body {
 
 .objective-text {
   margin-top: 3px;
-  font-family: "Orbitron", sans-serif;
+  font-family: var(--font-display);
   font-size: 13px;
   font-weight: 600;
   letter-spacing: 0.18em;
@@ -837,7 +901,7 @@ body {
 }
 
 #act-card .act-num {
-  font-family: "Share Tech Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   letter-spacing: 0.7em;
   color: var(--astra-cyan);
@@ -845,7 +909,7 @@ body {
 
 #act-card .act-title {
   margin-top: 12px;
-  font-family: "Orbitron", sans-serif;
+  font-family: var(--font-display);
   font-size: 42px;
   font-weight: 900;
   letter-spacing: 0.28em;
@@ -855,7 +919,7 @@ body {
 
 #act-card .act-sub {
   margin-top: 14px;
-  font-family: "Share Tech Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 13px;
   letter-spacing: 0.25em;
   color: rgba(232, 255, 248, 0.75);
@@ -873,7 +937,7 @@ body {
   padding: 14px 18px;
   background: rgba(6, 10, 14, 0.82);
   border-left: 3px solid var(--astra-orange);
-  font-family: "Share Tech Mono", monospace;
+  font-family: var(--font-mono);
   pointer-events: none;
   opacity: 0;
   transition: opacity 0.6s ease, transform 0.6s ease;
@@ -919,7 +983,7 @@ body {
 .mission-stats {
   margin: 26px auto 0;
   width: min(360px, 80vw);
-  font-family: "Share Tech Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.12em;
   color: var(--astra-cyan);
@@ -938,7 +1002,7 @@ body {
 
 .mission-epitaph {
   margin-top: 20px;
-  font-family: "Share Tech Mono", monospace;
+  font-family: var(--font-mono);
   font-size: 12px;
   letter-spacing: 0.08em;
   color: rgba(232, 255, 248, 0.6);
@@ -972,4 +1036,81 @@ body {
 #damage-vignette.hit {
   opacity: 1;
   transition: opacity 0.06s ease-in;
+}
+
+/* --- Quality toggle button (was a giant inline style attribute) --- */
+
+#btn-perf-toggle {
+  pointer-events: auto;
+  cursor: pointer;
+  margin-top: 10px;
+  width: 100%;
+  padding: 5px 8px;
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.15em;
+  color: var(--astra-cyan);
+  background: rgba(0, 255, 204, 0.06);
+  border: 1px solid var(--astra-cyan-dim);
+  transition: all 0.2s ease;
+}
+
+#btn-perf-toggle:hover {
+  background: rgba(0, 255, 204, 0.14);
+  box-shadow: 0 0 10px rgba(0, 255, 204, 0.25);
+}
+
+/* Degraded tiers surface in orange so the downgrade is legible at a glance */
+#btn-perf-toggle.degraded {
+  color: var(--astra-orange);
+  border-color: rgba(255, 170, 68, 0.4);
+  background: rgba(255, 170, 68, 0.07);
+}
+
+#btn-perf-toggle.degraded:hover {
+  background: rgba(255, 170, 68, 0.15);
+  box-shadow: 0 0 10px rgba(255, 170, 68, 0.25);
+}
+
+/* --- Waypoint icons are inline SVG (fill: currentColor) — they inherit the
+   flavor color from .waypoint-* and render identically on every platform,
+   unlike the Unicode glyphs they replaced. --- */
+
+.waypoint-icon svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+  fill: currentColor;
+  filter: drop-shadow(0 0 4px currentColor);
+}
+
+.waypoint-data .waypoint-icon svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* Edge-clamped markers rotate their arrow via inline transform on the icon */
+
+/* --- Reduced motion: kill decorative animation, keep state changes --- */
+
+@media (prefers-reduced-motion: reduce) {
+  .glitch,
+  .glitch::before,
+  .glitch::after,
+  .blink,
+  .msg.danger,
+  .value.critical,
+  .sprint-active,
+  .hud-warning,
+  #objective-panel.objective-evac .objective-act,
+  #objective-panel.objective-evac .objective-dist {
+    animation: none !important;
+  }
+  .msg {
+    animation: none;
+  }
+  #crosshair.hit {
+    animation: none;
+  }
 }
