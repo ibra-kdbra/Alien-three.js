@@ -7,10 +7,16 @@ import RAPIER from "@dimforge/rapier3d-compat";
 /**
  * Places beacons on the planet surface in 3 distinct 3D directions.
  * Each beacon is aligned to stand upright along the surface normal.
+ *
+ * Index 1 sits on the floor of the Scar basin — it is the LAST node in the
+ * mission order, so the story's final leg descends into the canyon where
+ * the Meridian crew went (Vasquez log 233: "We're going down into the
+ * Scar... Last node."). Its 300m beam rises out of the basin like a marker
+ * over a grave.
  */
 export const BEACON_DIRECTIONS = [
   new THREE.Vector3(0.5, 0.4, 0.77).normalize(),
-  new THREE.Vector3(-0.7, -0.3, -0.64).normalize(),
+  new THREE.Vector3(0.6, -0.17, 0.78).normalize(), // Scar floor
   new THREE.Vector3(0.2, -0.85, 0.49).normalize(),
 ];
 
