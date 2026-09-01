@@ -89,6 +89,7 @@ class SettingsMenu {
       ),
     );
     panel.appendChild(this.checkbox("SCREEN SHAKE", "shake"));
+    panel.appendChild(this.checkbox("HEAD BOB", "bob"));
 
     // Gameplay: assist mode softens O₂ pressure (0.6x damage, +60s storm)
     const assistRow = document.createElement("div");
