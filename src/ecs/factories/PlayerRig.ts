@@ -1,0 +1,234 @@
+import * as THREE from "three";
+import { clone as skeletonClone } from "three/addons/utils/SkeletonUtils.js";
+import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
+import { assetManager } from "../../managers/AssetManager";
+import {
+  AstronautRig,
+  AstronautState,
+  buildArcCutter,
+  createAstronaut,
+  updateAstronautRig,
+} from "./AstronautFactory";
+
+/**
+ * Player visual dispatch: the CC0 Quaternius astronaut GLB when it loaded,
+ * the procedural primitive astronaut otherwise. Both expose the same rig
+ * contract the rest of the game consumes:
+ *   - `nozzleL` / `nozzleR` world positions (ParticleSystem jetpack trails)
+ *   - `cutter` visibility + `cutterTip` world position (WeaponSystem muzzle)
+ *   - `thrustLight` (jetpack glow)
+ *   - driven per render frame from AstronautState, returning footstep pulses
+ */
+
+type ClipKey =
+  | "idle"
+  | "idleGun"
+  | "aim"
+  | "walk"
+  | "run"
+  | "runShoot"
+  | "air";
+
+// GLB clip names (FBX2glTF prefixes them with the armature name).
+const CLIP_SOURCES: Record<ClipKey, string> = {
+  idle: "CharacterArmature|Idle",
+  idleGun: "CharacterArmature|Idle_Gun",
+  aim: "CharacterArmature|Idle_Gun_Pointing",
+  walk: "CharacterArmature|Walk",
+  run: "CharacterArmature|Run",
+  runShoot: "CharacterArmature|Run_Shoot",
+  air: "CharacterArmature|Idle",
+};
+
+export interface GltfAstronautRig {
+  kind: "gltf";
+  root: THREE.Group;
+  mixer: THREE.AnimationMixer;
+  actions: Partial<Record<ClipKey, THREE.AnimationAction>>;
+  current: ClipKey;
+  thrustLight: THREE.PointLight;
+  nozzleL: THREE.Object3D;
+  nozzleR: THREE.Object3D;
+  cutter: THREE.Group;
+  cutterTip: THREE.Object3D;
+  walkPhase: number;
+  lastStepSign: number;
+}
+
+export type PlayerRig = AstronautRig | GltfAstronautRig;
+
+const TARGET_HEIGHT = 1.75;
+// Rendered height of the source scene (skinned pose), from the asset
+// pipeline (`gltf-transform inspect`: scene bbox 1.886m). Box3.setFromObject
+// can't measure it here — on a SkinnedMesh it sees the unskinned bind-space
+// geometry, which for this FBX-converted rig is wrong by ~35x.
+const SOURCE_HEIGHT = 1.886;
+
+function createGltfAstronaut(gltf: GLTF): {
+  model: THREE.Group;
+  rig: GltfAstronautRig;
+} {
+  const model = skeletonClone(gltf.scene);
+  model.traverse((obj) => {
+    if ((obj as THREE.Mesh).isMesh) {
+      obj.castShadow = true;
+      // Skinned bounds live in bind space here (see SOURCE_HEIGHT note);
+      // the culler would drop the mesh at some camera angles.
+      obj.frustumCulled = false;
+    }
+  });
+
+  // Normalize: feet at y=0, TARGET_HEIGHT tall, facing -Z (game convention;
+  // the source model faces +Z).
+  const wrapper = new THREE.Group();
+  wrapper.name = "Astronaut";
+  const scale = TARGET_HEIGHT / SOURCE_HEIGHT;
+  model.scale.setScalar(scale);
+  model.rotation.y = Math.PI;
+  wrapper.add(model);
+
+  // GLTFLoader sanitizes node names ("Wrist.R" → "WristR").
+  const bone = (...names: string[]): THREE.Object3D =>
+    names.map((n) => model.getObjectByName(n)).find(Boolean) ?? model;
+
+  // Jetpack nozzle locators: fixed to the wrapper, not a bone — the backpack
+  // barely moves relative to the body in any clip, and wrapper space avoids
+  // the FBX armature's baked ×100 bone scale entirely.
+  const nozzleL = new THREE.Object3D();
+  nozzleL.position.set(-0.11, 1.15, 0.28);
+  wrapper.add(nozzleL);
+  const nozzleR = new THREE.Object3D();
+  nozzleR.position.set(0.11, 1.15, 0.28);
+  wrapper.add(nozzleR);
+
+  // The procedural arc cutter rides the right hand bone. Bone world scale is
+  // huge (FBX cm units compensated in bind matrices), so both the prop's
+  // scale and its local offset must be divided by it.
+  const hand = bone("WristR", "LowerArmR");
+  const { cutter, cutterTip } = buildArcCutter();
+  wrapper.updateMatrixWorld(true);
+  const ws = hand.getWorldScale(new THREE.Vector3()).x || 1;
+  cutter.scale.setScalar(1 / ws);
+  cutter.position.set(0, 0.06, 0.02).divideScalar(ws);
+  cutter.rotation.set(-Math.PI / 2, 0, 0); // -Y barrel → forward from the palm
+  cutter.visible = false;
+  hand.add(cutter);
+
+  const thrustLight = new THREE.PointLight(0xff7733, 0, 5);
+  thrustLight.position.set(0, 1.1, 0.35);
+  wrapper.add(thrustLight);
+
+  const mixer = new THREE.AnimationMixer(model);
+  const actions: Partial<Record<ClipKey, THREE.AnimationAction>> = {};
+  for (const key of Object.keys(CLIP_SOURCES) as ClipKey[]) {
+    const clip = gltf.animations.find((a) => a.name === CLIP_SOURCES[key]);
+    if (clip) actions[key] = mixer.clipAction(clip);
+  }
+  const idle = actions.idle;
+  if (idle) idle.play();
+
+  return {
+    model: wrapper,
+    rig: {
+      kind: "gltf",
+      root: wrapper,
+      mixer,
+      actions,
+      current: "idle",
+      thrustLight,
+      nozzleL,
+      nozzleR,
+      cutter,
+      cutterTip,
+      walkPhase: 0,
+      lastStepSign: 0,
+    },
+  };
+}
+
+/** GLB astronaut if the asset loaded, procedural fallback otherwise. */
+export function createPlayerVisual(): { model: THREE.Group; rig: PlayerRig } {
+  const gltf = assetManager.getModel("astronaut");
+  if (gltf && gltf.animations.length > 0) {
+    return createGltfAstronaut(gltf);
+  }
+  return createAstronaut();
+}
+
+function pickClip(rig: GltfAstronautRig, state: AstronautState): ClipKey {
+  const aiming = state.isAiming && state.hasCutter;
+  if (!state.grounded) return "air";
+  if (state.horizontalSpeed > 8) {
+    return aiming && rig.actions.runShoot ? "runShoot" : "run";
+  }
+  if (state.horizontalSpeed > 0.5) return "walk";
+  if (aiming && rig.actions.aim) return "aim";
+  if (state.hasCutter && rig.actions.idleGun) return "idleGun";
+  return "idle";
+}
+
+function damp(current: number, target: number, rate: number, delta: number) {
+  return THREE.MathUtils.lerp(current, target, 1 - Math.exp(-rate * delta));
+}
+
+/**
+ * Drive whichever rig the player has. Render phase, render delta — the
+ * AnimationMixer must never tick inside the fixed loop (sim-time dilation
+ * under software rendering would double-advance it).
+ */
+export function updatePlayerRig(
+  rig: PlayerRig,
+  state: AstronautState,
+  delta: number,
+): boolean {
+  if (rig.kind !== "gltf") return updateAstronautRig(rig, state, delta);
+
+  rig.cutter.visible = state.hasCutter;
+
+  const next = pickClip(rig, state);
+  if (next !== rig.current) {
+    const from = rig.actions[rig.current];
+    const to = rig.actions[next];
+    if (to) {
+      to.reset().play();
+      if (from && from !== to) from.crossFadeTo(to, 0.18, false);
+    }
+    rig.current = next;
+  }
+
+  // Feet track the ground: loop speed follows actual horizontal velocity.
+  const act = rig.actions[rig.current];
+  if (act) {
+    if (rig.current === "walk") act.timeScale = state.horizontalSpeed / 3.2;
+    else if (rig.current === "run" || rig.current === "runShoot")
+      act.timeScale = state.horizontalSpeed / 9.0;
+    else if (rig.current === "air") act.timeScale = 0.4;
+    else act.timeScale = 1.0;
+  }
+  rig.mixer.update(delta);
+
+  // Footstep pulses: same speed-driven phase accumulator as the procedural
+  // rig, so SFX cadence is identical and independent of clip length.
+  let footstep = false;
+  if (state.grounded && state.horizontalSpeed > 0.5) {
+    rig.walkPhase += delta * (2.0 + state.horizontalSpeed * 1.35);
+    const sign = Math.sign(Math.sin(rig.walkPhase));
+    if (sign !== 0 && rig.lastStepSign !== 0 && sign !== rig.lastStepSign) {
+      footstep = true;
+    }
+    if (sign !== 0) rig.lastStepSign = sign;
+  } else {
+    rig.walkPhase = 0;
+    rig.lastStepSign = 0;
+  }
+
+  const glowTarget = state.isJetpacking ? 1.0 : 0.0;
+  rig.thrustLight.intensity = damp(
+    rig.thrustLight.intensity,
+    glowTarget * 5.0,
+    10,
+    delta,
+  );
+
+  return footstep;
+}
