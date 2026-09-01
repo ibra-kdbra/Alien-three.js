@@ -13,6 +13,12 @@ class AudioManager {
   private droneFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
 
+  // Generative music: a sparse pentatonic arpeggio scheduled just ahead of
+  // the clock; density and register shift with the act.
+  private musicTimer: number | null = null;
+  private musicAct = 0;
+  private nextNoteTime = 0;
+
   // States
   private isJetpacking = false;
 
@@ -85,6 +91,47 @@ class AudioManager {
     osc1.start();
     osc2.start();
     lfo.start();
+    this.startMusic();
+  }
+
+  /** Sparse generative melody over the drone — A-minor pentatonic. */
+  private startMusic() {
+    if (!this.ctx || this.musicTimer !== null) return;
+    this.nextNoteTime = this.ctx.currentTime + 2;
+    this.musicTimer = window.setInterval(() => this.scheduleMusic(), 200);
+  }
+
+  private scheduleMusic() {
+    if (!this.ctx) return;
+    // A3 C4 D4 E4 G4 — calm; Act III drops an octave and quickens
+    const SCALE = [220.0, 261.63, 293.66, 329.63, 392.0];
+    const interval = [2.4, 1.5, 0.9][this.musicAct] ?? 2.4;
+    const octave = this.musicAct === 2 ? 0.5 : 1;
+
+    while (this.nextNoteTime < this.ctx.currentTime + 0.7) {
+      if (Math.random() < 0.72) {
+        const freq = SCALE[Math.floor(Math.random() * SCALE.length)] * octave;
+        this.playMusicNote(freq, this.nextNoteTime);
+        // Occasionally a soft fifth above, for width
+        if (Math.random() < 0.25) this.playMusicNote(freq * 1.5, this.nextNoteTime + 0.06);
+      }
+      this.nextNoteTime += interval * (0.75 + Math.random() * 0.5);
+    }
+  }
+
+  private playMusicNote(freq: number, t: number) {
+    if (!this.ctx) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.035, t + 0.08);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 2.3);
   }
 
   public playScannerPing() {
@@ -349,6 +396,7 @@ class AudioManager {
     this.droneOsc1.frequency.linearRampToValueAtTime(freq, t + 4);
     this.droneOsc2.frequency.linearRampToValueAtTime(freq + 0.6, t + 4);
     this.droneFilter.frequency.linearRampToValueAtTime(cutoff, t + 4);
+    this.musicAct = act;
     this.setStormWind(act === 2);
   }
 
