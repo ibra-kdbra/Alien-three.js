@@ -85,11 +85,16 @@ function fire(playerUpDir: THREE.Vector3) {
   let bestT = Infinity;
   for (const entity of queries.creatures) {
     if (entity.creature.state === "dying") continue;
-    _toTarget.copy(entity.object3d.position).addScaledVector(playerUpDir, 0.4).sub(_origin);
+    // Aim at the core: brutes are 2.6x tall and wide, so their aim point
+    // sits higher and their hit cone is proportionally fatter
+    const isBrute = entity.creature.kind === "brute";
+    const coreOffset = isBrute ? 1.3 : 0.4;
+    _toTarget.copy(entity.object3d.position).addScaledVector(playerUpDir, coreOffset).sub(_origin);
     const t = _toTarget.dot(_dirV);
     if (t < 0.5 || t > RANGE) continue;
     const perpSq = _toTarget.lengthSq() - t * t;
-    const allowed = Math.min(HIT_RADIUS_BASE + t * HIT_RADIUS_PER_M, HIT_RADIUS_MAX);
+    let allowed = Math.min(HIT_RADIUS_BASE + t * HIT_RADIUS_PER_M, HIT_RADIUS_MAX);
+    if (isBrute) allowed += 1.0;
     if (perpSq < allowed * allowed && t < bestT) {
       best = entity;
       bestT = t;
