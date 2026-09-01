@@ -1,34 +1,36 @@
-# Asset Setup Instructions
+# Asset Manifest
 
-The game comes with built-in procedural placeholders (Capsules for Humans, Glowing Spheres for Aliens, Blocky Cars).
-To upgrade the visuals to high-quality models, please download the following assets and place them in the `public/models/` directory.
+Every external asset shipped in `public/assets/`, its source, license, and the
+exact processing applied. All assets are optional at runtime: if a file fails
+to load, `AssetManager` logs a warning and the game falls back to the
+procedural version (the headless test suite depends on this — a missing asset
+must never produce a `console.error`).
 
-### Directory Structure
+## Models
 
-Create a folder named `models` inside the `public` folder:
+| File | Source | License | Processing |
+|---|---|---|---|
+| `models/astronaut.glb` | "Astronaut" by Quaternius — <https://poly.pizza/m/3hC2i0CTuO> | CC0 1.0 | Stripped unused animation clips (kept Idle/Idle_Neutral/Idle_Gun/Idle_Gun_Pointing/Idle_Gun_Shoot/Walk/Run/Run_Back/Run_Shoot/Death/HitRecieve/Roll) via `@gltf-transform` `resample()` + `prune()`. 1.94 MB → 1.5 MB. 20.7k verts, skinned, flat-color materials, 1.89 m tall. |
 
-```bash
-public/
-  models/
-    human.glb
-    alien.glb
-    vehicle.glb
-```
+Creatures and the dropship are deliberately procedural (no files): the
+crystalline storm-creature look is original to the game, and no open-licensed
+rigged creature matched it.
 
-### Download Links
+## Terrain textures
 
-1. **Human Character** (`human.glb`)
-    * **Source**: [Quaternius Ultimate Platformer Pack](https://quaternius.com/packs/ultimateplatformer.html)
-    * **Action**: Download the pack, unzip, find the "Character_Astronaut" or similar `.glb` or `.gltf` file. Rename it to `human.glb`.
+Both sets from [ambientCG](https://ambientcg.com) (CC0 1.0). Downloaded as
+`1K-JPG` zips, color kept at 1024² (JPEG q82, stripped), normals downscaled to
+512² (JPEG q90) — normal detail is invisible at the ~5.5 m triplanar tile
+scale. OpenGL-convention normals (`NormalGL`).
 
-2. **Alien Character** (`alien.glb`)
-    * **Source**: [Quaternius Sci-Fi Enemies](https://quaternius.com/packs/scifienemies.html)
-    * **Action**: Download the pack, find a suitable Alien model. Rename it to `alien.glb`.
+| File | Source asset |
+|---|---|
+| `textures/terrain/rock_color.jpg`, `rock_normal.jpg` | [Rock030](https://ambientcg.com/view?id=Rock030) |
+| `textures/terrain/ground_color.jpg`, `ground_normal.jpg` | [Ground047](https://ambientcg.com/view?id=Ground047) |
 
-3. **Vehicle** (`vehicle.glb`)
-    * **Source**: [Sketchfab Cyberpunk Car](https://sketchfab.com/3d-models/cyberpunk-car-free-2303c734491741279144368b6938a16c)
-    * **Action**: Download the GLB format. Rename it to `vehicle.glb`. (Note: You might need to adjust scaling in `PlayerController.ts` or `Vehicle.ts` if the model is too big/small).
+Reproduce: `magick <src> -resize 512x512 -quality 90 -strip <dst>` (normals),
+`magick <src> -quality 82 -strip <dst>` (color).
 
-### Troubleshooting
-
-If the models do not appear, check the browser console (F12) for 404 errors. The game will automatically fall back to placeholders if the files are missing.
+Future optimization: KTX2/BasisU compression (needs the transcoder wasm in
+`public/` and a `KTX2Loader.detectSupport()` handshake — deferred to keep the
+SwiftShader CI boot path simple).
