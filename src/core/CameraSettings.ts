@@ -14,8 +14,10 @@ export interface CameraSettingsData {
   distance: number;
   /** 0 = raw 1:1 mouse, 1 = heavily damped cinematic look. */
   smoothing: number;
-  /** Landing/impact screen shake. */
+  /** Landing/impact screen shake (also gates the landing dip + fire kick). */
   shake: boolean;
+  /** Walk/sprint head bob and strafe lean. */
+  bob: boolean;
 }
 
 export const CAMERA_DEFAULTS: CameraSettingsData = {
@@ -25,6 +27,7 @@ export const CAMERA_DEFAULTS: CameraSettingsData = {
   distance: 5.5,
   smoothing: 0.35,
   shake: true,
+  bob: true,
 };
 
 export const CAMERA_LIMITS = {
