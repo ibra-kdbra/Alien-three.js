@@ -71,10 +71,11 @@ export type Entity = {
     loreIndex?: number; // index into the data-pad lore table
   };
 
-  // Storm-spawn: crystalline creatures that drain O₂ on contact (skitter)
-  // or lob corrosive bolts from range (spitter)
+  // Storm-spawn: crystalline creatures that drain O₂ on contact (skitter),
+  // lob corrosive bolts from range (spitter), or slam in close (brute)
   creature?: {
-    kind: "skitter" | "spitter";
+    kind: "skitter" | "spitter" | "brute";
+    minionsSpawned?: boolean; // brute: called reinforcements at half HP
     hp: number;
     maxHp: number;
     state: "burrow" | "hunt" | "telegraph" | "lunge" | "windup" | "dying";
