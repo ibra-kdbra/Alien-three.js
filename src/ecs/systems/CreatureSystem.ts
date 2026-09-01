@@ -6,6 +6,7 @@ import { gameState } from "../../core/GameState";
 import { audioManager } from "../../managers/AudioManager";
 import { getPlanetHeight } from "../factories/PlanetFactory";
 import { createO2Shard } from "../factories/PickupFactory";
+import { damageMultiplier } from "../../core/GameSettings";
 import type { Entity } from "../components";
 
 /**
@@ -33,6 +34,17 @@ const DIE_TIME = 0.45;
 const DRAIN_RANGE = 1.7; // suit drain radius while hunting/lunging
 const DRAIN_RATE = 7.0; // O₂ per second on contact
 const MAX_ALIVE = 12;
+
+// Brute: the Scar's guardian. Slow, huge, slams an AoE you must not be
+// inside of, calls skitter reinforcements at half health. One per run,
+// at the final relay.
+const BRUTE_HP = 500; // ~15 cutter hits, 2-3 vent cycles
+const BRUTE_SPEED = 3.2;
+const BRUTE_SLAM_RANGE = 5.5; // starts its telegraph inside this
+const BRUTE_TELEGRAPH = 0.9; // long, readable wind-up
+const BRUTE_SLAM_RADIUS = 4.0;
+const BRUTE_SLAM_DAMAGE = 15; // O₂ if caught in the slam
+const BRUTE_SCALE = 2.6;
 
 // Spitter: hangs back and lobs corrosive bolts — punishes standing still,
 // forces target-switching while skitters close in.
@@ -69,17 +81,18 @@ const _basisRight = new THREE.Vector3();
 const _matrix = new THREE.Matrix4();
 const UP = new THREE.Vector3(0, 1, 0);
 
-function buildBody(kind: "skitter" | "spitter"): THREE.Group {
+function buildBody(kind: "skitter" | "spitter" | "brute"): THREE.Group {
   if (!shardGeo) shardGeo = new THREE.ConeGeometry(0.16, 0.85, 5);
   if (!coreGeo) coreGeo = new THREE.OctahedronGeometry(0.22, 0);
 
   const group = new THREE.Group();
   const spitter = kind === "spitter";
+  const brute = kind === "brute";
 
-  // Skitter: violet crystal crown. Spitter: amber, taller, unmistakable.
+  // Skitter: violet crown. Spitter: amber, taller. Brute: blood-red, huge.
   const shardMat = new THREE.MeshStandardMaterial({
-    color: spitter ? 0x3d2415 : 0x2b1b3d,
-    emissive: spitter ? 0xcc7722 : 0x7733cc,
+    color: brute ? 0x3d1220 : spitter ? 0x3d2415 : 0x2b1b3d,
+    emissive: brute ? 0xdd2255 : spitter ? 0xcc7722 : 0x7733cc,
     emissiveIntensity: 0.9,
     roughness: 0.25,
     metalness: 0.2,
@@ -87,13 +100,30 @@ function buildBody(kind: "skitter" | "spitter"): THREE.Group {
   });
   const coreMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    emissive: spitter ? 0xffaa33 : 0xcc66ff,
+    emissive: brute ? 0xff4477 : spitter ? 0xffaa33 : 0xcc66ff,
     emissiveIntensity: 2.4,
     roughness: 0.1,
     transparent: true, // fades out in the death shatter
   });
 
-  if (spitter) {
+  if (brute) {
+    // The skitter crown, monstrous: eight thick shards and a deep core,
+    // scaled to tower over the player
+    for (let i = 0; i < 8; i++) {
+      const s = new THREE.Mesh(shardGeo, shardMat);
+      const a = (i / 8) * Math.PI * 2;
+      s.scale.set(1.6, 1.5 + (i % 2) * 0.7, 1.6);
+      s.position.set(Math.cos(a) * 0.32, 0.4, Math.sin(a) * 0.32);
+      s.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5);
+      group.add(s);
+    }
+    const core = new THREE.Mesh(coreGeo, coreMat);
+    core.position.y = 0.5;
+    core.scale.setScalar(1.8);
+    group.add(core);
+    group.userData.core = core;
+    group.scale.setScalar(BRUTE_SCALE);
+  } else if (spitter) {
     // Three tall shards splayed like an open maw around an elevated core
     for (let i = 0; i < 3; i++) {
       const s = new THREE.Mesh(shardGeo, shardMat);
@@ -127,8 +157,38 @@ function buildBody(kind: "skitter" | "spitter"): THREE.Group {
   }
   group.userData.coreMat = coreMat;
   group.userData.shardMat = shardMat;
+  // The state machine animates scale relative to this (brutes are 2.6x)
+  group.userData.baseScale = brute ? BRUTE_SCALE : 1;
 
   return group;
+}
+
+/** The Scar's guardian — one brute, venting right at the final relay. */
+export function spawnBrute(around: THREE.Vector3) {
+  const dir = around.clone().normalize();
+  const group = buildBody("brute");
+  surfacePlace(group, dir, 2.2); // deep under the ground — a long, ominous rise
+  group.quaternion.setFromUnitVectors(UP, dir);
+  renderer.scene.add(group);
+
+  world.add({
+    name: `StormBrute`,
+    isCreature: true,
+    object3d: group,
+    creature: {
+      kind: "brute",
+      hp: BRUTE_HP,
+      maxHp: BRUTE_HP,
+      state: "burrow",
+      stateTime: 0,
+      speed: BRUTE_SPEED,
+      phase: 0,
+      hitFlash: 0,
+      minionsSpawned: false,
+    },
+  });
+  events.emit("log:message", "⚠ MASSIVE SEISMIC SIGNATURE — SOMETHING OLD IS RISING", "danger");
+  audioManager.playCreatureAlert();
 }
 
 // --- Spitter bolts: pooled emissive projectiles, no physics bodies ---
@@ -300,9 +360,11 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
 
     switch (c.state) {
       case "burrow": {
-        // Rise out of the ground
-        const p = Math.min(1, c.stateTime / BURROW_TIME);
-        surfacePlace(group as THREE.Group, _dir, 0.9 * (1 - p));
+        // Rise out of the ground (the brute takes its time — let it loom)
+        const burrowTime = c.kind === "brute" ? 2.4 : BURROW_TIME;
+        const depth = 0.9 * (ud.baseScale ?? 1);
+        const p = Math.min(1, c.stateTime / burrowTime);
+        surfacePlace(group as THREE.Group, _dir, depth * (1 - p));
         if (p >= 1) {
           c.state = "hunt";
           c.stateTime = 0;
@@ -336,9 +398,16 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
             c.state = "windup";
             c.stateTime = 0;
           }
-        } else if (distToPlayer < LUNGE_RANGE) {
+        } else if (distToPlayer < (c.kind === "brute" ? BRUTE_SLAM_RANGE : LUNGE_RANGE)) {
           c.state = "telegraph";
           c.stateTime = 0;
+        }
+
+        // Half-health brute calls skitter reinforcements, once
+        if (c.kind === "brute" && !c.minionsSpawned && c.hp < c.maxHp / 2) {
+          c.minionsSpawned = true;
+          spawnWave(2, group.position);
+          events.emit("log:message", "IT'S CALLING FOR OTHERS", "danger");
         }
         break;
       }
@@ -361,7 +430,8 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
 
       case "telegraph": {
         // Wind up: crouch and flare. This is the dodge window.
-        if (c.stateTime >= TELEGRAPH_TIME) {
+        const telegraphTime = c.kind === "brute" ? BRUTE_TELEGRAPH : TELEGRAPH_TIME;
+        if (c.stateTime >= telegraphTime) {
           c.state = "lunge";
           c.stateTime = 0;
           const lunge = playerPos.clone().sub(group.position).normalize();
@@ -371,16 +441,27 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       }
 
       case "lunge": {
+        const lungeSpeed = c.kind === "brute" ? LUNGE_SPEED * 0.7 : LUNGE_SPEED;
         if (c.lungeDir) {
           group.position.addScaledVector(
             _fwd.set(c.lungeDir.x, c.lungeDir.y, c.lungeDir.z),
-            LUNGE_SPEED * dt,
+            lungeSpeed * dt,
           );
           // Keep clamped to the surface
           _dir.copy(group.position).normalize();
           surfacePlace(group as THREE.Group, _dir);
         }
         if (c.stateTime >= LUNGE_TIME) {
+          // Brute slam lands as an AoE — being inside the radius when it
+          // hits the ground is the mistake the telegraph warned about
+          if (c.kind === "brute" && playing && distToPlayer < BRUTE_SLAM_RADIUS) {
+            const pc = player.playerControl;
+            pc.oxygen = Math.max(0, pc.oxygen - BRUTE_SLAM_DAMAGE * damageMultiplier());
+            events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
+            damageFeedback(BRUTE_SLAM_DAMAGE);
+            events.emit("log:message", `SLAM IMPACT — O₂ −${BRUTE_SLAM_DAMAGE}%`, "danger");
+            if (pc.oxygen <= 0) events.emit("game:over", "CRUSHED BY THE SCAR'S GUARDIAN");
+          }
           c.state = "hunt";
           c.stateTime = 0;
         }
@@ -389,16 +470,25 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
 
       case "dying": {
         // Shatter: fly apart and shrink
+        const base = ud.baseScale ?? 1;
         const p = Math.min(1, c.stateTime / DIE_TIME);
-        group.scale.setScalar(1 + p * 1.6);
+        group.scale.setScalar((1 + p * 1.6) * base);
         group.children.forEach((child, i) => {
           child.position.y += dt * (1.5 + (i % 3));
           child.rotation.x += dt * 6;
         });
         if (ud.coreMat) ud.coreMat.opacity = 1 - p;
         if (p >= 1) {
-          // Death pays out: an O₂ shard where it fell
-          createO2Shard(group.position.clone());
+          // Death pays out: O₂ shards where it fell (a brute pays triple)
+          const drops = c.kind === "brute" ? 3 : 1;
+          for (let k = 0; k < drops; k++) {
+            const off = new THREE.Vector3(
+              Math.sin(k * 2.1) * 1.2,
+              0,
+              Math.cos(k * 2.1) * 1.2,
+            );
+            createO2Shard(group.position.clone().add(off));
+          }
           renderer.scene.remove(group);
           world.remove(entity);
           continue;
@@ -418,12 +508,14 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         _quat.setFromRotationMatrix(_matrix);
         group.quaternion.slerp(_quat, 1 - Math.exp(-10 * dt));
       }
-      // Telegraph crouch
+      // Telegraph crouch (relative to the kind's base scale)
+      const base = ud.baseScale ?? 1;
       if (c.state === "telegraph") {
-        const s = 1 - 0.25 * Math.sin((c.stateTime / TELEGRAPH_TIME) * Math.PI);
-        group.scale.set(1.15, s, 1.15);
+        const telegraphTime = c.kind === "brute" ? BRUTE_TELEGRAPH : TELEGRAPH_TIME;
+        const s = 1 - 0.25 * Math.sin((c.stateTime / telegraphTime) * Math.PI);
+        group.scale.set(1.15 * base, s * base, 1.15 * base);
       } else {
-        group.scale.setScalar(1);
+        group.scale.setScalar(base);
       }
     }
 
@@ -431,10 +523,10 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
     if (
       playing &&
       (c.state === "hunt" || c.state === "lunge" || c.state === "telegraph") &&
-      distToPlayer < DRAIN_RANGE
+      distToPlayer < DRAIN_RANGE * (ud.baseScale ?? 1)
     ) {
       const pc = player.playerControl;
-      pc.oxygen = Math.max(0, pc.oxygen - DRAIN_RATE * dt);
+      pc.oxygen = Math.max(0, pc.oxygen - DRAIN_RATE * damageMultiplier() * dt);
       events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
       damageFeedback(DRAIN_RATE * dt);
       if (pc.oxygen <= 0) {
@@ -464,7 +556,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
     // Player hit
     if (playing && b.mesh.position.distanceTo(playerPos) < BOLT_HIT_RADIUS) {
       const pc = player.playerControl;
-      pc.oxygen = Math.max(0, pc.oxygen - BOLT_DAMAGE);
+      pc.oxygen = Math.max(0, pc.oxygen - BOLT_DAMAGE * damageMultiplier());
       events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
       damageFeedback(BOLT_DAMAGE);
       events.emit("log:message", "CORROSIVE HIT — O₂ −8%", "danger");
