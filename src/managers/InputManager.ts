@@ -87,6 +87,55 @@ export class InputManager {
   // Mouse handling
   public pointerLocked: boolean = false;
   private fireHeld = false;
+
+  // --- Gamepad (standard mapping): left stick move, right stick look,
+  // A jump/jetpack, RT fire, LT/L3 sprint, X interact, Y camera ---
+  public gamepadConnected = false;
+  private gamepadDir = { x: 0, z: 0 };
+  private gamepadFire = false;
+  private gamepadJumpHeld = false;
+  private gamepadSprintHeld = false;
+  private gamepadPrevButtons: boolean[] = [];
+
+  /** Called once per render frame by the engine (gamepads are poll-only). */
+  public pollGamepad() {
+    const pads = navigator.getGamepads?.() ?? [];
+    const pad = pads.find((p) => p && p.mapping === "standard") ?? pads.find((p) => p);
+    if (!pad) {
+      if (this.gamepadConnected) {
+        this.gamepadConnected = false;
+        this.gamepadDir = { x: 0, z: 0 };
+        this.gamepadFire = this.gamepadJumpHeld = this.gamepadSprintHeld = false;
+      }
+      return;
+    }
+    this.gamepadConnected = true;
+
+    const dz = (v: number) => (Math.abs(v) < 0.18 ? 0 : v);
+    this.gamepadDir = { x: dz(pad.axes[0] ?? 0), z: dz(pad.axes[1] ?? 0) };
+
+    // Right stick feeds the same accumulator as the mouse
+    const lookScale = 13;
+    this.mouseDelta.x += dz(pad.axes[2] ?? 0) * lookScale;
+    this.mouseDelta.y += dz(pad.axes[3] ?? 0) * lookScale;
+
+    const btn = (i: number) => !!pad.buttons[i]?.pressed;
+    this.gamepadFire = btn(7); // RT
+    this.gamepadJumpHeld = btn(0); // A
+    this.gamepadSprintHeld = btn(6) || btn(10); // LT or L3
+
+    // Edge-triggered buttons map onto the same pressed-action set as keys
+    const edgeMap: Array<[number, InputAction]> = [
+      [0, "jump"],
+      [2, "action"], // X
+      [3, "camera_mode"], // Y
+      [8, "scanner"], // Select
+    ];
+    for (const [i, action] of edgeMap) {
+      if (btn(i) && !this.gamepadPrevButtons[i]) this.pressedActions.add(action);
+    }
+    this.gamepadPrevButtons = pad.buttons.map((b) => !!b?.pressed);
+  }
   // Accumulate mouse movement between frames (don't overwrite!)
   public mouseDelta = { x: 0, y: 0 };
   public scrollDelta = 0;
@@ -117,9 +166,12 @@ export class InputManager {
     this.scrollDelta = 0;
   }
 
-  // Returns 0 or 1 for now (could be extended for analog sticks)
+  // Returns 0 or 1 for now (sticks are handled in getDirection)
   public getAction(action: InputAction): number {
-    if (action === "fire") return this.fireHeld && this.pointerLocked ? 1.0 : 0.0;
+    if (action === "fire")
+      return (this.fireHeld && this.pointerLocked) || this.gamepadFire ? 1.0 : 0.0;
+    if (action === "jump" && this.gamepadJumpHeld) return 1.0;
+    if (action === "sprint" && this.gamepadSprintHeld) return 1.0;
     for (const [key, mappedAction] of Object.entries(this.keyMap)) {
       if (mappedAction === action && this.keys[key]) {
         return 1.0;
@@ -130,6 +182,15 @@ export class InputManager {
 
   // Returns a normalized direction vector (x, y)
   public getDirection(): { x: number; z: number } {
+    // Analog stick wins when deflected (keeps its magnitude for slow walks)
+    const gx = this.gamepadDir.x;
+    const gz = this.gamepadDir.z;
+    const gLen = Math.sqrt(gx * gx + gz * gz);
+    if (gLen > 0.01) {
+      const clamp = Math.min(1, gLen);
+      return { x: (gx / gLen) * clamp, z: (gz / gLen) * clamp };
+    }
+
     const forward =
       this.getAction("move_forward") - this.getAction("move_backward");
     const right = this.getAction("move_right") - this.getAction("move_left");
