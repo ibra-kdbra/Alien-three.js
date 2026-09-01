@@ -81,9 +81,35 @@ const _basisRight = new THREE.Vector3();
 const _matrix = new THREE.Matrix4();
 const UP = new THREE.Vector3(0, 1, 0);
 
+let rootGeo: THREE.TetrahedronGeometry | null = null;
+let haloGeo: THREE.OctahedronGeometry | null = null;
+
+/** Ring of leaning crystal shards around the vertical axis. */
+function addShardRing(
+  group: THREE.Group,
+  mat: THREE.Material,
+  count: number,
+  radius: number,
+  y: number,
+  scale: { x: number; y: number; z: number },
+  tilt: number,
+  phase = 0,
+) {
+  for (let i = 0; i < count; i++) {
+    const s = new THREE.Mesh(shardGeo!, mat);
+    const a = (i / count) * Math.PI * 2 + phase;
+    s.scale.set(scale.x, scale.y * (1 + (i % 2) * 0.25), scale.z);
+    s.position.set(Math.cos(a) * radius, y, Math.sin(a) * radius);
+    s.rotation.set(Math.sin(a) * tilt, 0, -Math.cos(a) * tilt);
+    group.add(s);
+  }
+}
+
 function buildBody(kind: "skitter" | "spitter" | "brute"): THREE.Group {
   if (!shardGeo) shardGeo = new THREE.ConeGeometry(0.16, 0.85, 5);
   if (!coreGeo) coreGeo = new THREE.OctahedronGeometry(0.22, 0);
+  if (!rootGeo) rootGeo = new THREE.TetrahedronGeometry(0.16, 0);
+  if (!haloGeo) haloGeo = new THREE.OctahedronGeometry(0.3, 1);
 
   const group = new THREE.Group();
   const spitter = kind === "spitter";
@@ -105,55 +131,69 @@ function buildBody(kind: "skitter" | "spitter" | "brute"): THREE.Group {
     roughness: 0.1,
     transparent: true, // fades out in the death shatter
   });
+  // Dark basalt "root" collar the crystals erupt from — grounds the crown
+  // so the creature reads as something breaking out of the planet, not a
+  // floating cluster. Non-emissive on purpose.
+  const rootMat = new THREE.MeshStandardMaterial({
+    color: 0x17110f,
+    roughness: 0.9,
+    metalness: 0.05,
+    flatShading: true,
+  });
+  // Additive halo around the core: cheap volume glow that bloom picks up.
+  const haloMat = new THREE.MeshBasicMaterial({
+    color: brute ? 0xff4477 : spitter ? 0xffaa33 : 0xcc66ff,
+    transparent: true,
+    opacity: 0.16,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const addRoots = (radius: number, count: number, scl: number) => {
+    for (let i = 0; i < count; i++) {
+      const r = new THREE.Mesh(rootGeo!, rootMat);
+      const a = (i / count) * Math.PI * 2 + 0.4;
+      r.position.set(Math.cos(a) * radius, 0.06, Math.sin(a) * radius);
+      r.scale.setScalar(scl * (0.8 + (i % 3) * 0.25));
+      r.rotation.set(a * 1.7, a, a * 0.6);
+      group.add(r);
+    }
+  };
+  const addCore = (y: number, scl: number) => {
+    const core = new THREE.Mesh(coreGeo!, coreMat);
+    core.position.y = y;
+    core.scale.setScalar(scl);
+    group.add(core);
+    const halo = new THREE.Mesh(haloGeo!, haloMat);
+    halo.position.y = y;
+    halo.scale.setScalar(scl * 1.15);
+    group.add(halo);
+    group.userData.core = core;
+  };
 
   if (brute) {
-    // The skitter crown, monstrous: eight thick shards and a deep core,
-    // scaled to tower over the player
-    for (let i = 0; i < 8; i++) {
-      const s = new THREE.Mesh(shardGeo, shardMat);
-      const a = (i / 8) * Math.PI * 2;
-      s.scale.set(1.6, 1.5 + (i % 2) * 0.7, 1.6);
-      s.position.set(Math.cos(a) * 0.32, 0.4, Math.sin(a) * 0.32);
-      s.rotation.set(Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5);
-      group.add(s);
-    }
-    const core = new THREE.Mesh(coreGeo, coreMat);
-    core.position.y = 0.5;
-    core.scale.setScalar(1.8);
-    group.add(core);
-    group.userData.core = core;
+    // The skitter crown, monstrous: two staggered rings of thick shards over
+    // a heavy root collar, towering over the player.
+    addShardRing(group, shardMat, 8, 0.32, 0.4, { x: 1.6, y: 1.7, z: 1.6 }, 0.5);
+    addShardRing(group, shardMat, 6, 0.52, 0.22, { x: 0.9, y: 0.8, z: 0.9 }, 0.85, 0.4);
+    addRoots(0.55, 9, 1.5);
+    addCore(0.5, 1.8);
     group.scale.setScalar(BRUTE_SCALE);
   } else if (spitter) {
-    // Three tall shards splayed like an open maw around an elevated core
-    for (let i = 0; i < 3; i++) {
-      const s = new THREE.Mesh(shardGeo, shardMat);
-      const a = (i / 3) * Math.PI * 2;
-      s.scale.set(1.1, 1.9, 1.1);
-      s.position.set(Math.cos(a) * 0.22, 0.55, Math.sin(a) * 0.22);
-      s.rotation.set(Math.sin(a) * 0.35, 0, -Math.cos(a) * 0.35);
-      group.add(s);
-    }
-    const core = new THREE.Mesh(coreGeo, coreMat);
-    core.position.y = 0.85;
-    core.scale.setScalar(1.25);
-    group.add(core);
-    group.userData.core = core;
+    // Tall splayed maw with a low guard ring; the elevated core is the
+    // glowing "throat" the bolts flare from.
+    addShardRing(group, shardMat, 3, 0.22, 0.55, { x: 1.1, y: 1.9, z: 1.1 }, 0.35);
+    addShardRing(group, shardMat, 5, 0.3, 0.18, { x: 0.55, y: 0.5, z: 0.55 }, 0.75, 0.6);
+    addRoots(0.32, 6, 0.9);
+    addCore(0.85, 1.25);
   } else {
     // A crown of leaning shards around a bright core — the planet's crystal
-    // motif turned predatory.
-    const shardCount = 6;
-    for (let i = 0; i < shardCount; i++) {
-      const s = new THREE.Mesh(shardGeo, shardMat);
-      const a = (i / shardCount) * Math.PI * 2;
-      s.position.set(Math.cos(a) * 0.28, 0.34, Math.sin(a) * 0.28);
-      s.rotation.set(Math.sin(a) * 0.55, 0, -Math.cos(a) * 0.55);
-      s.castShadow = false;
-      group.add(s);
-    }
-    const core = new THREE.Mesh(coreGeo, coreMat);
-    core.position.y = 0.42;
-    group.add(core);
-    group.userData.core = core;
+    // motif turned predatory. Inner counter-tilted ring densifies the
+    // silhouette without changing the outline the player learned.
+    addShardRing(group, shardMat, 6, 0.28, 0.34, { x: 1, y: 1, z: 1 }, 0.55);
+    addShardRing(group, shardMat, 4, 0.16, 0.5, { x: 0.55, y: 0.65, z: 0.55 }, 0.25, 0.5);
+    addRoots(0.34, 7, 0.8);
+    addCore(0.42, 1);
   }
   group.userData.coreMat = coreMat;
   group.userData.shardMat = shardMat;
@@ -312,6 +352,10 @@ export function damageCreature(entity: Entity, amount: number): boolean {
     c.state = "dying";
     c.stateTime = 0;
     events.emit("creature:killed");
+    if (entity.object3d) {
+      const p = entity.object3d.position;
+      events.emit("creature:shatter", { x: p.x, y: p.y, z: p.z }, c.kind);
+    }
     audioManager.playCreatureDeath();
     return true;
   }
@@ -454,6 +498,10 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         if (c.stateTime >= LUNGE_TIME) {
           // Brute slam lands as an AoE — being inside the radius when it
           // hits the ground is the mistake the telegraph warned about
+          if (c.kind === "brute") {
+            const p = group.position;
+            events.emit("brute:slam", { x: p.x, y: p.y, z: p.z });
+          }
           if (c.kind === "brute" && playing && distToPlayer < BRUTE_SLAM_RADIUS) {
             const pc = player.playerControl;
             pc.oxygen = Math.max(0, pc.oxygen - BRUTE_SLAM_DAMAGE * damageMultiplier());
