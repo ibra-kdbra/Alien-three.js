@@ -3,16 +3,17 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { world } from "../World";
 import { renderer } from "../../core/Renderer";
 import { physicsManager } from "../../managers/PhysicsManager";
-import { createAstronaut } from "./AstronautFactory";
+import { createPlayerVisual } from "./PlayerRig";
 
 export function createPlayer(position: { x: number; y: number; z: number }) {
   // Container group — holds the mesh with its offset
   const container = new THREE.Group();
 
-  // 1. Visual mesh: procedural astronaut with a pose rig.
+  // 1. Visual mesh: the GLB astronaut when the asset loaded, the procedural
+  // primitive rig otherwise (same contract either way — see PlayerRig.ts).
   // Root is at the feet; the capsule (half-height 0.5 + radius 0.3) is
   // centered on the container, so the feet sit at -0.8.
-  const { model: mesh, rig } = createAstronaut();
+  const { model: mesh, rig } = createPlayerVisual();
   mesh.position.y = -0.8;
   container.userData.rig = rig;
 
