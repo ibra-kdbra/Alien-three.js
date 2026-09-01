@@ -29,6 +29,13 @@ const _world = new THREE.Vector3();
 const _proj = new THREE.Vector3();
 const _camSpace = new THREE.Vector3();
 
+// Inline SVG icons (fill: currentColor via the stylesheet) — identical on
+// every platform, unlike the Unicode glyphs they replaced.
+const ICON_DIAMOND =
+  '<svg viewBox="0 0 16 16"><path d="M8 0.8 15.2 8 8 15.2 0.8 8Z"/></svg>';
+const ICON_ARROW =
+  '<svg viewBox="0 0 16 16"><path d="M1.5 3.2 14.5 8 1.5 12.8 4.6 8Z"/></svg>';
+
 function getMarker(key: string, label: string, className: string): Marker {
   let marker = markers.get(key);
   if (marker) return marker;
@@ -38,7 +45,7 @@ function getMarker(key: string, label: string, className: string): Marker {
 
   const icon = document.createElement("div");
   icon.className = "waypoint-icon";
-  icon.textContent = "◆";
+  icon.innerHTML = ICON_DIAMOND;
   root.appendChild(icon);
 
   const name = document.createElement("div");
@@ -90,10 +97,16 @@ function placeMarker(marker: Marker, target: THREE.Vector3, playerPos: THREE.Vec
     y = THREE.MathUtils.clamp(y, topMargin, h - margin);
 
     const angle = Math.atan2(dy, dx);
-    marker.icon.textContent = "➤";
+    if (marker.icon.dataset.shape !== "arrow") {
+      marker.icon.innerHTML = ICON_ARROW;
+      marker.icon.dataset.shape = "arrow";
+    }
     marker.icon.style.transform = `rotate(${angle}rad)`;
   } else {
-    marker.icon.textContent = "◆";
+    if (marker.icon.dataset.shape !== "diamond") {
+      marker.icon.innerHTML = ICON_DIAMOND;
+      marker.icon.dataset.shape = "diamond";
+    }
     marker.icon.style.transform = "";
   }
 
