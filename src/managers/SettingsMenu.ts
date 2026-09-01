@@ -8,6 +8,7 @@ import {
   CAMERA_LIMITS,
   type CameraSettingsData,
 } from "../core/CameraSettings";
+import { gameSettings, saveGameSettings } from "../core/GameSettings";
 
 /**
  * In-game camera settings panel, toggled with C (Esc also closes).
@@ -40,6 +41,11 @@ class SettingsMenu {
     this.open ? this.close() : this.show();
   }
 
+  /** The engine pauses the simulation while the panel is open. */
+  public get isOpen(): boolean {
+    return this.open;
+  }
+
   private show() {
     this.open = true;
     this.root.style.display = "flex";
@@ -66,7 +72,7 @@ class SettingsMenu {
     panel.className = "settings-panel";
 
     const title = document.createElement("h2");
-    title.textContent = "CAMERA SETTINGS";
+    title.textContent = "SETTINGS — SIM PAUSED";
     panel.appendChild(title);
 
     panel.appendChild(
@@ -83,6 +89,27 @@ class SettingsMenu {
       ),
     );
     panel.appendChild(this.checkbox("SCREEN SHAKE", "shake"));
+
+    // Gameplay: assist mode softens O₂ pressure (0.6x damage, +60s storm)
+    const assistRow = document.createElement("div");
+    assistRow.className = "settings-row";
+    const assistLabel = document.createElement("label");
+    assistLabel.textContent = "ASSIST MODE (easier survival)";
+    assistRow.appendChild(assistLabel);
+    const assistInput = document.createElement("input");
+    assistInput.type = "checkbox";
+    const refreshAssist = () => {
+      assistInput.checked = gameSettings.assist;
+    };
+    this.refreshers.push(refreshAssist);
+    refreshAssist();
+    assistInput.addEventListener("change", () => {
+      gameSettings.assist = assistInput.checked;
+      saveGameSettings();
+      audioManager.playUIClick();
+    });
+    assistRow.appendChild(assistInput);
+    panel.appendChild(assistRow);
 
     const buttons = document.createElement("div");
     buttons.className = "settings-buttons";
