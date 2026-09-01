@@ -21,6 +21,7 @@ export interface AstronautState {
 }
 
 export interface AstronautRig {
+  kind: "procedural";
   root: THREE.Group;
   torso: THREE.Group;
   head: THREE.Group;
@@ -40,6 +41,45 @@ export interface AstronautRig {
 }
 
 const HIP_HEIGHT = 0.85;
+
+/**
+ * The arc cutter prop, built along -Y so a raised arm points it forward.
+ * Shared by the procedural rig (attached to the arm group) and the GLB rig
+ * (attached to the hand bone) — WeaponSystem reads `cutterTip`'s world
+ * position as the muzzle either way.
+ */
+export function buildArcCutter(
+  bodyMat?: THREE.MeshStandardMaterial,
+  gripMat?: THREE.MeshStandardMaterial,
+): { cutter: THREE.Group; cutterTip: THREE.Object3D } {
+  const gear =
+    bodyMat ??
+    new THREE.MeshStandardMaterial({ color: 0x3d434d, roughness: 0.5, metalness: 0.55 });
+  const accent =
+    gripMat ??
+    new THREE.MeshStandardMaterial({ color: 0xd96a1e, roughness: 0.6, metalness: 0.1 });
+
+  const cutter = new THREE.Group();
+  const cutterBody = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.22, 0.09), gear);
+  cutterBody.position.y = -0.06;
+  cutter.add(cutterBody);
+  const cutterGrip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.06), accent);
+  cutterGrip.position.set(0, 0.02, 0.05);
+  cutter.add(cutterGrip);
+  const cutterEmitter = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.025, 0.035, 0.14, 8),
+    gear,
+  );
+  cutterEmitter.position.y = -0.22;
+  cutter.add(cutterEmitter);
+  const cutterTip = new THREE.Mesh(
+    new THREE.SphereGeometry(0.028, 8, 8),
+    new THREE.MeshBasicMaterial({ color: 0x88ffee }),
+  );
+  cutterTip.position.y = -0.3;
+  cutter.add(cutterTip);
+  return { cutter, cutterTip };
+}
 
 export function createAstronaut(): { model: THREE.Group; rig: AstronautRig } {
   const suit = suitTexture();
@@ -193,32 +233,8 @@ export function createAstronaut(): { model: THREE.Group; rig: AstronautRig } {
 
   // --- Arc cutter (hidden until salvaged at the cache) ---
   // Built along the arm's -Y axis so raising the arm points it forward.
-  const cutter = new THREE.Group();
+  const { cutter, cutterTip } = buildArcCutter(gearMat, accentMat);
   cutter.position.set(0, -0.6, 0);
-  const cutterBody = new THREE.Mesh(
-    new THREE.BoxGeometry(0.07, 0.22, 0.09),
-    gearMat,
-  );
-  cutterBody.position.y = -0.06;
-  cutter.add(cutterBody);
-  const cutterGrip = new THREE.Mesh(
-    new THREE.BoxGeometry(0.05, 0.09, 0.06),
-    accentMat,
-  );
-  cutterGrip.position.set(0, 0.02, 0.05);
-  cutter.add(cutterGrip);
-  const cutterEmitter = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.025, 0.035, 0.14, 8),
-    gearMat,
-  );
-  cutterEmitter.position.y = -0.22;
-  cutter.add(cutterEmitter);
-  const cutterTip = new THREE.Mesh(
-    new THREE.SphereGeometry(0.028, 8, 8),
-    new THREE.MeshBasicMaterial({ color: 0x88ffee }),
-  );
-  cutterTip.position.y = -0.3;
-  cutter.add(cutterTip);
   cutter.visible = false;
   rightArm.add(cutter);
 
@@ -246,6 +262,7 @@ export function createAstronaut(): { model: THREE.Group; rig: AstronautRig } {
   head.add(lamp);
 
   const rig: AstronautRig = {
+    kind: "procedural",
     root,
     torso,
     head,
