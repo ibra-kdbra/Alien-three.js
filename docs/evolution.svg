@@ -1,0 +1,404 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1710 1120" role="img"
+     aria-label="Evolution knowledge graph of ASTRA: LOST SIGNAL — six eras from physics prototype to finished survival-action game, tracked across seven system lanes."
+     font-family="'JetBrains Mono','Fira Code',Consolas,monospace">
+  <defs>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#55606c"/>
+    </marker>
+    <marker id="arrowAccent" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#f0b429"/>
+    </marker>
+  </defs>
+
+  <!-- ground -->
+  <rect x="0" y="0" width="1710" height="1120" fill="#0b1016"/>
+
+  <!-- title -->
+  <text x="90" y="40" font-size="22" fill="#dfe7ee" font-weight="bold" letter-spacing="2">ASTRA: LOST SIGNAL — EVOLUTION KNOWLEDGE GRAPH</text>
+  <text x="90" y="64" font-size="12" fill="#8b98a5">285 commits · 3 rewrites · from a spherical-gravity physics demo to a three-act survival-action game with a tested, CI-gated build</text>
+
+  <!-- era column headers -->
+  <g font-size="13" font-weight="bold" letter-spacing="1">
+    <text x="205" y="100" fill="#c96a5a" text-anchor="middle">1 · PROTOTYPE</text>
+    <text x="475" y="100" fill="#dfe7ee" text-anchor="middle">2 · ECS FOUNDATION</text>
+    <text x="745" y="100" fill="#dfe7ee" text-anchor="middle">3 · ENGINE REDESIGN</text>
+    <text x="1015" y="100" fill="#dfe7ee" text-anchor="middle">4 · WORLD &amp; STORY</text>
+    <text x="1285" y="100" fill="#dfe7ee" text-anchor="middle">5 · COMBAT IDENTITY</text>
+    <text x="1555" y="100" fill="#53d7f0" text-anchor="middle">6 · SURVIVAL COMPLETE</text>
+  </g>
+  <g font-size="10" fill="#8b98a5" text-anchor="middle">
+    <text x="205" y="116">"was" — monolithic demo</text>
+    <text x="475" y="116">rewrite #1 — miniplex ECS</text>
+    <text x="745" y="116">rewrite #2 — fixed 60 Hz sim</text>
+    <text x="1015" y="116">three acts, a planet worth walking</text>
+    <text x="1285" y="116">Doom-inspired, its own identity</text>
+    <text x="1555" y="116" fill="#53d7f0">"now" — playable, fair, verified</text>
+  </g>
+
+  <!-- faint column separators -->
+  <g stroke="#1a2430" stroke-width="1">
+    <line x1="350" y1="126" x2="350" y2="1020"/>
+    <line x1="620" y1="126" x2="620" y2="1020"/>
+    <line x1="890" y1="126" x2="890" y2="1020"/>
+    <line x1="1160" y1="126" x2="1160" y2="1020"/>
+    <line x1="1430" y1="126" x2="1430" y2="1020"/>
+  </g>
+
+  <!-- lane labels -->
+  <g font-size="11" fill="#8b98a5" font-weight="bold" letter-spacing="2">
+    <text x="76" y="190" text-anchor="end">ENGINE</text>
+    <text x="76" y="318" text-anchor="end">WORLD</text>
+    <text x="76" y="446" text-anchor="end">PLAYER +</text>
+    <text x="76" y="460" text-anchor="end">CAMERA</text>
+    <text x="76" y="574" text-anchor="end">MISSION +</text>
+    <text x="76" y="588" text-anchor="end">STORY</text>
+    <text x="76" y="702" text-anchor="end">COMBAT</text>
+    <text x="76" y="830" text-anchor="end">UI +</text>
+    <text x="76" y="844" text-anchor="end">AUDIO</text>
+    <text x="76" y="958" text-anchor="end">TESTS +</text>
+    <text x="76" y="972" text-anchor="end">CI</text>
+  </g>
+  <g stroke="#151d27" stroke-width="1">
+    <line x1="90" y1="252" x2="1690" y2="252"/>
+    <line x1="90" y1="380" x2="1690" y2="380"/>
+    <line x1="90" y1="508" x2="1690" y2="508"/>
+    <line x1="90" y1="636" x2="1690" y2="636"/>
+    <line x1="90" y1="764" x2="1690" y2="764"/>
+    <line x1="90" y1="892" x2="1690" y2="892"/>
+  </g>
+
+  <!-- ================= ENGINE lane (y 134) ================= -->
+  <g>
+    <rect x="90" y="140" width="230" height="96" rx="6" fill="#1a1214" stroke="#7a4038"/>
+    <text x="102" y="160" font-size="11" fill="#dfe7ee">Monolithic Game class
+      <tspan x="102" dy="15">Variable-dt loop: physics</tspan>
+      <tspan x="102" dy="15">behavior changed with FPS</tspan>
+      <tspan x="102" dy="15" fill="#8b98a5">GLB assets fetched by script</tspan>
+    </text>
+    <line x1="320" y1="188" x2="358" y2="188" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="360" y="140" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="372" y="160" font-size="11" fill="#dfe7ee">miniplex ECS world + queries
+      <tspan x="372" dy="15">Managers, factories, systems</tspan>
+      <tspan x="372" dy="15">eventemitter3 event bus</tspan>
+      <tspan x="372" dy="15" fill="#8b98a5">Rapier (WASM) physics</tspan>
+    </text>
+    <line x1="590" y1="188" x2="628" y2="188" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="630" y="140" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="642" y="160" font-size="11" fill="#dfe7ee">Fixed 60 Hz simulation +
+      <tspan x="642" dy="15">render interpolation —</tspan>
+      <tspan x="642" dy="15">identical play at 30–240 FPS</tspan>
+      <tspan x="642" dy="15" fill="#8b98a5">Single-step physics API</tspan>
+    </text>
+    <line x1="860" y1="188" x2="898" y2="188" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="900" y="140" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="912" y="160" font-size="11" fill="#dfe7ee">Renderer perf pass:
+      <tspan x="912" dy="15">MSAA off behind composer,</tspan>
+      <tspan x="912" dy="15">device-pixel-ratio cap</tspan>
+      <tspan x="912" dy="15" fill="#8b98a5">Frame-time probe</tspan>
+    </text>
+    <line x1="1130" y1="188" x2="1168" y2="188" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1170" y="140" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="1182" y="160" font-size="11" fill="#dfe7ee">Quality tiers high/med/low
+      <tspan x="1182" dy="15">(DPR, bloom, shadow size)</tspan>
+      <tspan x="1182" dy="15">FPS-based auto step-down</tspan>
+      <tspan x="1182" dy="15" fill="#8b98a5">Runs on 2012 integrated GPUs</tspan>
+    </text>
+    <line x1="1400" y1="188" x2="1438" y2="188" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1440" y="140" width="230" height="96" rx="6" fill="#0e2230" stroke="#53d7f0"/>
+    <text x="1452" y="160" font-size="11" fill="#dfe7ee">True pause — settings menu
+      <tspan x="1452" dy="15">freezes O₂, storm, creatures</tspan>
+      <tspan x="1452" dy="15">Gamepad polled in the loop</tspan>
+      <tspan x="1452" dy="15" fill="#8b98a5">Seeded procgen throughout</tspan>
+    </text>
+  </g>
+
+  <!-- ================= WORLD lane (y 262) ================= -->
+  <g>
+    <rect x="90" y="268" width="230" height="96" rx="6" fill="#1a1214" stroke="#7a4038"/>
+    <text x="102" y="288" font-size="11" fill="#dfe7ee">Demo planet, stock textures
+      <tspan x="102" dy="15">Hover rover you could not</tspan>
+      <tspan x="102" dy="15">use — collided with player</tspan>
+      <tspan x="102" dy="15" fill="#8b98a5">"Looked like a cheap game"</tspan>
+    </text>
+    <line x1="320" y1="316" x2="358" y2="316" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="360" y="268" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="372" y="288" font-size="11" fill="#dfe7ee">Simplex-noise terrain,
+      <tspan x="372" dy="15">triplanar PBR shading</tspan>
+      <tspan x="372" dy="15">Atmosphere + skybox GLSL</tspan>
+      <tspan x="372" dy="15" fill="#8b98a5">Surface-aligned props</tspan>
+    </text>
+    <line x1="590" y1="316" x2="628" y2="316" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="630" y="268" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="642" y="288" font-size="11" fill="#dfe7ee">Seeded 200 m planet —
+      <tspan x="642" dy="15">render mesh ≡ physics</tspan>
+      <tspan x="642" dy="15">trimesh, no submerging</tspan>
+      <tspan x="642" dy="15" fill="#8b98a5">Rover and dead props cut</tspan>
+    </text>
+    <line x1="860" y1="316" x2="898" y2="316" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="900" y="268" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="912" y="288" font-size="11" fill="#dfe7ee">Terrain v2: sculpted biomes,
+      <tspan x="912" dy="15" font-weight="bold">the Scar basin (−175 m)</tspan>
+      <tspan x="912" dy="15">Vertex-color palette</tspan>
+      <tspan x="912" dy="15" fill="#8b98a5">Hazard glow domes</tspan>
+    </text>
+    <line x1="1130" y1="316" x2="1168" y2="316" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1170" y="268" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="1182" y="288" font-size="11" fill="#dfe7ee">Procedural canvas textures:
+      <tspan x="1182" dy="15">hull plating, deck, suit</tspan>
+      <tspan x="1182" dy="15">fabric, stenciled crates</tspan>
+      <tspan x="1182" dy="15" fill="#8b98a5">Ship hull colliders</tspan>
+    </text>
+    <line x1="1400" y1="316" x2="1438" y2="316" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1440" y="268" width="230" height="96" rx="6" fill="#0e2230" stroke="#53d7f0"/>
+    <text x="1452" y="288" font-size="11" fill="#dfe7ee">Storm fog closes with the
+      <tspan x="1452" dy="15">evac clock; wind layer howls</tspan>
+      <tspan x="1452" dy="15">in Act III</tspan>
+      <tspan x="1452" dy="15" fill="#8b98a5">Every place serves the run</tspan>
+    </text>
+  </g>
+
+  <!-- ================= PLAYER + CAMERA lane (y 390) ================= -->
+  <g>
+    <rect x="90" y="396" width="230" height="96" rx="6" fill="#1a1214" stroke="#7a4038"/>
+    <text x="102" y="416" font-size="11" fill="#dfe7ee">Dynamic rigidbody astronaut
+      <tspan x="102" dy="15">Orbit camera tilted, flipped</tspan>
+      <tspan x="102" dy="15">upside-down at the poles</tspan>
+      <tspan x="102" dy="15" fill="#8b98a5">Sank into the terrain</tspan>
+    </text>
+    <line x1="320" y1="444" x2="358" y2="444" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="360" y="396" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="372" y="416" font-size="11" fill="#dfe7ee">Jetpack + fuel economy
+      <tspan x="372" dy="15">Sonar scanner pings</tspan>
+      <tspan x="372" dy="15">Upright spherical movement</tspan>
+      <tspan x="372" dy="15" fill="#8b98a5">Edge-triggered input</tspan>
+    </text>
+    <line x1="590" y1="444" x2="628" y2="444" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="630" y="396" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="642" y="416" font-size="11" fill="#dfe7ee">Kinematic character ctrl,
+      <tspan x="642" dy="15">manual spherical gravity</tspan>
+      <tspan x="642" dy="15" font-weight="bold">camera.up = planet normal</tspan>
+      <tspan x="642" dy="15" fill="#8b98a5">No more inversion, ever</tspan>
+    </text>
+    <line x1="860" y1="444" x2="898" y2="444" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="900" y="396" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="912" y="416" font-size="11" fill="#dfe7ee">Camera v2: explore/focus
+      <tspan x="912" dy="15">modes, smoothing, settings</tspan>
+      <tspan x="912" dy="15" font-weight="bold">KCC excludes sensors —</tspan>
+      <tspan x="912" dy="15" fill="#8b98a5">invisible-wall bug killed</tspan>
+    </text>
+    <line x1="1130" y1="444" x2="1168" y2="444" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1170" y="396" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="1182" y="416" font-size="11" fill="#dfe7ee">Procedural astronaut model
+      <tspan x="1182" dy="15">Arc-cutter prop + aim pose</tspan>
+      <tspan x="1182" dy="15">Intro descent sequence</tspan>
+      <tspan x="1182" dy="15" fill="#8b98a5">Sensor-safe camera boom</tspan>
+    </text>
+    <line x1="1400" y1="444" x2="1438" y2="444" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1440" y="396" width="230" height="96" rx="6" fill="#0e2230" stroke="#53d7f0"/>
+    <text x="1452" y="416" font-size="11" fill="#dfe7ee">Full gamepad: analog walk,
+      <tspan x="1452" dy="15">stick look, RT fire</tspan>
+      <tspan x="1452" dy="15">Assist mode: 0.6× damage,</tspan>
+      <tspan x="1452" dy="15" fill="#8b98a5">+60 s on the storm clock</tspan>
+    </text>
+  </g>
+
+  <!-- ================= MISSION + STORY lane (y 518) ================= -->
+  <g>
+    <rect x="90" y="524" width="230" height="96" rx="6" fill="#1a1214" stroke="#7a4038"/>
+    <text x="102" y="544" font-size="11" fill="#dfe7ee">"Collect the beacons" —
+      <tspan x="102" dy="15">no story, no acts,</tspan>
+      <tspan x="102" dy="15">no reason to care</tspan>
+      <tspan x="102" dy="15" fill="#8b98a5">Pickup token blocked you</tspan>
+    </text>
+    <line x1="320" y1="572" x2="358" y2="572" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="360" y="524" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="372" y="544" font-size="11" fill="#dfe7ee">Beacons + hazards placed
+      <tspan x="372" dy="15">on the sphere; dropship</tspan>
+      <tspan x="372" dy="15">extraction + liftoff</tspan>
+      <tspan x="372" dy="15" fill="#8b98a5">O₂ drain, pad refuel zone</tspan>
+    </text>
+    <line x1="590" y1="572" x2="628" y2="572" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="630" y="524" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="642" y="544" font-size="11" fill="#dfe7ee">Game state machine:
+      <tspan x="642" dy="15">boot / playing /</tspan>
+      <tspan x="642" dy="15">gameover / won</tspan>
+      <tspan x="642" dy="15" fill="#8b98a5">Waypoints with distances</tspan>
+    </text>
+    <line x1="860" y1="572" x2="898" y2="572" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="900" y="524" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="912" y="544" font-size="11" fill="#dfe7ee">Three-act director —
+      <tspan x="912" dy="15">Meridian story datapads,</tspan>
+      <tspan x="912" dy="15">relay gating, supply cache</tspan>
+      <tspan x="912" dy="15" fill="#8b98a5">Act III evac countdown</tspan>
+    </text>
+    <line x1="1130" y1="572" x2="1168" y2="572" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1170" y="524" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="1182" y="544" font-size="11" fill="#dfe7ee">Cutter earned at the cache
+      <tspan x="1182" dy="15">Relay boot = arena defense</tspan>
+      <tspan x="1182" dy="15">Act III pursuit packs</tspan>
+      <tspan x="1182" dy="15" fill="#8b98a5">Kill stats in the debrief</tspan>
+    </text>
+    <line x1="1400" y1="572" x2="1438" y2="572" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1440" y="524" width="230" height="96" rx="6" fill="#0e2230" stroke="#53d7f0"/>
+    <text x="1452" y="544" font-size="11" fill="#dfe7ee" font-weight="bold">Final relay sits inside the
+      <tspan x="1452" dy="15">Scar, guarded by the brute</tspan>
+      <tspan x="1452" dy="15" font-weight="normal">Act checkpoints survive</tspan>
+      <tspan x="1452" dy="15" font-weight="normal" fill="#8b98a5">death — retry resumes acts</tspan>
+    </text>
+  </g>
+
+  <!-- ================= COMBAT lane (y 646) ================= -->
+  <g>
+    <line x1="90" y1="694" x2="1128" y2="694" stroke="#2c3a48" stroke-dasharray="4 5"/>
+    <text x="475" y="686" font-size="11" fill="#55606c" text-anchor="middle">no combat for four eras — the game was a walking sim with a countdown</text>
+
+    <rect x="1170" y="652" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="1182" y="672" font-size="11" fill="#dfe7ee">Storm-spawn: hunt, lunge,
+      <tspan x="1182" dy="15">O₂ drain, shard drops</tspan>
+      <tspan x="1182" dy="15">Arc cutter: hitscan, heat,</tspan>
+      <tspan x="1182" dy="15" fill="#8b98a5">vent, aim-assist cone</tspan>
+    </text>
+    <line x1="1400" y1="700" x2="1438" y2="700" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1440" y="652" width="230" height="96" rx="6" fill="#0e2230" stroke="#53d7f0"/>
+    <text x="1452" y="672" font-size="11" fill="#dfe7ee">Three kinds: skitter melee,
+      <tspan x="1452" dy="15">spitter bolts, brute boss</tspan>
+      <tspan x="1452" dy="15">(telegraph slam, calls</tspan>
+      <tspan x="1452" dy="15" fill="#8b98a5">minions at half health)</tspan>
+    </text>
+  </g>
+  <text x="1285" y="762" font-size="10" fill="#8b98a5" text-anchor="middle">kills drop O₂ — health and ammo are one meter, fight to breathe</text>
+
+  <!-- ================= UI + AUDIO lane (y 774) ================= -->
+  <g>
+    <rect x="90" y="780" width="230" height="96" rx="6" fill="#1a1214" stroke="#7a4038"/>
+    <text x="102" y="800" font-size="11" fill="#dfe7ee">Glassmorphism HUD
+      <tspan x="102" dy="15">No audio at all</tspan>
+      <tspan x="102" dy="15" fill="#8b98a5">Loading screen only</tspan>
+    </text>
+    <line x1="320" y1="828" x2="358" y2="828" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="360" y="780" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="372" y="800" font-size="11" fill="#dfe7ee">Solid tactical sci-fi HUD
+      <tspan x="372" dy="15">WebAudio manager born —</tspan>
+      <tspan x="372" dy="15">all sound is synthesized,</tspan>
+      <tspan x="372" dy="15" fill="#8b98a5">zero audio files shipped</tspan>
+    </text>
+    <line x1="590" y1="828" x2="628" y2="828" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="630" y="780" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="642" y="800" font-size="11" fill="#dfe7ee">Waypoint edge arrows,
+      <tspan x="642" dy="15">fuel gauge, low-O₂ red</tspan>
+      <tspan x="642" dy="15">heartbeat vignette</tspan>
+      <tspan x="642" dy="15" fill="#8b98a5">Twinkling-star skybox</tspan>
+    </text>
+    <line x1="860" y1="828" x2="898" y2="828" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="900" y="780" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="912" y="800" font-size="11" fill="#dfe7ee">Mission log feed, debrief,
+      <tspan x="912" dy="15">liftoff-hold fade</tspan>
+      <tspan x="912" dy="15">Event-driven SFX hooks</tspan>
+      <tspan x="912" dy="15" fill="#8b98a5">Settings menu on C</tspan>
+    </text>
+    <line x1="1130" y1="828" x2="1168" y2="828" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1170" y="780" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="1182" y="800" font-size="11" fill="#dfe7ee">Cutter heat bar, quality
+      <tspan x="1182" dy="15">button, arc-fire / alert /</tspan>
+      <tspan x="1182" dy="15">shatter SFX</tspan>
+      <tspan x="1182" dy="15" fill="#8b98a5">LMB fire hint</tspan>
+    </text>
+    <line x1="1400" y1="828" x2="1438" y2="828" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1440" y="780" width="230" height="96" rx="6" fill="#0e2230" stroke="#53d7f0"/>
+    <text x="1452" y="800" font-size="11" fill="#dfe7ee">Damage vignette + alarm
+      <tspan x="1452" dy="15">Per-act drone tones, storm</tspan>
+      <tspan x="1452" dy="15">wind, generative pentatonic</tspan>
+      <tspan x="1452" dy="15" fill="#8b98a5">score that tightens per act</tspan>
+    </text>
+  </g>
+
+  <!-- ================= TESTS + CI lane (y 902) ================= -->
+  <g>
+    <line x1="90" y1="950" x2="588" y2="950" stroke="#2c3a48" stroke-dasharray="4 5"/>
+    <text x="340" y="942" font-size="11" fill="#55606c" text-anchor="middle">untested — every change hand-checked in the browser</text>
+
+    <rect x="630" y="908" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="642" y="928" font-size="11" fill="#dfe7ee">puppeteer-core headless
+      <tspan x="642" dy="15">smokes (ad-hoc scripts)</tspan>
+      <tspan x="642" dy="15" fill="#8b98a5">SwiftShader software GL</tspan>
+    </text>
+    <line x1="860" y1="956" x2="898" y2="956" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="900" y="908" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="912" y="928" font-size="11" fill="#dfe7ee">Walk-based reachability —
+      <tspan x="912" dy="15">teleports land in sensors</tspan>
+      <tspan x="912" dy="15">and mask real bugs</tspan>
+      <tspan x="912" dy="15" fill="#8b98a5">Poll, never sleep-fixed</tspan>
+    </text>
+    <line x1="1130" y1="956" x2="1168" y2="956" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1170" y="908" width="230" height="96" rx="6" fill="#121a23" stroke="#2c3a48"/>
+    <text x="1182" y="928" font-size="11" fill="#dfe7ee">__astra test probe:
+      <tspan x="1182" dy="15">mission, combat, bolts,</tspan>
+      <tspan x="1182" dy="15">perf counters exposed</tspan>
+      <tspan x="1182" dy="15" fill="#8b98a5">killWave / teleport hooks</tspan>
+    </text>
+    <line x1="1400" y1="956" x2="1438" y2="956" stroke="#55606c" marker-end="url(#arrow)"/>
+
+    <rect x="1440" y="908" width="230" height="96" rx="6" fill="#0e2230" stroke="#53d7f0"/>
+    <text x="1452" y="928" font-size="11" fill="#dfe7ee">In-repo suite: full win path
+      <tspan x="1452" dy="15">+ death/retry/checkpoint</tspan>
+      <tspan x="1452" dy="15">GitHub Actions CI: build +</tspan>
+      <tspan x="1452" dy="15" fill="#8b98a5">headless Chrome on push</tspan>
+    </text>
+  </g>
+
+  <!-- cross-lane payoff arrows -->
+  <path d="M 1050,364 C 1120,470 1300,540 1432,560" fill="none" stroke="#f0b429" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrowAccent)"/>
+  <text x="1230" y="500" font-size="10" fill="#f0b429">the Scar, sculpted two eras earlier,</text>
+  <text x="1230" y="513" font-size="10" fill="#f0b429">pays off as the finale arena</text>
+
+  <path d="M 745,240 C 700,560 760,880 894,944" fill="none" stroke="#f0b429" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#arrowAccent)"/>
+  <text x="642" y="758" font-size="10" fill="#f0b429">fixed timestep + seeded procgen</text>
+  <text x="642" y="771" font-size="10" fill="#f0b429">make headless runs repeatable</text>
+
+  <!-- footer -->
+  <line x1="90" y1="1030" x2="1690" y2="1030" stroke="#1a2430"/>
+  <g font-size="10" fill="#8b98a5">
+    <text x="90" y="1052">LEGEND:</text>
+    <rect x="150" y="1042" width="14" height="12" rx="3" fill="#1a1214" stroke="#7a4038"/>
+    <text x="170" y="1052">the prototype ("was")</text>
+    <rect x="310" y="1042" width="14" height="12" rx="3" fill="#121a23" stroke="#2c3a48"/>
+    <text x="330" y="1052">evolution step</text>
+    <rect x="430" y="1042" width="14" height="12" rx="3" fill="#0e2230" stroke="#53d7f0"/>
+    <text x="450" y="1052">current game ("now")</text>
+    <line x1="600" y1="1048" x2="630" y2="1048" stroke="#f0b429" stroke-dasharray="6 4"/>
+    <text x="638" y="1052">long-range payoff</text>
+    <text x="1690" y="1052" text-anchor="end">stack: Three.js · Rapier WASM · miniplex ECS · WebAudio · Vite · TypeScript — planet r = 200 m, sim locked at 60 Hz</text>
+  </g>
+  <g font-size="10" fill="#55606c">
+    <text x="90" y="1078">Read each row left to right to follow one system's life; read the right column top to bottom to see the finished game.</text>
+    <text x="90" y="1094">Full change-by-change record: docs/EVOLUTION.md</text>
+  </g>
+</svg>
