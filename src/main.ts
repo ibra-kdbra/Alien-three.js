@@ -8,6 +8,7 @@ import { createPickups, createDataPads } from "./ecs/factories/PickupFactory";
 import { createSupplyCache } from "./ecs/factories/CacheFactory";
 import { missionManager, missionState } from "./managers/MissionManager";
 import { initParticleSystem } from "./ecs/systems/ParticleSystem";
+import { snapTransform } from "./ecs/systems/PhysicsSystem";
 import * as THREE from "three";
 import { renderer } from "./core/Renderer";
 import { createSun } from "./core/Sun";
@@ -420,6 +421,7 @@ async function bootstrap() {
       const pos = dir.multiplyScalar(h + 1.5);
       player.rigidBody.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
       player.playerControl.velocity = { x: 0, y: 0, z: 0 };
+      snapTransform(player);
     },
     getPlayerState() {
       const player = queries.player.first;
