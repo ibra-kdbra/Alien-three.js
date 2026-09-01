@@ -104,6 +104,13 @@ function fire(playerUpDir: THREE.Vector3) {
   if (best) {
     _hitPoint.copy(_origin).addScaledVector(_dirV, bestT);
     damageCreature(best, DAMAGE);
+    // Hit confirm: retrigger the crosshair pulse (class re-add restarts it)
+    const ch = document.getElementById("crosshair");
+    if (ch) {
+      ch.classList.remove("hit");
+      void ch.offsetWidth; // reflow so the animation restarts
+      ch.classList.add("hit");
+    }
   } else {
     _hitPoint.copy(_origin).addScaledVector(_dirV, RANGE);
   }
@@ -150,19 +157,17 @@ export function updateWeaponSystem(dt: number) {
     const upDir = player.object3d.position.clone().normalize();
     fire(upDir);
     fireCooldown = FIRE_INTERVAL;
+    events.emit("player:fired"); // camera kick (render side)
   } else if (!wantsFire || overheated) {
     heat = Math.max(0, heat - COOL_RATE * dt);
     if (overheated && heat <= OVERHEAT_LOCK_UNTIL) overheated = false;
   }
 
-  // Throttled HUD
+  // Throttled HUD — width inline, colors via the stylesheet state classes
   if (++hudTick % 6 === 0 && heatBar) {
     heatBar.style.width = `${heat}%`;
-    heatBar.style.background = overheated
-      ? "linear-gradient(90deg, #ff2233, #ff6644)"
-      : heat > 70
-        ? "linear-gradient(90deg, #ffaa44, #ff8833)"
-        : "linear-gradient(90deg, #88ffee, #44ddcc)";
+    heatBar.classList.toggle("crit", overheated);
+    heatBar.classList.toggle("warn", !overheated && heat > 70);
   }
 }
 
