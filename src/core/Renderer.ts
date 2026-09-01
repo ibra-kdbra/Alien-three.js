@@ -20,11 +20,10 @@ export class Renderer {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color("#0a0a12");
 
-    // Atmospheric fog — alien planet haze (reduced density for massive scale)
-    this.scene.fog = new THREE.FogExp2(0x1a0e2e, 0.0005);
+    // Fog is owned by main.ts (matched to the sky horizon color there).
 
     this.camera = new THREE.PerspectiveCamera(
-      75,
+      72, // matches CAMERA_DEFAULTS.fov so the first frames don't pop
       window.innerWidth / window.innerHeight,
       0.1,
       5000,
@@ -62,6 +61,7 @@ export class Renderer {
     // Tone mapping for HDR-like visuals
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     // Post-Processing Pipeline
     this.composer = new EffectComposer(this.renderer);
@@ -74,7 +74,7 @@ export class Renderer {
       new THREE.Vector2(window.innerWidth / 4, window.innerHeight / 4),
       0.55, // strength
       0.3,  // radius
-      0.8,  // threshold
+      0.85, // threshold — above the IBL-lit range so only emissives bloom
     );
     this.composer.addPass(this.bloomPass);
 
