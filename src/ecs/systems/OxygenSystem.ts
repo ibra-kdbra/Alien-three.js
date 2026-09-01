@@ -2,6 +2,7 @@ import { queries } from "../World";
 import { events } from "../../utils/EventBus";
 import { audioManager } from "../../managers/AudioManager";
 import { gameState } from "../../core/GameState";
+import { damageMultiplier } from "../../core/GameSettings";
 
 let wasRefueling = false; // edge-detect zone entry for the HUD message
 
@@ -75,7 +76,7 @@ export function updateOxygenSystem(delta: number) {
     } else {
       playerControl.oxygen = Math.max(
         0,
-        playerControl.oxygen - drainRate * delta,
+        playerControl.oxygen - drainRate * damageMultiplier() * delta,
       );
     }
 
