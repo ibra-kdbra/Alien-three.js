@@ -72,6 +72,27 @@ export function updatePhysicsSystem(alpha: number) {
   }
 }
 
+/**
+ * Hard-cut an entity to its rigid body's current transform after a teleport.
+ * Without this, gameplay systems read the stale object3d position for one
+ * tick and the render pass sweeps the body along the old→new chord — both
+ * can trip proximity triggers (extraction pad, pickups) hundreds of meters
+ * from where the body actually is.
+ */
+export function snapTransform(entity: {
+  object3d?: THREE.Object3D;
+  rigidBody?: RAPIER.RigidBody;
+}): void {
+  if (!entity.object3d || !entity.rigidBody) return;
+  const t = entity.rigidBody.translation();
+  entity.object3d.position.set(t.x, t.y, t.z);
+  const snap = snapshots.get(entity);
+  if (snap) {
+    snap.prevPos.set(t.x, t.y, t.z);
+    snap.currPos.set(t.x, t.y, t.z);
+  }
+}
+
 /** Interpolated player world position for cameras/HUD (falls back to raw). */
 export function getInterpolatedPosition(entity: { object3d?: THREE.Object3D }): THREE.Vector3 | null {
   return entity.object3d ? entity.object3d.position : null;
