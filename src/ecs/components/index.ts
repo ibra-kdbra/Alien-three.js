@@ -17,6 +17,7 @@ export type Entity = {
 
   // Tag components (booleans)
   isPlayer?: boolean;
+  isDebris?: boolean;
   isVehicle?: boolean;
   isPlanet?: boolean;
   isBeacon?: boolean;
