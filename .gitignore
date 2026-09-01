@@ -24,4 +24,7 @@ commit.sh
 *.njsproj
 *.sln
 *.sw?
-docs/
+# Planning scratch docs stay local; the evolution record is tracked.
+docs/*
+!docs/EVOLUTION.md
+!docs/evolution.svg
