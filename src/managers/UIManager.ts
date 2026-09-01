@@ -193,26 +193,21 @@ export class UIManager {
           this.oxygenText.textContent = `${Math.round(percent)}%`;
         }
 
-        // Color transitions based on oxygen level
+        // State classes only — the gradients live in the stylesheet
         if (percent < 15) {
-          this.oxygenBar.style.background =
-            "linear-gradient(90deg, #ff2233, #ff4455)";
-          this.oxygenBar.style.boxShadow = "0 0 12px rgba(255, 51, 68, 0.6)";
+          this.oxygenBar.classList.remove("warn");
+          this.oxygenBar.classList.add("crit");
           this.modeIndicator.textContent = "CRITICAL";
           this.modeIndicator.className = "value critical";
           this.vitalsPanel?.classList.add("hud-warning");
         } else if (percent < 30) {
-          this.oxygenBar.style.background =
-            "linear-gradient(90deg, #ff8833, #ffaa44)";
-          this.oxygenBar.style.boxShadow = "0 0 8px rgba(255, 170, 68, 0.4)";
+          this.oxygenBar.classList.remove("crit");
+          this.oxygenBar.classList.add("warn");
           this.modeIndicator.textContent = "WARNING";
           this.modeIndicator.className = "value warn";
           this.vitalsPanel?.classList.remove("hud-warning");
         } else {
-          this.oxygenBar.style.background =
-            "linear-gradient(90deg, #00ffcc, #00ddaa)";
-          this.oxygenBar.style.boxShadow =
-            "0 0 8px rgba(0, 255, 204, 0.15)";
+          this.oxygenBar.classList.remove("warn", "crit");
           this.modeIndicator.textContent = "NOMINAL";
           this.modeIndicator.className = "value nominal";
           this.vitalsPanel?.classList.remove("hud-warning");
@@ -334,14 +329,7 @@ export class UIManager {
       const paint = () => {
         const q = renderer.quality;
         this.btnPerfToggle.textContent = `QUALITY: ${q.toUpperCase()}`;
-        const warm = q !== "high";
-        this.btnPerfToggle.style.color = warm ? "#ff8833" : "var(--astra-cyan)";
-        this.btnPerfToggle.style.border = warm
-          ? "1px solid rgba(255, 136, 51, 0.4)"
-          : "1px solid var(--astra-cyan-dim)";
-        this.btnPerfToggle.style.background = warm
-          ? "rgba(255, 136, 51, 0.06)"
-          : "rgba(0, 255, 204, 0.06)";
+        this.btnPerfToggle.classList.toggle("degraded", q !== "high");
       };
       // Track restored/auto-detected tier changes (auto-detect can step the
       // quality down ~20s into a run — the label must follow)
