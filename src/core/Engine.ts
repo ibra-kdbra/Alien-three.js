@@ -21,6 +21,7 @@ import { updateCreatureSystem } from "../ecs/systems/CreatureSystem";
 import { updateWeaponSystem, updateWeaponVisuals } from "../ecs/systems/WeaponSystem";
 import { updateMissionSystem } from "../managers/MissionManager";
 import { inputManager } from "../managers/InputManager";
+import { settingsMenu } from "../managers/SettingsMenu";
 import { debugManager } from "../managers/DebugManager";
 import { updateSun } from "./Sun";
 import { queries } from "../ecs/World";
@@ -136,13 +137,20 @@ export class Engine {
     const elapsed = this.time.elapsed;
 
     // Edge-triggered input is sampled per render frame so taps between
-    // physics ticks are never dropped.
+    // physics ticks are never dropped. Gamepads are poll-only APIs.
+    inputManager.pollGamepad();
     pollCharacterInput();
 
-    this.accumulator = Math.min(this.accumulator + delta, Engine.MAX_ACCUMULATED);
-    while (this.accumulator >= Engine.FIXED_DT) {
-      this.fixedUpdate(Engine.FIXED_DT);
-      this.accumulator -= Engine.FIXED_DT;
+    // Real pause: the settings panel freezes the simulation (O₂, creatures,
+    // countdowns) while the render loop keeps drawing the frozen world.
+    if (settingsMenu.isOpen) {
+      this.accumulator = 0;
+    } else {
+      this.accumulator = Math.min(this.accumulator + delta, Engine.MAX_ACCUMULATED);
+      while (this.accumulator >= Engine.FIXED_DT) {
+        this.fixedUpdate(Engine.FIXED_DT);
+        this.accumulator -= Engine.FIXED_DT;
+      }
     }
 
     const alpha = this.accumulator / Engine.FIXED_DT;
