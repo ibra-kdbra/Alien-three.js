@@ -22,8 +22,9 @@ export const ACT_CARDS: ActCard[] = [
   { num: "ACT III", title: "EVACUATION", sub: "The sky is closing. Run." },
 ];
 
-// Sequenced beacon order (indices into BEACON_DIRECTIONS): each leg is
-// longer than the last — 230m, then 287m, then 353m of open ground.
+// Sequenced beacon order (indices into BEACON_DIRECTIONS): two long
+// overland legs, then a final ~175m descent into the Scar basin, where a
+// brute guards the last node. Distance escalates, then intensity does.
 export const BEACON_ORDER = [0, 2, 1];
 
 /** Transmission played when each relay node (in BEACON_ORDER) comes online. */
