@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { renderer } from "../../core/Renderer";
 import { queries } from "../World";
 import { events } from "../../utils/EventBus";
-import type { AstronautRig } from "../factories/AstronautFactory";
+import type { PlayerRig } from "../factories/PlayerRig";
 
 /**
  * Particle system managing ambient dust motes, jetpack thruster trails and
@@ -318,7 +318,7 @@ export function updateParticleSystem(delta: number, elapsed: number) {
 
       // Anchor exhaust to the rig's actual backpack nozzles so the trail
       // stays glued to the suit through every pose
-      const rig = playerObj.userData.rig as AstronautRig | undefined;
+      const rig = playerObj.userData.rig as PlayerRig | undefined;
       const leftNozzle = rig
         ? rig.nozzleL.getWorldPosition(new THREE.Vector3())
         : new THREE.Vector3(-0.1, 0.1, 0.3).applyMatrix4(playerObj.matrixWorld);
