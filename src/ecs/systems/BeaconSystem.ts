@@ -3,7 +3,7 @@ import { queries } from "../World";
 import { events } from "../../utils/EventBus";
 import { renderer } from "../../core/Renderer";
 import { missionState } from "../../managers/MissionManager";
-import { spawnWave, aliveCreatureCount } from "./CreatureSystem";
+import { spawnWave, spawnBrute, aliveCreatureCount } from "./CreatureSystem";
 import { audioManager } from "../../managers/AudioManager";
 
 let totalBeacons = 3;
@@ -81,6 +81,8 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
       if (player.playerControl?.hasCutter) {
         beacon.booting = true;
         spawnWave(WAVE_SIZES[waveIdx], object3d.position, WAVE_SPITTERS[waveIdx]);
+        // The last node — down in the Scar — is guarded
+        if (waveIdx === WAVE_SIZES.length - 1) spawnBrute(object3d.position);
         events.emit(
           "log:message",
           "NODE BOOT SEQUENCE STARTED — HOLD THE AREA",
@@ -164,4 +166,23 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
 export function resetBeaconSystem() {
   collectedCount = 0;
   signalStrength = 0;
+}
+
+/**
+ * Checkpoint fast-forward: mark the given relay indices as already online
+ * (no waves, no logs, no O₂) — used when a quick restart resumes a run
+ * mid-mission. Visuals are removed outright.
+ */
+export function restoreBeacons(indices: number[]) {
+  for (const beaconEntity of queries.beacons) {
+    const { beacon, object3d } = beaconEntity;
+    if (!beacon || !object3d) continue;
+    if (!indices.includes(object3d.userData.index)) continue;
+    if (beacon.collected) continue;
+    beacon.collected = true;
+    collectedCount++;
+    signalStrength = Math.min(100, signalStrength + beacon.signalBoost);
+    renderer.scene.remove(object3d);
+  }
+  events.emit("signal:strength:changed", signalStrength);
 }
