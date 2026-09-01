@@ -2,6 +2,7 @@ import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { world } from "../World";
 import { renderer } from "../../core/Renderer";
+import { assetManager } from "../../managers/AssetManager";
 import { physicsManager } from "../../managers/PhysicsManager";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { createNoise3D } from "simplex-noise";
@@ -110,11 +111,11 @@ export function getPlanetHeight(direction: THREE.Vector3, baseRadius: number): n
 }
 
 // --- Biome palette (vertex colors) -----------------------------------------
-// Painted per-vertex instead of triplanar photo textures: art-directed color
-// zones, zero texture fetches, and banding broken by a cheap fragment grain.
-// Albedos are deliberately dark (~0.1–0.25): total scene illumination is
-// ~1.9x, so anything brighter tone-maps to washed-out beige. These values
-// land the lit ground at a saturated mid-tone.
+// Art-directed color zones painted per vertex. Since v8 these act as the TINT
+// over the triplanar PBR textures (recentered ×2.2 in the shader); with the
+// textures missing they are the albedo directly, as before.
+// Values are deliberately dark (~0.1–0.25): total scene illumination is
+// ~1.9x, so anything brighter tone-maps to washed-out beige.
 const COL_PLAINS = new THREE.Color(0.25, 0.14, 0.13); // dusty mauve-rose
 const COL_PLAINS_DARK = new THREE.Color(0.15, 0.09, 0.11); // mottled patches
 const COL_ROCK = new THREE.Color(0.14, 0.095, 0.09); // range rock
@@ -152,6 +153,9 @@ export function createPlanet(
   // 2. Paint pass: biome color from height, slope and region masks.
   const normalAttr = geometry.getAttribute("normal");
   const colors = new Float32Array(posAttr.count * 3);
+  // Per-vertex rock/ground blend driver for the triplanar texture pass:
+  // 1 where the surface should read as bare rock (ranges, cliffs, the Scar).
+  const rockW = new Float32Array(posAttr.count);
   const nrm = new THREE.Vector3();
   const col = new THREE.Color();
   const mottleNoise = (d: THREE.Vector3) =>
@@ -187,11 +191,28 @@ export function createPlanet(
     colors[i * 3] = col.r;
     colors[i * 3 + 1] = col.g;
     colors[i * 3 + 2] = col.b;
+
+    rockW[i] = Math.min(
+      1,
+      smoothstep(0.1, 0.5, s.mount) +
+        smoothstep(0.18, 0.45, slope) +
+        s.scar * 0.6,
+    );
   }
   geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+  geometry.setAttribute("aRock", new THREE.BufferAttribute(rockW, 1));
 
-  // 3. Material: vertex colors + a two-scale hash grain in the fragment shader
-  // so the surface has texture at walking distance without any texture memory.
+  // 3. Material: triplanar PBR textures blended by the per-vertex rock mask,
+  // tinted by the biome vertex colors, plus a two-scale hash grain that breaks
+  // both color banding and texture tiling. If any texture failed to load the
+  // shader compiles to the pre-v8 vertex-color + grain look — the geometry,
+  // noise and physics are identical either way.
+  const rockC = assetManager.getTexture("rock_color");
+  const rockN = assetManager.getTexture("rock_normal");
+  const groundC = assetManager.getTexture("ground_color");
+  const groundN = assetManager.getTexture("ground_normal");
+  const hasTex = !!(rockC && rockN && groundC && groundN);
+
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.95,
@@ -199,21 +220,52 @@ export function createPlanet(
   });
 
   material.onBeforeCompile = (shader) => {
+    if (hasTex) {
+      shader.defines = { ...shader.defines, ASTRA_TRIPLANAR: "" };
+      shader.uniforms.uRockC = { value: rockC };
+      shader.uniforms.uRockN = { value: rockN };
+      shader.uniforms.uGroundC = { value: groundC };
+      shader.uniforms.uGroundN = { value: groundN };
+      // ~5.5m tiles: big enough that the pattern doesn't strobe while
+      // walking, small enough to show detail at boot-camera distance.
+      shader.uniforms.uTexScale = { value: 0.18 };
+    }
+
     shader.vertexShader = shader.vertexShader.replace(
       "#include <common>",
       `#include <common>
-       varying vec3 vGrainPos;`,
+       varying vec3 vGrainPos;
+       varying vec3 vWNormal;
+       attribute float aRock;
+       varying float vRock;`,
     );
     shader.vertexShader = shader.vertexShader.replace(
       "#include <begin_vertex>",
       `#include <begin_vertex>
-       vGrainPos = (modelMatrix * vec4(position, 1.0)).xyz;`,
+       vGrainPos = (modelMatrix * vec4(position, 1.0)).xyz;
+       vWNormal = normalize(mat3(modelMatrix) * normal);
+       vRock = aRock;`,
     );
 
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <common>",
       `#include <common>
        varying vec3 vGrainPos;
+       varying vec3 vWNormal;
+       varying float vRock;
+       #ifdef ASTRA_TRIPLANAR
+       uniform sampler2D uRockC;
+       uniform sampler2D uRockN;
+       uniform sampler2D uGroundC;
+       uniform sampler2D uGroundN;
+       uniform float uTexScale;
+       vec3 triW;
+       vec4 triSample(sampler2D t) {
+         return texture2D(t, vGrainPos.zy * uTexScale) * triW.x
+              + texture2D(t, vGrainPos.xz * uTexScale) * triW.y
+              + texture2D(t, vGrainPos.xy * uTexScale) * triW.z;
+       }
+       #endif
        float astraHash(vec3 p) {
          return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
        }`,
@@ -221,12 +273,50 @@ export function createPlanet(
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <color_fragment>",
       `#include <color_fragment>
-       // Two grain scales: ~35cm speckle underfoot, ~1m patching at range.
-       // Kept subtle — at higher amplitude the cells read as blocky artifacts
-       // on steep faces.
+       #ifdef ASTRA_TRIPLANAR
+       triW = pow(abs(normalize(vWNormal)), vec3(4.0));
+       triW /= (triW.x + triW.y + triW.z);
+       vec3 triAlbedo = mix(triSample(uGroundC).rgb, triSample(uRockC).rgb, vRock);
+       // The biome palette is deliberately dark (~0.1-0.25) because it used
+       // to BE the albedo; as a tint over a ~0.45-average texture it needs
+       // recentering so the lit ground lands at the same tone-mapped value.
+       diffuseColor.rgb *= triAlbedo * 2.2;
+       #endif
+       // Two grain scales: ~35cm speckle underfoot, ~1m patching at range —
+       // also breaks the texture tiling repetition at distance.
        float g1 = astraHash(floor(vGrainPos * 3.0));
        float g2 = astraHash(floor(vGrainPos * 1.1) + 31.0);
        diffuseColor.rgb *= 0.95 + 0.06 * g1 + 0.03 * g2;`,
+    );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <normal_fragment_maps>",
+      `#ifdef ASTRA_TRIPLANAR
+       {
+         // UDN-style triplanar normal blend, world space, then rotated into
+         // view space (three.js lights in view space).
+         vec3 tnx = triNormalSample(uRockN, uGroundN, vGrainPos.zy);
+         vec3 tny = triNormalSample(uRockN, uGroundN, vGrainPos.xz);
+         vec3 tnz = triNormalSample(uRockN, uGroundN, vGrainPos.xy);
+         vec3 deltaW = vec3(0.0, tnx.y, tnx.x) * triW.x
+                     + vec3(tny.x, 0.0, tny.y) * triW.y
+                     + vec3(tnz.x, tnz.y, 0.0) * triW.z;
+         normal = normalize(normal + mat3(viewMatrix) * deltaW * 0.6);
+       }
+       #else
+       #include <normal_fragment_maps>
+       #endif`,
+    );
+    // Helper used above; declared after common so it sees the uniforms.
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "float astraHash(vec3 p) {",
+      `#ifdef ASTRA_TRIPLANAR
+       vec3 triNormalSample(sampler2D rockN, sampler2D groundN, vec2 uv) {
+         vec3 nr = texture2D(rockN, uv * uTexScale).xyz * 2.0 - 1.0;
+         vec3 ng = texture2D(groundN, uv * uTexScale).xyz * 2.0 - 1.0;
+         return mix(ng, nr, vRock);
+       }
+       #endif
+       float astraHash(vec3 p) {`,
     );
   };
 
