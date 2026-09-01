@@ -1,0 +1,108 @@
+// Full win-path smoke: Act I cache → sequenced relay arenas (composition
+// checked per wave) → Act III countdown → extraction liftoff → stats.
+// Relay targets are read from live mission state, never hardcoded.
+import { launch, waitFor, bootAndStart, reportErrors, sleep, log } from "./helpers.mjs";
+
+const { browser, page, errors } = await launch();
+await bootAndStart(page);
+await waitFor(page, () => window.__astra.getMission().actIndex === 0, "act I");
+log("ACT I started");
+
+// Gating: a non-current relay must refuse activation. Find one that isn't
+// the current objective and stand on it.
+{
+  const cur = (await page.evaluate(() => window.__astra.getMission())).currentBeaconIndex;
+  const other = [0, 1, 2].find((i) => i !== cur);
+  const pos = await page.evaluate((i) => window.__astra.getBeaconPos(i), other);
+  await page.evaluate((p) => window.__astra.teleport(p.x, p.y, p.z), pos);
+  await sleep(3000);
+  const m = await page.evaluate(() => window.__astra.getMission());
+  if (m.beaconsOnline !== 0) throw new Error(`GATING BROKEN: ${m.beaconsOnline}`);
+  log("gating OK — out-of-order relay refused");
+}
+
+// Cache → arc cutter
+await page.evaluate(() => window.__astra.teleport(0.14, 0.99, 0.04));
+await waitFor(page, () => window.__astra.getMission().cacheFound, "cache");
+log("cache recovered, cutter salvaged");
+await waitFor(page, () => window.__astra.getMission().actIndex === 1, "act II");
+
+// Relays in mission order; each boots an arena wave resolved via killWave.
+// Wave composition escalates: expected spitter counts per leg.
+const EXPECT_SPITTERS = [0, 1, 2];
+for (let leg = 0; leg < 3; leg++) {
+  const idx = (await page.evaluate(() => window.__astra.getMission())).currentBeaconIndex;
+  const pos = await page.evaluate((i) => window.__astra.getBeaconPos(i), idx);
+  await page.evaluate((p) => window.__astra.teleport(p.x, p.y, p.z), pos);
+
+  const start = Date.now();
+  let sawSpitters = 0;
+  let sawBoss = false;
+  let sawBolt = false;
+  for (;;) {
+    const m = await page.evaluate(() => window.__astra.getMission());
+    if (m.beaconsOnline >= leg + 1) break;
+    const combat = await page.evaluate(() => window.__astra.getCombat());
+    if (combat.alive > 0) {
+      sawSpitters = Math.max(
+        sawSpitters,
+        combat.positions.filter((p) => p.kind === "spitter").length,
+      );
+      if (combat.positions.some((p) => p.kind === "brute")) sawBoss = true;
+      if (combat.bolts > 0) sawBolt = true;
+      // On spitter legs, wait to observe a bolt in flight before clearing
+      if (EXPECT_SPITTERS[leg] > 0 && !sawBolt && Date.now() - start < 60000) {
+        await sleep(400);
+        continue;
+      }
+      await page.evaluate(() => window.__astra.killWave());
+    }
+    if (Date.now() - start > 150000) throw new Error(`TIMEOUT relay ${leg + 1}`);
+    await sleep(300);
+  }
+  if (sawSpitters < EXPECT_SPITTERS[leg])
+    throw new Error(`leg ${leg + 1}: expected ${EXPECT_SPITTERS[leg]} spitters, saw ${sawSpitters}`);
+  if (EXPECT_SPITTERS[leg] > 0 && !sawBolt)
+    throw new Error(`leg ${leg + 1}: spitter never fired`);
+  if (leg === 2 && !sawBoss) throw new Error("final relay: no brute guarded the node");
+  log(`relay ${leg + 1}/3 online (spitters=${sawSpitters}${sawBoss ? ", brute present" : ""})`);
+}
+
+// The final relay must sit inside the Scar basin (story payoff): its
+// surface radius is well below nominal planet radius.
+{
+  const m = await page.evaluate(() => window.__astra.getMission());
+  void m;
+  const pos = await page.evaluate(() => window.__astra.getPlayerState().position);
+  const r = Math.hypot(pos.x, pos.y, pos.z);
+  if (r > 197) throw new Error(`final relay not in the Scar: player radius ${r.toFixed(1)}`);
+  log(`final relay is in the Scar (r=${r.toFixed(1)})`);
+}
+
+// Act III: countdown must tick
+await waitFor(page, () => {
+  const m = window.__astra.getMission();
+  return m.actIndex === 2 && m.evacActive;
+}, "act III");
+const e0 = (await page.evaluate(() => window.__astra.getMission())).evacRemaining;
+await sleep(4000);
+const e1 = (await page.evaluate(() => window.__astra.getMission())).evacRemaining;
+if (!(e1 < e0)) throw new Error("evac timer stuck");
+log(`ACT III — countdown ${e0.toFixed(1)} -> ${e1.toFixed(1)}`);
+
+// Extraction and liftoff
+await page.evaluate(() => window.__astra.killWave());
+await page.evaluate(() => window.__astra.teleport(0.02, 1.0, 0.001));
+await waitFor(page, () => window.__astra.getPlayerState().phase === "won", "won", 90000);
+const y0 = await page.evaluate(() => window.__astra.getShipY());
+await sleep(3000);
+const y1 = await page.evaluate(() => window.__astra.getShipY());
+if (!(y1 > y0)) throw new Error(`liftoff broken ${y0} -> ${y1}`);
+log(`WON — ship ascending ${y0.toFixed(2)} -> ${y1.toFixed(2)}`);
+
+const final = await page.evaluate(() => window.__astra.getMission());
+log(`stats: ${JSON.stringify(final.stats)}`);
+
+reportErrors(errors);
+await browser.close();
+console.log("SMOKE (mission) PASSED");
