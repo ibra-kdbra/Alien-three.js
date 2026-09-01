@@ -64,6 +64,11 @@ export class UIManager {
     }
   }
 
+  /** True when this boot came from a one-click retry. */
+  public get isQuickRestart(): boolean {
+    return this.quickRestart;
+  }
+
   /** Reload into a fresh run, skipping the start screen and intro. */
   public static requestQuickRestart() {
     try {
@@ -399,3 +404,8 @@ export class UIManager {
 }
 
 export const uiManager = new UIManager();
+
+/** True when this boot came from a one-click retry (checkpoint resume). */
+export function wasQuickRestart(): boolean {
+  return uiManager.isQuickRestart;
+}
