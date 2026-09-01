@@ -27,6 +27,9 @@ export interface GameEvents {
   "datapad:collected": (loreIndex: number) => void;
   "creature:killed": () => void;
   "player:damaged": (amount: number) => void;
+  "creature:shatter": (pos: { x: number; y: number; z: number }, kind: string) => void;
+  "brute:slam": (pos: { x: number; y: number; z: number }) => void;
+  "player:fired": () => void;
 
   // Game State
   "game:start": () => void;
