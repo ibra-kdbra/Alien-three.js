@@ -13,8 +13,61 @@ import {
   EVAC_SECONDS,
   WIN_LINES,
 } from "../core/MissionData";
+import { evacSecondsTotal } from "../core/GameSettings";
 import { cachePosition } from "../ecs/factories/CacheFactory";
 import { spawnWave, clearCreatures } from "../ecs/systems/CreatureSystem";
+import { restoreBeacons } from "../ecs/systems/BeaconSystem";
+import { BEACON_DIRECTIONS } from "../ecs/factories/BeaconFactory";
+import { getPlanetHeight } from "../ecs/factories/PlanetFactory";
+import { snapTransform } from "../ecs/systems/PhysicsSystem";
+import { wasQuickRestart } from "./UIManager";
+
+/**
+ * Act checkpoints: progress persists across the one-click retry, so dying
+ * in Act III costs the storm run, not the whole mission. Cleared on a win
+ * or when a fresh (start-screen) run begins.
+ */
+const CHECKPOINT_KEY = "astra.checkpoint";
+const PLANET_RADIUS = 200;
+
+interface Checkpoint {
+  cacheFound: boolean;
+  beaconsOnline: number;
+}
+
+function saveCheckpoint() {
+  try {
+    sessionStorage.setItem(
+      CHECKPOINT_KEY,
+      JSON.stringify({
+        cacheFound: missionState.cacheFound,
+        beaconsOnline: missionState.beaconsOnline,
+      }),
+    );
+  } catch {
+    /* private browsing */
+  }
+}
+
+function readCheckpoint(): Checkpoint | null {
+  try {
+    const raw = sessionStorage.getItem(CHECKPOINT_KEY);
+    if (!raw) return null;
+    const cp = JSON.parse(raw);
+    if (typeof cp?.beaconsOnline !== "number") return null;
+    return { cacheFound: !!cp.cacheFound, beaconsOnline: cp.beaconsOnline | 0 };
+  } catch {
+    return null;
+  }
+}
+
+function clearCheckpoint() {
+  try {
+    sessionStorage.removeItem(CHECKPOINT_KEY);
+  } catch {
+    /* private browsing */
+  }
+}
 
 /**
  * The mission director: owns the three-act structure, the single active
@@ -37,6 +90,7 @@ export const missionState = {
   cacheFound: false,
   evacActive: false,
   evacRemaining: EVAC_SECONDS,
+  evacTotal: EVAC_SECONDS,
 };
 
 export interface MissionTarget {
@@ -121,8 +175,17 @@ class MissionManager {
     this.buildDOM();
 
     events.on("game:start", () => {
-      // Let the landing settle before the first title card
-      window.setTimeout(() => this.startAct(0), 1600);
+      // Let the landing settle before the first title card. A one-click
+      // retry resumes from the checkpoint instead of Act I.
+      const cp = wasQuickRestart() ? readCheckpoint() : null;
+      window.setTimeout(() => {
+        if (cp && (cp.cacheFound || cp.beaconsOnline > 0)) {
+          this.restoreFromCheckpoint(cp);
+        } else {
+          clearCheckpoint(); // stale progress from an abandoned run
+          this.startAct(0);
+        }
+      }, 1600);
     });
 
     events.on("beacon:collected", () => this.onBeaconOnline());
@@ -189,6 +252,7 @@ class MissionManager {
           );
         }
         events.emit("log:message", "SUPPLY CACHE RECOVERED — O₂ +25%", "success");
+        saveCheckpoint();
         window.setTimeout(() => this.startAct(1), 2600);
       }
     }
@@ -197,7 +261,7 @@ class MissionManager {
     if (missionState.actIndex === 2 && missionState.evacActive) {
       missionState.evacRemaining = Math.max(0, missionState.evacRemaining - dt);
 
-      const progress = 1 - missionState.evacRemaining / EVAC_SECONDS;
+      const progress = 1 - missionState.evacRemaining / missionState.evacTotal;
       const fog = renderer.scene.fog as THREE.FogExp2 | null;
       if (fog) {
         fog.density = BASE_FOG_DENSITY + progress * (STORM_FOG_DENSITY - BASE_FOG_DENSITY);
@@ -238,6 +302,41 @@ class MissionManager {
 
   // --- Act flow ---
 
+  private restoreFromCheckpoint(cp: Checkpoint) {
+    const n = Math.min(cp.beaconsOnline, BEACON_ORDER.length);
+
+    // Fast-forward relays: mark online, remove visuals, restore signal
+    restoreBeacons(BEACON_ORDER.slice(0, n));
+    missionState.cacheFound = cp.cacheFound;
+    missionState.beaconsOnline = n;
+    missionState.currentBeaconIndex = BEACON_ORDER[Math.min(n, BEACON_ORDER.length - 1)];
+
+    // Suit: cutter back in hand, tanks full
+    const player = queries.player.first;
+    if (player?.playerControl) {
+      const pc = player.playerControl;
+      if (cp.cacheFound) pc.hasCutter = true;
+      pc.oxygen = pc.maxOxygen;
+      events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
+    }
+
+    // Reposition to where the current act begins: the last thing reached
+    let dir: THREE.Vector3 | null = null;
+    if (n > 0) dir = BEACON_DIRECTIONS[BEACON_ORDER[n - 1]].clone();
+    else if (cp.cacheFound) dir = cachePosition.clone().normalize();
+    if (dir && player?.rigidBody && player.playerControl) {
+      const pos = dir.multiplyScalar(getPlanetHeight(dir, PLANET_RADIUS) + 1.5);
+      player.rigidBody.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
+      player.playerControl.velocity = { x: 0, y: 0, z: 0 };
+      // Snap the visual/interp position too: with every relay marked online,
+      // one stale tick at the pad-side spawn would trigger instant extraction.
+      snapTransform(player);
+    }
+
+    events.emit("log:message", "CHECKPOINT RESTORED — SUIT RECHARGED", "success");
+    this.startAct(n >= BEACON_ORDER.length ? 2 : 1);
+  }
+
   private startAct(index: number) {
     missionState.actIndex = index;
     const card = ACT_CARDS[index];
@@ -257,6 +356,8 @@ class MissionManager {
 
     if (index === 2) {
       missionState.evacActive = true;
+      missionState.evacTotal = evacSecondsTotal(); // assist grants +60s
+      missionState.evacRemaining = missionState.evacTotal;
       this.evacSpawnTimer = 9; // breather after the final arena before pursuit starts
       this.objectivePanel.classList.add("objective-evac");
       events.emit("log:message", "STORM FRONT INBOUND — RETURN TO THE DROPSHIP", "danger");
@@ -274,6 +375,7 @@ class MissionManager {
     if (log) this.queueTransmission(log.header, log.body);
 
     missionState.beaconsOnline++;
+    saveCheckpoint();
     if (missionState.beaconsOnline < BEACON_ORDER.length) {
       missionState.currentBeaconIndex = BEACON_ORDER[missionState.beaconsOnline];
       this.updateObjectiveText();
@@ -291,6 +393,7 @@ class MissionManager {
     this.ended = true;
     this.objectivePanel.style.display = "none";
     clearCreatures();
+    clearCheckpoint(); // the next run is a fresh story
 
     const screen = document.getElementById("mission-complete-screen");
     const content = screen?.querySelector(".overlay-content");
