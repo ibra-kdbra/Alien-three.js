@@ -16,12 +16,13 @@ import { damageCreature } from "./CreatureSystem";
 const FIRE_INTERVAL = 0.18; // ~5.5 shots/s held
 const DAMAGE = 34; // 3 hits per storm-spawn
 const RANGE = 60;
-// Aim assist cone: the beam forgives more with distance (~4°), because the
-// targets are small, fast, and the ground is never flat. Doom rule: hitting
-// should feel generous, missing should feel like your fault.
-const HIT_RADIUS_BASE = 0.9;
-const HIT_RADIUS_PER_M = 0.07;
-const HIT_RADIUS_MAX = 2.4;
+// Aim assist cone: mild forgiveness that grows with distance (~2°). The v8
+// tuning halved the original values — the old cone was wide enough that
+// shots visibly snapped onto enemies nowhere near the crosshair, which read
+// as the gun aiming itself.
+const HIT_RADIUS_BASE = 0.5;
+const HIT_RADIUS_PER_M = 0.035;
+const HIT_RADIUS_MAX = 1.3;
 const HEAT_PER_SHOT = 12;
 const COOL_RATE = 30; // per second while not firing
 const OVERHEAT_LOCK_UNTIL = 35; // vent down to this before refire
@@ -94,7 +95,7 @@ function fire(playerUpDir: THREE.Vector3) {
     if (t < 0.5 || t > RANGE) continue;
     const perpSq = _toTarget.lengthSq() - t * t;
     let allowed = Math.min(HIT_RADIUS_BASE + t * HIT_RADIUS_PER_M, HIT_RADIUS_MAX);
-    if (isBrute) allowed += 1.0;
+    if (isBrute) allowed += 0.6; // brutes are physically 2.6x wider, not magnetic
     if (perpSq < allowed * allowed && t < bestT) {
       best = entity;
       bestT = t;
