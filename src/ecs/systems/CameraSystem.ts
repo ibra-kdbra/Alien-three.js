@@ -150,6 +150,9 @@ export function updateCameraSystem(delta: number) {
   // --- Mouse look: velocity smoothing ---
   // Deltas are converted to angular velocity, damped toward the target, then
   // integrated — smoothing 0 is 1:1 raw, 1 is a heavy cinematic lag.
+  // Aiming floors the damp rate: cinematic look-lag is fine for exploring,
+  // but during a firefight it read as the camera fighting the mouse.
+  const isAiming = !!playerControl.isAiming;
   const sens = BASE_SENSITIVITY * cameraSettings.sensitivity;
   const invert = cameraSettings.invertY ? -1 : 1;
   const dt = Math.max(delta, 1e-4);
@@ -160,7 +163,8 @@ export function updateCameraSystem(delta: number) {
     lookVelYaw = targetVelYaw;
     lookVelPitch = targetVelPitch;
   } else {
-    const rate = THREE.MathUtils.lerp(45, 9, cameraSettings.smoothing);
+    let rate = THREE.MathUtils.lerp(45, 9, cameraSettings.smoothing);
+    if (isAiming) rate = Math.max(rate, 30);
     const k = 1 - Math.exp(-rate * dt);
     lookVelYaw += (targetVelYaw - lookVelYaw) * k;
     lookVelPitch += (targetVelPitch - lookVelPitch) * k;
@@ -184,8 +188,13 @@ export function updateCameraSystem(delta: number) {
   }
 
   // --- Mode parameters ---
-  const isFocus = playerControl.cameraMode === "Focus";
-  const targetCamDist = isFocus ? FOCUS_DIST : cameraSettings.distance;
+  // Aiming eases into a soft combat stance without requiring the V toggle:
+  // over the shoulder, boom pulled in a touch — the crosshair stays readable
+  // against the target instead of floating over the character's head.
+  const isFocus = playerControl.cameraMode === "Focus" || isAiming;
+  const targetCamDist = isFocus
+    ? Math.min(FOCUS_DIST + (isAiming ? 1.1 : 0), cameraSettings.distance)
+    : cameraSettings.distance;
   let camFov = cameraSettings.fov + (isFocus ? FOCUS_FOV_DELTA : 0);
   smoothedShoulder = THREE.MathUtils.lerp(
     smoothedShoulder,
@@ -281,13 +290,15 @@ export function updateCameraSystem(delta: number) {
   // fades instead of snapping when movement starts/stops.
   const horizSpeed = _horiz.length();
   const bobbing = cameraSettings.bob && playerControl.grounded;
-  const bobTarget = !bobbing
+  let bobTarget = !bobbing
     ? 0
     : horizSpeed > 8
       ? 0.055
       : horizSpeed > 0.5
         ? 0.035
         : 0;
+  // Aiming steadies the sway — full bob under the crosshair hurt tracking
+  if (isAiming) bobTarget *= 0.35;
   bobAmp = THREE.MathUtils.lerp(bobAmp, bobTarget, 1 - Math.exp(-6 * delta));
   if (bobAmp > 0.001) {
     bobPhase += horizSpeed * 1.35 * delta;
@@ -319,12 +330,16 @@ export function updateCameraSystem(delta: number) {
     playerControl.yaw += delta * 0.1;
   }
 
-  // --- Look target: head position, leading into the movement direction ---
+  // --- Look target: head position, leading into the movement direction.
+  // The lead is zeroed while aiming — it shifts the whole view with strafe
+  // velocity, which dragged the crosshair off target while circling enemies.
   _lookAt.set(smoothedShoulder + shakeX * 0.5, HEAD_HEIGHT + shakeY * 0.5, 0);
   cameraPivot.localToWorld(_lookAt);
-  _lead.copy(_horiz);
-  const leadLen = Math.min(_lead.length() * 0.06, 0.6);
-  if (leadLen > 0.001) _lookAt.addScaledVector(_lead.normalize(), leadLen);
+  if (!isAiming) {
+    _lead.copy(_horiz);
+    const leadLen = Math.min(_lead.length() * 0.06, 0.6);
+    if (leadLen > 0.001) _lookAt.addScaledVector(_lead.normalize(), leadLen);
+  }
 
   // lookAt() orients the roll axis toward camera.up, which defaults to world
   // +Y. On a spherical planet that inverts the view in the southern
@@ -335,10 +350,12 @@ export function updateCameraSystem(delta: number) {
   // --- Strafe lean: a few hundredths of a radian of roll into lateral
   // motion and fast pans. Applied about the view axis AFTER lookAt so it
   // composes cleanly with the spherical up hint.
+  // Roll under an active crosshair reads as drift, so aiming levels it out.
   const strafe = gameState.isPlaying ? inputManager.getDirection().x : 0;
-  const leanTarget = cameraSettings.bob
-    ? -strafe * 0.03 - THREE.MathUtils.clamp(lookVelYaw, -8, 8) * 0.002
-    : 0;
+  const leanTarget =
+    cameraSettings.bob && !isAiming
+      ? -strafe * 0.03 - THREE.MathUtils.clamp(lookVelYaw, -8, 8) * 0.002
+      : 0;
   leanRoll = THREE.MathUtils.lerp(leanRoll, leanTarget, 1 - Math.exp(-8 * delta));
   if (Math.abs(leanRoll) > 0.0005) renderer.camera.rotateZ(leanRoll);
 }
