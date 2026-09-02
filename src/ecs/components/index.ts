@@ -50,6 +50,7 @@ export type Entity = {
     maxJetpackFuel?: number;
     isJetpacking?: boolean;
     hasCutter?: boolean; // arc cutter salvaged at the supply cache
+    isAiming?: boolean; // fire held with the cutter — combat stance
   };
 
   // Respawn anchor + kill-radius for fell-through-world recovery
