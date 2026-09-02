@@ -26,6 +26,7 @@ type ClipKey =
   | "aim"
   | "walk"
   | "run"
+  | "runBack"
   | "runShoot"
   | "air";
 
@@ -36,6 +37,7 @@ const CLIP_SOURCES: Record<ClipKey, string> = {
   aim: "CharacterArmature|Idle_Gun_Pointing",
   walk: "CharacterArmature|Walk",
   run: "CharacterArmature|Run",
+  runBack: "CharacterArmature|Run_Back",
   runShoot: "CharacterArmature|Run_Shoot",
   air: "CharacterArmature|Idle",
 };
@@ -158,9 +160,13 @@ export function createPlayerVisual(): { model: THREE.Group; rig: PlayerRig } {
 function pickClip(rig: GltfAstronautRig, state: AstronautState): ClipKey {
   const aiming = state.isAiming && state.hasCutter;
   if (!state.grounded) return "air";
-  if (state.horizontalSpeed > 8) {
-    return aiming && rig.actions.runShoot ? "runShoot" : "run";
+  if (aiming && state.horizontalSpeed > 0.5) {
+    // Facing is camera-locked while aiming: pick the locomotion clip that
+    // matches how the body actually moves relative to that facing.
+    if (state.backpedaling && rig.actions.runBack) return "runBack";
+    if (rig.actions.runShoot) return "runShoot";
   }
+  if (state.horizontalSpeed > 8) return "run";
   if (state.horizontalSpeed > 0.5) return "walk";
   if (aiming && rig.actions.aim) return "aim";
   if (state.hasCutter && rig.actions.idleGun) return "idleGun";
@@ -200,7 +206,11 @@ export function updatePlayerRig(
   const act = rig.actions[rig.current];
   if (act) {
     if (rig.current === "walk") act.timeScale = state.horizontalSpeed / 3.2;
-    else if (rig.current === "run" || rig.current === "runShoot")
+    else if (
+      rig.current === "run" ||
+      rig.current === "runShoot" ||
+      rig.current === "runBack"
+    )
       act.timeScale = state.horizontalSpeed / 9.0;
     else if (rig.current === "air") act.timeScale = 0.4;
     else act.timeScale = 1.0;
