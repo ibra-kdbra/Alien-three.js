@@ -18,6 +18,8 @@ export interface AstronautState {
   isJetpacking: boolean;
   hasCutter: boolean;
   isAiming: boolean;
+  /** Moving against the (camera-locked) facing while aiming. */
+  backpedaling?: boolean;
 }
 
 export interface AstronautRig {
