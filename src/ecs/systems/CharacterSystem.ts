@@ -163,6 +163,10 @@ export function updateCharacterSystem(dt: number) {
 
   const isSprinting = playing && inputManager.getAction("sprint") > 0 && hasInput && playerControl.oxygen > 0;
   playerControl.isSprinting = isSprinting;
+  // Combat stance: holding fire with the cutter. Drives heading (below),
+  // the camera's aim handling, and the rig's shooting clips.
+  playerControl.isAiming =
+    playing && !!playerControl.hasCutter && inputManager.getAction("fire") > 0;
   const targetSpeed = isSprinting ? playerControl.sprintSpeed : playerControl.speed;
 
   // Frame-rate-independent exponential acceleration toward the target
@@ -334,7 +338,18 @@ export function updateCharacterSystem(dt: number) {
   playerControl.velocity.z = _horizontal.z + _normal.z * vertical;
 
   // --- Visual heading target (consumed at render time) ---
-  if (hasInput) {
+  // Aiming overrides movement: the character squares up to the camera so the
+  // gun points where the shots actually go (the hitscan is camera-driven).
+  // Without this you could visibly fire over your own shoulder — the beam
+  // left the cutter pointing one way and hit something behind you.
+  if (playerControl.isAiming) {
+    _basisFwd.copy(_forward).negate(); // mesh faces -Z; _forward is the tangent camera fwd
+    _basisRight.crossVectors(_normal, _basisFwd).normalize();
+    _matrix.makeBasis(_basisRight, _normal, _basisFwd);
+    targetOrientation.setFromRotationMatrix(_matrix);
+    lastHeading.copy(targetOrientation);
+    hasHeading = true;
+  } else if (hasInput) {
     // The mesh faces -Z internally, so the basis forward is the negated move direction
     _basisFwd.copy(_moveDir).negate();
     _basisRight.crossVectors(_normal, _basisFwd).normalize();
@@ -370,7 +385,13 @@ export function updateCharacterVisuals(delta: number) {
   const { playerControl, object3d } = player;
   if (!object3d) return;
 
-  object3d.quaternion.slerp(targetOrientation, 1 - Math.exp(-14 * delta));
+  // Aiming snaps the turn-to-camera faster than the walk heading blends —
+  // a slow 180° while firing read as the gun lagging the crosshair.
+  const aiming = !!playerControl.isAiming;
+  object3d.quaternion.slerp(
+    targetOrientation,
+    1 - Math.exp(-(aiming ? 26 : 14) * delta),
+  );
 
   const rig = object3d.userData.rig as PlayerRig | undefined;
   if (!rig) return;
@@ -382,6 +403,12 @@ export function updateCharacterVisuals(delta: number) {
   _horizontal.copy(_vel).addScaledVector(_normal, -verticalSpeed);
   const horizontalSpeed = _horizontal.length();
 
+  // Backpedaling: moving against the facing (only meaningful while aiming,
+  // when facing is camera-locked) — selects the Run_Back clip.
+  _basisFwd.set(0, 0, -1).applyQuaternion(object3d.quaternion);
+  const backpedaling =
+    aiming && horizontalSpeed > 0.5 && _horizontal.dot(_basisFwd) < -0.3 * horizontalSpeed;
+
   const footstep = updatePlayerRig(
     rig,
     {
@@ -391,7 +418,8 @@ export function updateCharacterVisuals(delta: number) {
       isSprinting: !!playerControl.isSprinting,
       isJetpacking: !!playerControl.isJetpacking,
       hasCutter: !!playerControl.hasCutter,
-      isAiming: !!playerControl.hasCutter && inputManager.getAction("fire") > 0,
+      isAiming: aiming,
+      backpedaling,
     },
     delta,
   );
