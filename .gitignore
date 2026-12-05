@@ -24,7 +24,9 @@ commit.sh
 *.njsproj
 *.sln
 *.sw?
-# Planning scratch docs stay local; the evolution record is tracked.
+# Planning scratch docs stay local; the evolution record and the campaign
+# design are tracked.
 docs/*
 !docs/EVOLUTION.md
 !docs/evolution.svg
+!docs/DESIGN.md
