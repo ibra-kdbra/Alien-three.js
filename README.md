@@ -32,7 +32,7 @@ before your oxygen runs out.
 - **Survival pressure.** Oxygen drains all the time and faster when you sprint; storms roll in; jetpack fuel only refills on the ground.
 - **Combat.** An arc cutter against three creature kinds, including spitters that fire bolts and the mini-boss.
 - **Presentation.** A rigged astronaut with skeletal animation, PBR terrain under image-based lighting from its own procedural sky, rigid-body debris, generative music and a CRT-style helmet HUD.
-- **Fair to play.** Fixed 60 Hz simulation (same behaviour at any frame rate), act checkpoints, an assist mode and gamepad support.
+- **Fair to play.** Fixed 60 Hz simulation (same behaviour at any frame rate), a save after every objective (CONTINUE from the title screen), an assist mode and gamepad support.
 
 Built with **Three.js**, **Rapier 3D** (WASM physics) and **miniplex** (ECS), in TypeScript.
 
@@ -58,13 +58,17 @@ npm install
 npm run dev      # dev server
 npm run build    # typecheck + production build in dist/
 npm run preview  # serve the production build
-npm test         # headless smoke tests (set CHROME_PATH to a Chrome or Chromium)
+npm test         # headless smoke tests: win path, death and retry, saves
+                 # (set CHROME_PATH to a Chrome or Chromium)
 ```
 
 ## Architecture
 
 ```
 src/
+├── campaign/            # The story as data: chapters → acts → objectives
+│   ├── types.ts         # Objective kinds (reach, relay, evacuate), outcomes
+│   └── chapter1.ts      # Chapter 1 — Lost Signal
 ├── core/
 │   ├── Engine.ts        # Fixed-timestep loop (60Hz sim) + render interpolation
 │   ├── Renderer.ts      # WebGL renderer, post-processing (bloom/FXAA/chromatic)
@@ -80,7 +84,11 @@ src/
 │       ├── CameraSystem.ts     # Third-person rig (render tick)
 │       ├── WaypointSystem.ts   # Screen-space navigation markers
 │       └── ...                 # Oxygen, beacons, dropship, scanner, particles
-└── managers/            # Input, physics world, assets, audio, UI, debug
+└── managers/
+    ├── MissionManager.ts      # Director: runs the active chapter's objectives
+    ├── TransmissionManager.ts # Story text queue (recorded logs, live radio)
+    ├── SaveManager.ts         # Versioned save: checkpoints, chapter records
+    └── ...                    # Input, physics world, assets, audio, UI, debug
 ```
 
 ### Design notes
@@ -96,7 +104,8 @@ src/
   geometry), and all entity placement.
 
 The full history, from physics demo to three-act game, is in
-[`docs/EVOLUTION.md`](docs/EVOLUTION.md). Asset sources and licences are in
+[`docs/EVOLUTION.md`](docs/EVOLUTION.md); where it goes next, a four-chapter
+campaign, is planned in [`docs/DESIGN.md`](docs/DESIGN.md). Asset sources and licences are in
 [`README_ASSETS.md`](README_ASSETS.md).
 
 ## License

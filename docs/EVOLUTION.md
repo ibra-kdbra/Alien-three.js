@@ -243,6 +243,39 @@ axis at once — without moving a single gameplay number the test suite checks.
   Unicode glyphs, a crosshair hit-confirm pulse, `prefers-reduced-motion`
   support, and real responsive coverage.
 
+## Era 8 — Campaign Foundation (M1)
+
+The single mission becomes the first chapter of a campaign
+([`DESIGN.md`](./DESIGN.md)). This era changes how the game is built, not how
+Chapter 1 plays: the headless suites run the same win and death paths before
+and after.
+
+- **The story as data**: `src/campaign` describes a chapter as acts of
+  objectives — *reach* a place, bring a *relay* online, *evacuate* before the
+  storm — each with an outcome (transmissions, O₂, the cutter, log lines). The
+  mission director runs whatever chapter is active instead of hard-coding three
+  acts. Relay waves, the evac countdown and its pursuit packs moved from
+  constants in systems into the chapter.
+- **Chapter 1 ported as-is**: every string, position, wave size and timing
+  carried over and checked against the old `MissionData.ts`; the out-of-order
+  path (a relay reached before the cache skips Act I) is kept as a rule, not
+  a special case.
+- **Transmissions** got their own manager and a second channel: recorded logs
+  (amber) and live radio (cyan, LIVE marker), which the next chapter's
+  story needs.
+- **Saves**: the retry checkpoint moved from sessionStorage to a versioned
+  save in localStorage, written after every objective. The title screen
+  offers CONTINUE and NEW RUN (a stray click can't wipe a save), and a
+  chapter list with best times once a chapter is won. A checkpoint in the old
+  format is carried over.
+- **Bug class fixed — sampled assertions:** the mission suite looked for a
+  spitter bolt in flight every few hundred milliseconds and gave up after a
+  minute of wall clock. A bolt lives about a second of sim time, and
+  SwiftShader runs the sim several times slower than real time, so it failed
+  at random legs. It now counts bolts fired and budgets in sim seconds.
+- **A third suite**, `smoke-save`, covers saving, CONTINUE, NEW RUN, the
+  chapter list, a corrupt save and the migration.
+
 ---
 
 ## Engineering lessons the history encodes
