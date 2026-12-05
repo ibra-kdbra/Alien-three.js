@@ -276,6 +276,48 @@ and after.
 - **A third suite**, `smoke-save`, covers saving, CONTINUE, NEW RUN, the
   chapter list, a corrupt save and the migration.
 
+## Era 9 — Interface Redesign
+
+The owner's verdict on the old HUD: unreadable. Three reviews (UX
+architecture, visual design, game design), each run with an
+[agency-agents](https://github.com/msitarzewski/agency-agents) persona over
+captures of every screen, agreed on why: four always-on corner panels at
+equal weight, every message in one 11px log, an O₂ percentage that was never
+on screen (clipped by its own container), and no information during fights.
+Their merged spec was then built and checked by a fourth, finish-gate review.
+
+- **Three things win the screen**: O₂ (a 32px number, a cell bar with the
+  30/15 thresholds marked, how fast it is falling and why — SPRINT, VENT,
+  CONTACT, UPLINK — and time left at that rate), what to do now (one
+  objective banner whose distance matches the marker), and what is hurting
+  you (damage-direction arcs around the crosshair).
+- **Removed**: the OS panel, the permanent control list, the quality button,
+  the signal bar (relay pips instead), the suit row, the sprint row, and the
+  mission log (an event feed of short-lived toasts instead).
+- **Fights explain themselves**: the banner switches to "CLEAR THE
+  STORM-SPAWN · N LEFT" with the guardian's health when it is up; the old
+  text said "hold the area", which was never the rule. Cutter heat is an arc
+  on the reticle, with VENTING when it locks.
+- **Every message has one home**: story in the transmission panel (▶ REC /
+  ● LIVE, a read-time bar, the queue count), news in the feed, damage and
+  O₂ changes in the vitals and reticle, the storm countdown in the banner,
+  debug lines in the console. One text block in the centre at a time: act
+  cards hold transmissions, toasts and prompts.
+- **Teaching in context**: one prompt at a time below the crosshair, on cue,
+  gone once done, remembered in the save, labelled for the last device used.
+- **A real pause**: Esc, C, Start or losing the pointer freezes the
+  simulation behind a menu (resume, restart from checkpoint, quit; camera,
+  comfort, gameplay, display and a controls table). A retry waits behind
+  "click to deploy" instead of running while the pointer is free.
+- **Ends that teach and reward**: death says what killed you, a tip for that
+  cause, where the O₂ went in the last minute and where the retry resumes;
+  the win hides the HUD for the lift-off, then debriefs with a best time.
+  Both wait a second before taking input.
+- **A visual system**: one token set where each colour means one thing, a
+  type scale with nothing below 12px, one panel style, square controls,
+  responsive rules for small screens, reduced-motion support. Glitch layers
+  take the text's own colour instead of a fixed cyan and purple.
+
 ---
 
 ## Engineering lessons the history encodes

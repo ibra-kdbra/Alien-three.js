@@ -32,24 +32,25 @@ before your oxygen runs out.
 - **Survival pressure.** Oxygen drains all the time and faster when you sprint; storms roll in; jetpack fuel only refills on the ground.
 - **Combat.** An arc cutter against three creature kinds, including spitters that fire bolts and the mini-boss.
 - **Presentation.** A rigged astronaut with skeletal animation, PBR terrain under image-based lighting from its own procedural sky, rigid-body debris, generative music and a CRT-style helmet HUD.
+- **A HUD you can read at a glance.** O₂ as a big number with how fast it is falling and why, one objective banner, damage direction around the crosshair, and controls taught in context instead of a permanent key list.
 - **Fair to play.** Fixed 60 Hz simulation (same behaviour at any frame rate), a save after every objective (CONTINUE from the title screen), an assist mode and gamepad support.
 
 Built with **Three.js**, **Rapier 3D** (WASM physics) and **miniplex** (ECS), in TypeScript.
 
 ## Controls
 
-| Input | Action |
-|---|---|
-| `W` `A` `S` `D` | Move (camera-relative) |
-| `Shift` | Sprint (drains O₂ faster) |
-| `Space` | Jump; hold in the air for the jetpack |
-| Left mouse | Fire the arc cutter |
-| `F` | Sonar ping (highlights targets in range) |
-| `V` | Cycle camera: Follow / Action / Orbit |
-| `Alt` | Free look |
-| Scroll | Camera zoom |
-| `C` | Settings |
-| `F3` | Physics debug wireframes |
+| Keyboard and mouse | Controller | Action |
+|---|---|---|
+| `W` `A` `S` `D` | Left stick | Move (camera-relative) |
+| `Shift` | LT / L3 | Sprint (drains O₂ faster) |
+| `Space` | A | Jump; hold in the air for the jetpack |
+| Left mouse | RT | Fire the arc cutter |
+| `F` | Select | Sonar ping (finds relays in range) |
+| `V` | Y | Camera mode |
+| `Alt` | | Free look |
+| Mouse wheel | | Camera zoom |
+| `Esc` or `C` | Start | Pause: settings, controls, restart, quit |
+| `F3` | | Physics debug wireframes |
 
 ## Running locally
 
