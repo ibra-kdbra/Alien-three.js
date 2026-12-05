@@ -2,6 +2,8 @@ import { events } from "../utils/EventBus";
 import { inputManager } from "./InputManager";
 import { audioManager } from "./AudioManager";
 import { renderer } from "../core/Renderer";
+import { saves } from "./SaveManager";
+import { CHAPTERS, activeChapter, describeProgress, isUnlocked } from "../campaign";
 
 export class UIManager {
   private startScreen = document.getElementById("start-screen") as HTMLElement;
@@ -103,10 +105,10 @@ export class UIManager {
   private assetsLoaded = false;
 
   private initStartScreen() {
-    const startGame = () => {
+    const startGame = (resume: boolean) => {
       if (!this.gameStarted) {
         this.gameStarted = true;
-        events.emit("game:start");
+        events.emit("game:start", { resume });
         this.startScreen.style.opacity = "0";
         
         // Initialize Audio Context on first user interaction
@@ -134,16 +136,95 @@ export class UIManager {
       }
     };
 
-    // Listen for click on start screen to begin
+    // With a saved run, the screen offers CONTINUE / NEW RUN and a stray
+    // click must not wipe the save; without one, any click begins.
+    const canContinue = saves.hasProgress(activeChapter().id);
+    this.buildStartOptions(canContinue, startGame);
+
     if (this.startScreen) {
-      this.startScreen.addEventListener("click", startGame);
+      this.startScreen.addEventListener("click", () => {
+        if (!canContinue) startGame(false);
+      });
     }
-    
+
     window.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && this.startScreen.style.display !== "none") {
-        startGame();
+        startGame(canContinue);
       }
     });
+  }
+
+  /** CONTINUE / NEW RUN for a saved run, and the chapter list once one is won. */
+  private buildStartOptions(canContinue: boolean, startGame: (resume: boolean) => void) {
+    const content = this.startScreen?.querySelector(".start-content");
+    const prompt = document.getElementById("start-prompt");
+    if (!content || !prompt) return;
+    const chapter = activeChapter();
+
+    const button = (label: string, className: string, onClick: () => void) => {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = className;
+      b.textContent = label;
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        onClick();
+      });
+      return b;
+    };
+
+    if (canContinue) {
+      this.startScreen.classList.add("has-choice");
+      prompt.style.display = "none";
+      const options = document.createElement("div");
+      options.className = "start-options";
+      const cont = button("▶ CONTINUE", "start-btn primary", () => startGame(true));
+      cont.id = "btn-continue";
+      const where = document.createElement("div");
+      where.className = "start-progress";
+      where.textContent = `CHAPTER ${chapter.number} · ${describeProgress(chapter, saves.checkpoint!.status)}`;
+      const fresh = button("NEW RUN", "start-btn", () => startGame(false));
+      fresh.id = "btn-new-run";
+      options.append(cont, where, fresh);
+      content.insertBefore(options, prompt.nextSibling);
+    }
+
+    // Chapter list: appears once any chapter has been won
+    if (!CHAPTERS.some((c) => saves.record(c.id)?.completed)) return;
+    const list = document.createElement("div");
+    list.className = "chapter-list";
+    const heading = document.createElement("div");
+    heading.className = "chapter-list-heading";
+    heading.textContent = "CHAPTERS";
+    list.appendChild(heading);
+    for (const c of CHAPTERS) {
+      const rec = saves.record(c.id);
+      const open = isUnlocked(c);
+      const num = String(c.number).padStart(2, "0");
+      let state = "NOT YET PLAYED";
+      if (!open) state = "LOCKED";
+      else if (rec?.completed && rec.bestTime !== undefined) {
+        const t = Math.round(rec.bestTime);
+        state = `COMPLETE · BEST ${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+      }
+      const row = button(`${num}  ${c.title}`, "chapter-row", () => {
+        if (!open) return;
+        if (c.id === chapter.id) startGame(false);
+        else {
+          // Another chapter means another world: reload into it
+          saves.setCurrent(c.id);
+          UIManager.requestQuickRestart();
+        }
+      });
+      row.disabled = !open;
+      row.title = c.tagline;
+      const tag = document.createElement("span");
+      tag.className = "chapter-state";
+      tag.textContent = state;
+      row.appendChild(tag);
+      list.appendChild(row);
+    }
+    content.appendChild(list);
   }
 
   private playInitialLogs() {

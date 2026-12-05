@@ -319,6 +319,15 @@ async function bootstrap() {
   (window as any).__astra = {
     getDiag: () => JSON.parse(JSON.stringify(charDiag)),
     getMission: () => ({ ...missionState, stats: missionManager.getStats() }),
+    // Test-only: the save file and the transmission panel
+    async getSave() {
+      const { saves } = await import("./managers/SaveManager");
+      return JSON.parse(JSON.stringify(saves.data));
+    },
+    async playTransmission(line: { header: string; body: string; channel?: "log" | "radio" }) {
+      const { transmissions } = await import("./managers/TransmissionManager");
+      transmissions.play(line);
+    },
     // Test-only: fast-forward the Act III countdown.
     setEvacRemaining(seconds: number) {
       missionState.evacRemaining = seconds;

@@ -536,6 +536,117 @@ body {
   animation: blink-fade 2s ease-in-out infinite;
 }
 
+/* --- Start screen: saved run and chapter list --- */
+
+#start-screen.has-choice {
+  cursor: default;
+}
+
+.start-options {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.start-btn {
+  min-width: 260px;
+  padding: 12px 24px;
+  font-family: var(--font-display);
+  font-size: 13px;
+  letter-spacing: 0.2em;
+  color: var(--text-mid);
+  background: transparent;
+  border: 1px solid var(--panel-border);
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.start-btn:hover,
+.start-btn:focus-visible {
+  color: var(--astra-cyan);
+  border-color: var(--astra-cyan);
+  outline: none;
+}
+
+.start-btn.primary {
+  color: #05080c;
+  background: var(--astra-cyan);
+  border-color: var(--astra-cyan);
+  box-shadow: 0 0 24px var(--astra-cyan-glow);
+}
+
+.start-btn.primary:hover,
+.start-btn.primary:focus-visible {
+  color: #05080c;
+  background: #5fffe0;
+}
+
+.start-progress {
+  margin: -2px 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.12em;
+  color: var(--text-low);
+}
+
+.chapter-list {
+  width: min(420px, 86vw);
+  margin: 36px auto 0;
+  text-align: left;
+}
+
+.chapter-list-heading {
+  margin-bottom: 8px;
+  font-family: var(--font-display);
+  font-size: 11px;
+  letter-spacing: 0.35em;
+  color: var(--text-low);
+}
+
+.chapter-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  width: 100%;
+  padding: 10px 12px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: var(--text-hi);
+  background: var(--panel-bg);
+  border: 1px solid transparent;
+  border-left: 2px solid var(--astra-cyan-dim);
+  cursor: pointer;
+}
+
+.chapter-row + .chapter-row {
+  margin-top: 6px;
+}
+
+.chapter-row:hover:not(:disabled),
+.chapter-row:focus-visible {
+  border-color: var(--panel-border);
+  border-left-color: var(--astra-cyan);
+  outline: none;
+}
+
+.chapter-row:disabled {
+  color: var(--text-low);
+  cursor: default;
+}
+
+.chapter-state {
+  font-size: 10px;
+  letter-spacing: 0.15em;
+  color: var(--astra-green);
+  white-space: nowrap;
+}
+
+.chapter-row:disabled .chapter-state {
+  color: var(--text-low);
+}
+
 @keyframes blink-fade {
   0%, 100% { opacity: 1; }
   50% { opacity: 0.3; }
@@ -959,6 +1070,25 @@ body {
   font-size: 13px;
   line-height: 1.55;
   color: #ffe9cf;
+}
+
+/* Live voice on the suit radio: cyan, with a pulsing LIVE marker, so it
+   never reads as one of the recorded logs */
+#transmission.radio {
+  border-left-color: var(--astra-cyan);
+}
+
+#transmission.radio .tx-header {
+  color: var(--astra-cyan);
+}
+
+#transmission.radio .tx-header::before {
+  content: "● LIVE  ";
+  animation: blink-fade 1.2s ease-in-out infinite;
+}
+
+#transmission.radio .tx-body {
+  color: var(--text-hi);
 }
 
 /* --- New waypoint flavors --- */
