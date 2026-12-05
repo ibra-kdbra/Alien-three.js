@@ -19,28 +19,32 @@ interface AssetEntry {
 // Every entry is optional at runtime: a failed fetch degrades to the
 // procedural fallback for that asset. The headless smoke harness fails the
 // build on any console.error, so missing assets are warnings by design.
+// Paths are relative to Vite's base, so the game also works from a sub-path
+// such as GitHub Pages (https://<user>.github.io/<repo>/).
+const BASE = import.meta.env.BASE_URL;
+
 const MANIFEST: AssetEntry[] = [
-  { name: "astronaut", url: "/assets/models/astronaut.glb", kind: "gltf" },
+  { name: "astronaut", url: `${BASE}assets/models/astronaut.glb`, kind: "gltf" },
   {
     name: "rock_color",
-    url: "/assets/textures/terrain/rock_color.jpg",
+    url: `${BASE}assets/textures/terrain/rock_color.jpg`,
     kind: "texture",
     srgb: true,
   },
   {
     name: "rock_normal",
-    url: "/assets/textures/terrain/rock_normal.jpg",
+    url: `${BASE}assets/textures/terrain/rock_normal.jpg`,
     kind: "texture",
   },
   {
     name: "ground_color",
-    url: "/assets/textures/terrain/ground_color.jpg",
+    url: `${BASE}assets/textures/terrain/ground_color.jpg`,
     kind: "texture",
     srgb: true,
   },
   {
     name: "ground_normal",
-    url: "/assets/textures/terrain/ground_normal.jpg",
+    url: `${BASE}assets/textures/terrain/ground_normal.jpg`,
     kind: "texture",
   },
 ];

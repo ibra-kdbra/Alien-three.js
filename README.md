@@ -1,41 +1,65 @@
-# ASTRA: LOST SIGNAL
+<div align="center">
 
-A sci-fi survival exploration game on a procedurally generated spherical planet.
-Your dropship's signal relay is offline — locate the 3 signal beacons and return
-to the extraction pad before your oxygen runs out.
+# ASTRA: Lost Signal
 
-Built with **Three.js**, **Rapier 3D** (WASM physics), and **miniplex** (ECS).
+**A third-person sci-fi survival game on a procedural spherical planet, in your browser.**
 
-## Running
+Three years ago, survey team MERIDIAN went dark on this planet. Your signal array
+burned up on descent: bring their old relay network back online to call home,
+before your oxygen runs out.
 
-```bash
-npm install
-npm run dev      # dev server
-npm run build    # typecheck + production build
-npm run preview  # serve the production build
-```
+[![Play in your browser](https://img.shields.io/badge/play-in%20your%20browser-19f5c8?logo=github&logoColor=black)](https://ibra-kdbra.github.io/Alien-three.js/)
+[![CI](https://github.com/ibra-kdbra/Alien-three.js/actions/workflows/ci.yml/badge.svg)](https://github.com/ibra-kdbra/Alien-three.js/actions/workflows/ci.yml)
+[![Stars](https://img.shields.io/github/stars/ibra-kdbra/Alien-three.js?style=flat&logo=github)](https://github.com/ibra-kdbra/Alien-three.js/stargazers)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+![three.js](https://img.shields.io/badge/three.js-0.182-black?logo=three.js&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178c6?logo=typescript&logoColor=white)
+
+### [▶ Play now](https://ibra-kdbra.github.io/Alien-three.js/)
+
+<a href="https://ibra-kdbra.github.io/Alien-three.js/"><img src=".github/media/title.jpg" alt="ASTRA: Lost Signal title screen" width="100%"></a>
+
+| Landing from orbit | On the surface |
+| --- | --- |
+| <img src=".github/media/orbit.jpg" alt="Descending toward the planet with the mission log and suit telemetry" width="100%"> | <img src=".github/media/surface.jpg" alt="The astronaut on the planet surface under a ringed gas giant" width="100%"> |
+
+</div>
+
+## What's in it
+
+- **A whole planet to walk on.** Seeded simplex terrain on a sphere, with true spherical gravity: walk all the way round and the camera never flips.
+- **Three acts.** Recover the MERIDIAN supply cache, then bring three relays back online, the last one deep in the Scar basin, guarded by a brute.
+- **Survival pressure.** Oxygen drains all the time and faster when you sprint; storms roll in; jetpack fuel only refills on the ground.
+- **Combat.** An arc cutter against three creature kinds, including spitters that fire bolts and the mini-boss.
+- **Presentation.** A rigged astronaut with skeletal animation, PBR terrain under image-based lighting from its own procedural sky, rigid-body debris, generative music and a CRT-style helmet HUD.
+- **Fair to play.** Fixed 60 Hz simulation (same behaviour at any frame rate), act checkpoints, an assist mode and gamepad support.
+
+Built with **Three.js**, **Rapier 3D** (WASM physics) and **miniplex** (ECS), in TypeScript.
 
 ## Controls
 
 | Input | Action |
 |---|---|
-| `WASD` | Move (camera-relative) |
+| `W` `A` `S` `D` | Move (camera-relative) |
 | `Shift` | Sprint (drains O₂ faster) |
-| `Space` | Jump / hold in air for jetpack |
-| `F` | Sonar ping (highlights beacons in range) |
+| `Space` | Jump; hold in the air for the jetpack |
+| Left mouse | Fire the arc cutter |
+| `F` | Sonar ping (highlights targets in range) |
 | `V` | Cycle camera: Follow / Action / Orbit |
+| `Alt` | Free look |
 | Scroll | Camera zoom |
+| `C` | Settings |
 | `F3` | Physics debug wireframes |
 
-## Gameplay
+## Running locally
 
-- **Oxygen** drains constantly (faster while sprinting, much faster inside toxic
-  vents). Reaching zero ends the run. Uncollected beacons and the landing pad
-  are refuel zones.
-- **Jetpack fuel** is a separate resource that regenerates while grounded.
-- **Waypoints**: screen-space markers point to every remaining beacon (and to
-  the extraction pad once all are collected) with live distance readouts —
-  targets are usually over the planet's horizon.
+```bash
+npm install
+npm run dev      # dev server
+npm run build    # typecheck + production build in dist/
+npm run preview  # serve the production build
+npm test         # headless smoke tests (set CHROME_PATH to a Chrome or Chromium)
+```
 
 ## Architecture
 
@@ -70,3 +94,13 @@ src/
 - **One terrain source of truth**: `getPlanetHeight()` (seeded simplex noise on
   the unit sphere) drives the render mesh, the physics trimesh (the same
   geometry), and all entity placement.
+
+The full history, from physics demo to three-act game, is in
+[`docs/EVOLUTION.md`](docs/EVOLUTION.md). Asset sources and licences are in
+[`README_ASSETS.md`](README_ASSETS.md).
+
+## License
+
+The code is [MIT](LICENSE) © ibra-kdbra. The astronaut model and terrain
+textures are CC0; see [`README_ASSETS.md`](README_ASSETS.md). If you enjoy the
+game, a ⭐ helps other people find it.
