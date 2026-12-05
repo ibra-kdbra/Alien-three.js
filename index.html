@@ -22,138 +22,145 @@
   <body>
     <div id="app"></div>
 
-    <!-- Scanline overlay -->
-    <div id="scanlines"></div>
+    <!-- CRT scanlines over everything in play -->
+    <div id="scanlines" aria-hidden="true"></div>
 
-    <!-- Screen-space waypoint markers -->
-    <div id="waypoints"></div>
+    <!-- Screen-space waypoint markers (drawn under the HUD panels) -->
+    <div id="waypoints" aria-hidden="true"></div>
 
-    <!-- HUD -->
+    <!-- HUD: shown only during play -->
     <div id="hud">
-      <!-- Crosshair -->
-      <div id="crosshair">
-        <!-- Strokes use currentColor: themed by #crosshair's CSS color -->
-        <svg width="32" height="32" viewBox="0 0 32 32">
-          <circle cx="16" cy="16" r="2" fill="none" stroke="currentColor" stroke-opacity="0.8" stroke-width="1"/>
-          <line x1="16" y1="0" x2="16" y2="10" stroke="currentColor" stroke-opacity="0.4" stroke-width="1"/>
-          <line x1="16" y1="22" x2="16" y2="32" stroke="currentColor" stroke-opacity="0.4" stroke-width="1"/>
-          <line x1="0" y1="16" x2="10" y2="16" stroke="currentColor" stroke-opacity="0.4" stroke-width="1"/>
-          <line x1="22" y1="16" x2="32" y2="16" stroke="currentColor" stroke-opacity="0.4" stroke-width="1"/>
+      <!-- Top: what to do now, and what just happened -->
+      <div id="hud-top">
+      <section id="objective" class="hud-panel" style="display:none">
+        <div class="obj-eyebrow" id="obj-eyebrow"></div>
+        <div class="obj-text" id="obj-text"></div>
+        <div class="obj-timer" id="obj-timer"></div>
+        <div class="obj-data">
+          <span class="obj-dist" id="obj-dist"></span>
+          <span class="obj-pips" id="obj-pips" aria-label="Relays online"></span>
+        </div>
+        <div class="obj-bar"><div class="obj-bar-fill" id="obj-bar-fill"></div></div>
+        <div class="obj-boss" id="obj-boss">
+          <span class="obj-boss-name">SCAR GUARDIAN</span>
+          <div class="obj-boss-bar"><div class="obj-boss-fill" id="obj-boss-fill"></div></div>
+        </div>
+      </section>
+
+      <!-- Events, newest first -->
+      <div id="feed" aria-live="polite"></div>
+      </div>
+
+      <!-- Centre: crosshair, cutter heat, hit and damage direction -->
+      <div id="reticle">
+        <div id="damage-ring"></div>
+        <svg id="heat-arc" viewBox="0 0 80 80" aria-hidden="true">
+          <path class="heat-track" d="M 55 14.02 A 30 30 0 0 1 55 65.98" pathLength="100" />
+          <path class="heat-fill" id="heat-fill" d="M 55 65.98 A 30 30 0 0 0 55 14.02" pathLength="100" />
         </svg>
+        <div id="crosshair">
+          <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+            <g class="xh-outline">
+              <circle cx="16" cy="16" r="2.5" />
+              <path d="M16 2v8M16 22v8M2 16h8M22 16h8" />
+            </g>
+            <g class="xh-stroke">
+              <circle cx="16" cy="16" r="2.5" />
+              <path d="M16 2v8M16 22v8M2 16h8M22 16h8" />
+            </g>
+          </svg>
+        </div>
+        <div id="kill-mark" aria-hidden="true">✕</div>
+        <div id="reticle-label"></div>
       </div>
 
-      <!-- Top Left: System -->
-      <div class="panel top-left" id="panel-system">
-        <div class="panel-corner tl"></div>
-        <div class="panel-corner tr"></div>
-        <h2 class="glitch" data-text="ASTRA OS v2.4">ASTRA OS v2.4</h2>
-        <div class="subtext">PLANETARY RECONNAISSANCE</div>
-        <div class="subtext dim" id="camera-mode-display">CAM: EXPLORE</div>
-      </div>
+      <!-- Below centre: one-time teaching prompts -->
+      <div id="prompt" aria-live="polite"></div>
 
-      <!-- Top Right: Mission Log -->
-      <div class="panel top-right" id="panel-mission">
-        <div class="panel-corner tl"></div>
-        <div class="panel-corner tr"></div>
-        <div class="panel-title">MISSION LOG</div>
-        <div id="mission-log">
-          <div class="msg info">DESCENT COMPLETE — HULL INTACT</div>
-          <div class="msg danger">SIGNAL ARRAY: DESTROYED</div>
+      <!-- Bottom left: the suit -->
+      <section id="vitals" class="hud-panel">
+        <div class="vital-state" id="vital-state"></div>
+        <div class="o2-row">
+          <span class="o2-label">O<sub>2</sub></span>
+          <span class="o2-value"><span id="o2-number">100</span><span class="o2-unit">%</span></span>
+          <span class="o2-trend" id="o2-trend"></span>
+          <span class="o2-delta" id="o2-delta"></span>
         </div>
-      </div>
+        <div class="o2-meter">
+          <div class="o2-bar"><div class="o2-fill" id="o2-fill"></div></div>
+          <i class="o2-tick" style="left:30%"></i>
+          <i class="o2-tick" style="left:15%"></i>
+        </div>
+        <div class="o2-eta" id="o2-eta"></div>
+        <div class="jet-row" id="jet-row">
+          <span class="jet-label">JET</span>
+          <div class="mini-bar"><div class="mini-fill" id="jet-fill"></div></div>
+        </div>
+      </section>
 
-      <!-- Bottom Left: Vitals -->
-      <div class="panel bottom-left" id="panel-vitals">
-        <div class="panel-corner bl"></div>
-        <div class="panel-corner br"></div>
-        <div class="stat-row">
-          <span class="label">SUIT:</span>
-          <span id="mode-indicator" class="value nominal">NOMINAL</span>
-        </div>
-        <div class="stat-row">
-          <span class="label">O₂</span>
-          <div class="bar-container">
-            <div id="oxygen-bar" class="bar oxygen-bar" style="width: 100%"></div>
-            <span class="bar-text" id="oxygen-text">100%</span>
-          </div>
-        </div>
-        <div class="stat-row">
-          <span class="label">SIGNAL</span>
-          <div class="bar-container">
-            <div id="signal-bar" class="bar signal-bar" style="width: 0%"></div>
-            <span class="bar-text" id="signal-text">0%</span>
-          </div>
-        </div>
-        <div class="stat-row">
-          <span class="label">JET</span>
-          <div class="bar-container">
-            <div id="fuel-bar" class="bar fuel-bar" style="width: 100%"></div>
-            <span class="bar-text" id="fuel-text">100%</span>
-          </div>
-        </div>
-        <div class="stat-row sprint-indicator" id="sprint-indicator" style="opacity:0">
-          <span class="label">⚡</span>
-          <span class="value sprint-active">SPRINT</span>
-        </div>
-      </div>
-
-      <!-- Bottom Right: Controls -->
-      <div class="panel bottom-right" id="panel-controls">
-        <div class="panel-corner bl"></div>
-        <div class="panel-corner br"></div>
-        <div id="controls-hint">
-          <div class="key-row"><span class="key">WASD</span> MOVE</div>
-          <div class="key-row"><span class="key">SHIFT</span> SPRINT</div>
-          <div class="key-row"><span class="key">SPACE</span> JUMP / JETPACK</div>
-          <div class="key-row"><span class="key">LMB</span> ARC CUTTER</div>
-          <div class="key-row"><span class="key">V</span> CAMERA</div>
-          <div class="key-row"><span class="key">C</span> SETTINGS</div>
-          <div class="key-row"><span class="key">SCROLL</span> ZOOM</div>
-        </div>
-        <button id="btn-perf-toggle">QUALITY: HIGH</button>
-      </div>
+      <!-- Bottom right: the one control worth always showing -->
+      <div id="hud-hint"><kbd data-key="pause">ESC</kbd> PAUSE</div>
     </div>
 
-    <!-- Start Screen -->
+    <!-- Title -->
     <div id="start-screen">
       <div class="start-content">
-        <h1 class="glitch game-title" data-text="ASTRA">ASTRA</h1>
-        <h2 class="subtitle">LOST SIGNAL</h2>
+        <h1 class="game-title glitch" data-text="ASTRA">ASTRA</h1>
+        <p class="subtitle">LOST SIGNAL</p>
         <div class="mission-brief">
           <p>Three years ago, survey team <strong>MERIDIAN</strong> went dark on this planet.</p>
-          <p>Your signal array burned up on descent. Their old relay network is the only way to call home — <strong>bring it online</strong>.</p>
-          <p>Watch your <strong>O₂</strong>. And listen to what they left behind.</p>
+          <p>Your signal array burned up on descent. Their old relay network is the only way to call home: <strong>bring it online</strong>.</p>
+          <p>Watch your <strong>O<sub>2</sub></strong>. And listen to what they left behind.</p>
         </div>
-        <div class="start-prompt" id="start-prompt">
-          <span class="blink">▶ CLICK TO BEGIN ◀</span>
+        <div class="start-actions" id="start-actions">
+          <button type="button" id="btn-begin" class="btn primary">BEGIN <kbd>ENTER</kbd></button>
+          <button type="button" id="btn-settings" class="btn secondary">SETTINGS</button>
         </div>
+        <p class="start-note" id="start-note">Keyboard and mouse or a controller · headphones recommended</p>
       </div>
     </div>
 
-    <!-- Loading Screen -->
+    <!-- Loading -->
     <div id="loading-screen" style="display:none">
-        <div class="loader-content">
-            <h1 class="glitch" data-text="INITIALIZING ASTRA...">INITIALIZING ASTRA...</h1>
-            <div class="progress-container"><div id="loading-bar" class="bar"></div></div>
-            <p id="loading-text">CALIBRATING SENSORS...</p>
-        </div>
-    </div>
-
-    <!-- Game Over Overlay -->
-    <div id="game-over-screen" style="display:none">
-      <div class="overlay-content">
-        <h1 class="glitch danger-text" data-text="MISSION FAILED">MISSION FAILED</h1>
-        <p class="overlay-reason" id="game-over-reason">OXYGEN DEPLETED</p>
-        <div class="overlay-prompt blink">CLICK TO RETRY</div>
+      <div class="loader-content">
+        <p class="loader-title">INITIALIZING ASTRA</p>
+        <div class="progress-container"><div id="loading-bar"></div></div>
+        <p id="loading-text">CALIBRATING SENSORS...</p>
       </div>
     </div>
 
-    <!-- Mission Complete Overlay -->
-    <div id="mission-complete-screen" style="display:none">
-      <div class="overlay-content">
-        <h1 class="glitch success-text" data-text="SIGNAL RESTORED">SIGNAL RESTORED</h1>
-        <p class="overlay-reason">THE RELAY NETWORK CARRIES YOUR VOICE OFF-WORLD</p>
-        <div class="overlay-prompt blink">CLICK TO PLAY AGAIN</div>
+    <!-- Death -->
+    <div id="game-over-screen" class="end-screen" style="display:none">
+      <div class="end-card">
+        <div class="end-eyebrow" id="go-eyebrow"></div>
+        <h1 class="end-title crit glitch" data-text="MISSION FAILED">MISSION FAILED</h1>
+        <p class="end-reason" id="game-over-reason"></p>
+        <p class="end-tip" id="go-tip"></p>
+        <div class="end-stats" id="go-breakdown"></div>
+        <p class="end-resume" id="go-resume"></p>
+        <div class="end-actions">
+          <button type="button" id="btn-retry" class="btn primary" disabled>RETRY FROM CHECKPOINT</button>
+          <button type="button" id="btn-title" class="btn secondary" disabled>TITLE</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Win: a band over the lift-off, then the debrief -->
+    <div id="extraction-band" aria-live="polite">
+      <div class="band-eyebrow">MERIDIAN RELAY NETWORK · ONLINE</div>
+      <div class="band-title">EXTRACTION COMPLETE</div>
+    </div>
+    <div id="mission-complete-screen" class="end-screen" style="display:none">
+      <div class="end-card">
+        <div class="end-eyebrow" id="win-eyebrow"></div>
+        <h1 class="end-title ok glitch" data-text="SIGNAL RESTORED">SIGNAL RESTORED</h1>
+        <p class="end-reason" id="win-headline"></p>
+        <div class="end-stats" id="win-stats"></div>
+        <p class="end-epitaph" id="win-epitaph"></p>
+        <div class="end-actions">
+          <button type="button" id="btn-replay" class="btn primary" disabled>PLAY AGAIN</button>
+          <button type="button" id="btn-title-win" class="btn secondary" disabled>TITLE</button>
+        </div>
       </div>
     </div>
 

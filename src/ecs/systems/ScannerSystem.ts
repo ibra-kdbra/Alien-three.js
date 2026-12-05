@@ -49,7 +49,7 @@ export function updateScannerSystem(delta: number) {
     scannerMesh.position.copy(playerPos);
     scannerMesh.scale.setScalar(0.1);
     renderer.scene.add(scannerMesh);
-    events.emit("log:message", "RADAR PING SENT — SCANNING FOR BEACONS", "info");
+    events.emit("scanner:ping");
     audioManager.playScannerPing();
   }
 
@@ -66,7 +66,7 @@ export function updateScannerSystem(delta: number) {
       const dist = playerPos.distanceTo(beacon.object3d.position);
       if (dist <= scannerScale && !(beacon as any)._pingedThisScan) {
         (beacon as any)._pingedThisScan = true;
-        events.emit("log:message", `RADAR: BEACON DETECTED — RANGE: ${Math.round(dist)}m`, "info");
+        events.emit("log:message", `SONAR: RELAY AT ${Math.round(dist)}m`, "info");
 
         // Visual highlight flash
         const ud = beacon.object3d.userData;

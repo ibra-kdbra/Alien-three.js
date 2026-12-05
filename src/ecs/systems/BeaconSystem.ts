@@ -78,11 +78,7 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
         beacon.booting = true;
         spawnWave(wave.count, object3d.position, wave.spitters);
         if (wave.brute) spawnBrute(object3d.position);
-        events.emit(
-          "log:message",
-          "NODE BOOT SEQUENCE STARTED — HOLD THE AREA",
-          "warn",
-        );
+        events.emit("log:message", "RELAY BOOTING — CLEAR THE STORM-SPAWN", "warn");
         audioManager.playLowOxygenWarning();
         continue;
       }
@@ -133,29 +129,28 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
       // Emit events
       events.emit("beacon:collected", collectedCount, totalBeacons, ud.index);
       events.emit("signal:strength:changed", signalStrength);
-      events.emit(
-        "log:message",
-        `RELAY NODE ${collectedCount}/${totalBeacons} ONLINE — Signal +${Math.round(beacon.signalBoost)}%`,
-        "success",
-      );
+      events.emit("log:message", `RELAY ${collectedCount}/${totalBeacons} ONLINE`, "success");
 
       // Restore some oxygen
       if (player.playerControl) {
-        player.playerControl.oxygen = Math.min(
-          player.playerControl.maxOxygen,
-          player.playerControl.oxygen + 25,
-        );
-        events.emit(
-          "player:oxygen:changed",
-          player.playerControl.oxygen,
-          player.playerControl.maxOxygen,
-        );
-        events.emit("log:message", "O₂ RESERVES +25%", "info");
+        const pc = player.playerControl;
+        const before = pc.oxygen;
+        pc.oxygen = Math.min(pc.maxOxygen, pc.oxygen + 25);
+        events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
+        if (pc.oxygen > before) events.emit("o2:delta", pc.oxygen - before);
       }
       // Act progression (and the eventual mission:complete) is owned by the
       // MissionManager, which listens for beacon:collected.
     }
   }
+}
+
+/** The live relay is booting: its wave is up and must be cleared. */
+export function relayBooting(): boolean {
+  for (const b of queries.beacons) {
+    if (b.beacon?.booting && !b.beacon.collected) return true;
+  }
+  return false;
 }
 
 export function resetBeaconSystem() {

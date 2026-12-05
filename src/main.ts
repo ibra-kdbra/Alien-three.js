@@ -15,7 +15,6 @@ import { renderer } from "./core/Renderer";
 import { initIBL } from "./core/EnvironmentIBL";
 import { createSun } from "./core/Sun";
 import { uiManager } from "./managers/UIManager";
-import { settingsMenu } from "./managers/SettingsMenu";
 import { assetManager } from "./managers/AssetManager";
 import { physicsManager } from "./managers/PhysicsManager";
 import { debugManager } from "./managers/DebugManager";
@@ -192,7 +191,6 @@ function createWorldClutter(planetRadius: number) {
 async function bootstrap() {
   // Initialize Managers
   uiManager;
-  settingsMenu;
   missionManager;
   debugManager;
 
@@ -294,7 +292,7 @@ async function bootstrap() {
       // integrated GPUs produce.
       const stepDown = (to: "medium" | "low") => {
         renderer.setQuality(to);
-        events.emit("log:message", `RENDER QUALITY AUTO-SET: ${to.toUpperCase()}`, "info");
+        console.info(`ASTRA: render quality auto-set to ${to}`);
       };
       const fpsOver = (seconds: number): Promise<number> =>
         new Promise((resolve) => {
@@ -319,6 +317,20 @@ async function bootstrap() {
   (window as any).__astra = {
     getDiag: () => JSON.parse(JSON.stringify(charDiag)),
     getMission: () => ({ ...missionState, stats: missionManager.getStats() }),
+    // Test-only: drive the HUD into states that are hard to reach by script
+    setOxygen(value: number) {
+      const pc = queries.player.first?.playerControl;
+      if (!pc) return;
+      pc.oxygen = value;
+      events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
+    },
+    emit(name: string, ...args: unknown[]) {
+      (events.emit as (n: string, ...a: unknown[]) => boolean)(name, ...args);
+    },
+    async setHeat(value: number, lock = false) {
+      const { debugSetHeat } = await import("./ecs/systems/WeaponSystem");
+      debugSetHeat(value, lock);
+    },
     // Test-only: the save file and the transmission panel
     async getSave() {
       const { saves } = await import("./managers/SaveManager");

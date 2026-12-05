@@ -1,6 +1,7 @@
-// Loss + retry smoke: storm timeout kills the run → game-over screen →
-// one-click retry auto-starts a fresh run (no start screen) with the
-// checkpoint restoring act progress; pointer lock re-engages on click.
+// Loss + retry smoke: storm timeout kills the run → game-over screen (tip,
+// resume point, buttons that wait a second) → RETRY auto-starts a run (no
+// title) with the checkpoint restoring act progress, frozen behind "click to
+// deploy" until the player clicks, which re-engages pointer lock.
 import { launch, waitFor, bootAndStart, reportErrors, sleep, log } from "./helpers.mjs";
 
 const { browser, page, errors } = await launch();
@@ -39,10 +40,22 @@ await waitFor(
   "game-over screen",
 );
 
-// One-click retry → reload → auto-start, no start screen
+// The death screen explains itself, and ignores input for a beat
+const death = await page.evaluate(() => ({
+  reason: document.getElementById("game-over-reason").textContent,
+  tip: document.getElementById("go-tip").textContent,
+  resume: document.getElementById("go-resume").textContent,
+  retryDisabled: document.getElementById("btn-retry").disabled,
+}));
+if (!death.reason || !death.tip || !death.resume.includes("ACT III"))
+  throw new Error(`death screen incomplete: ${JSON.stringify(death)}`);
+log(`death screen: "${death.reason}" / resumes: ${death.resume}`);
+await waitFor(page, () => !document.getElementById("btn-retry").disabled, "retry enabled", 10000);
+
+// RETRY → reload → auto-start, no title
 await Promise.all([
   page.waitForNavigation({ waitUntil: "domcontentloaded" }),
-  page.click("#game-over-screen"),
+  page.click("#btn-retry"),
 ]);
 await waitFor(page, () => window.__astra?.getPlayerState?.()?.phase === "playing", "auto-restart", 120000);
 if (
@@ -60,7 +73,13 @@ if (m2.beaconsOnline !== 3 || !m2.cacheFound)
   throw new Error(`checkpoint not restored: ${JSON.stringify(m2)}`);
 log("act III checkpoint restored (relays online, cache found)");
 
-// First click re-engages pointer lock
+// Frozen behind "click to deploy" until the player is back
+await waitFor(
+  page,
+  () => document.getElementById("deploy-overlay")?.classList.contains("visible"),
+  "deploy overlay",
+);
+// The click deploys and re-engages pointer lock
 await page.mouse.click(640, 360);
 await sleep(1000);
 if (!(await page.evaluate(() => document.pointerLockElement !== null)))

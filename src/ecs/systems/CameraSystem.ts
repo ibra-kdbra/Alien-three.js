@@ -32,7 +32,6 @@ import {
 
 let cameraRig: THREE.Group | null = null;
 let cameraPivot: THREE.Group | null = null;
-let modeDisplay: HTMLElement | null = null;
 
 const _normal = new THREE.Vector3();
 const _rigUp = new THREE.Vector3();
@@ -110,6 +109,11 @@ function easeOutCubic(t: number) {
   return 1 - Math.pow(1 - t, 3);
 }
 
+/** The opening descent is still playing (the HUD stays out of the shot). */
+export function introPlaying(): boolean {
+  return introRemaining > 0;
+}
+
 /** Cut the intro short (used by tests; harmless mid-game). */
 export function skipIntro() {
   introRemaining = 0;
@@ -137,14 +141,12 @@ export function updateCameraSystem(delta: number) {
     cameraRig.add(cameraPivot);
     cameraPivot.add(renderer.camera);
     renderer.camera.position.set(0, HEAD_HEIGHT, cameraSettings.distance);
-    modeDisplay = document.getElementById("camera-mode-display");
-    if (modeDisplay) modeDisplay.textContent = "CAM: EXPLORE";
   }
 
   // --- Mode toggle (V) ---
   if (inputManager.consumePressed("camera_mode")) {
     playerControl.cameraMode = playerControl.cameraMode === "Explore" ? "Focus" : "Explore";
-    if (modeDisplay) modeDisplay.textContent = `CAM: ${playerControl.cameraMode.toUpperCase()}`;
+    events.emit("log:message", `CAMERA: ${playerControl.cameraMode.toUpperCase()}`, "info");
   }
 
   // --- Mouse look: velocity smoothing ---

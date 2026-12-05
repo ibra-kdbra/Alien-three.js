@@ -1,0 +1,226 @@
+import { events } from "../utils/EventBus";
+import { gameState } from "../core/GameState";
+import { gameSettings } from "../core/GameSettings";
+import { queries } from "../ecs/World";
+import { missionState } from "../managers/MissionManager";
+import { saves } from "../managers/SaveManager";
+import { inputManager } from "../managers/InputManager";
+import { relayBooting } from "../ecs/systems/BeaconSystem";
+import { aliveCreatureCount } from "../ecs/systems/CreatureSystem";
+import { cutterState } from "../ecs/systems/WeaponSystem";
+import { introPlaying } from "../ecs/systems/CameraSystem";
+import { hud } from "./Hud";
+import { isSimPaused } from "../core/Pause";
+import { transmissions } from "../managers/TransmissionManager";
+
+const compact = window.matchMedia("(max-width: 899px), (max-height: 499px)");
+
+/**
+ * Teaching in context, instead of a permanent panel of keys. One prompt at
+ * a time, below the crosshair, shown when the moment calls for it and gone
+ * once the player has done the thing. Finished prompts are kept in the save
+ * so a retry doesn't repeat them; the Hints setting turns them all off.
+ * Button labels follow the device the player used last.
+ */
+
+type Device = "keyboard" | "gamepad";
+const key = (k: string) => `<kbd>${k}</kbd>`;
+
+interface Ctx {
+  playTime: number;
+  actTime: number;
+  moving: number;
+  sprinting: number;
+  jetpacking: number;
+  hasCutter: number;
+  fired: boolean;
+  heat: number;
+  overheated: boolean;
+  wave: boolean;
+  killed: boolean;
+  collected: boolean;
+  pinged: boolean;
+  paused: boolean;
+}
+
+interface Hint {
+  id: string;
+  text: (d: Device) => string;
+  ready: (c: Ctx) => boolean;
+  done: (c: Ctx) => boolean;
+  /** Seconds on screen before it counts as seen anyway. */
+  timeout?: number;
+}
+
+// Listed in priority order: urgent combat teaching first
+const HINTS: Hint[] = [
+  {
+    id: "vent",
+    text: () => `Release to vent <span class="note">· overheating locks the cutter</span>`,
+    ready: (c) => c.heat > 70,
+    done: (c) => c.heat < 35 && !c.overheated,
+  },
+  {
+    id: "wave",
+    text: () => `Clear the storm-spawn to bring the relay online`,
+    ready: (c) => c.wave,
+    done: (c) => !c.wave,
+  },
+  {
+    id: "fire",
+    text: (d) => `Hold ${d === "gamepad" ? key("RT") : key("LMB")} to fire the arc cutter`,
+    ready: (c) => c.hasCutter > 3,
+    done: (c) => c.fired,
+  },
+  {
+    id: "shards",
+    text: () => `Walk over shards for O<sub>2</sub>`,
+    ready: (c) => c.killed,
+    done: (c) => c.collected,
+    timeout: 10,
+  },
+  {
+    id: "move",
+    text: (d) =>
+      d === "gamepad"
+        ? `${key("LS")} move · ${key("RS")} look`
+        : `${key("W")}${key("A")}${key("S")}${key("D")} move · ${key("MOUSE")} look`,
+    ready: (c) => c.playTime > 4.5,
+    done: (c) => c.moving > 3,
+  },
+  {
+    id: "sprint",
+    text: (d) => `${d === "gamepad" ? key("LT") : key("SHIFT")} sprint <span class="note">· burns O<sub>2</sub> ×4</span>`,
+    ready: (c) => c.moving > 3,
+    done: (c) => c.sprinting > 2,
+    timeout: 20,
+  },
+  {
+    id: "jump",
+    text: (d) => `${d === "gamepad" ? key("A") : key("SPACE")} jump · hold in the air for the jetpack`,
+    ready: (c) => c.sprinting > 2 || c.playTime > 45,
+    done: (c) => c.jetpacking > 0.5,
+    timeout: 30,
+  },
+  {
+    id: "sonar",
+    text: (d) => `${d === "gamepad" ? key("SELECT") : key("F")} sonar ping <span class="note">· finds relays</span>`,
+    ready: (c) => missionState.actIndex >= 1 && c.actTime > 25,
+    done: (c) => c.pinged,
+    timeout: 15,
+  },
+  {
+    id: "pause",
+    text: (d) => `${d === "gamepad" ? key("START") : key("ESC")} pause · settings and controls`,
+    ready: (c) => c.playTime > 60,
+    done: (c) => c.paused,
+    timeout: 8,
+  },
+];
+
+class Hints {
+  private ctx: Ctx = {
+    playTime: 0, actTime: 0, moving: 0, sprinting: 0, jetpacking: 0, hasCutter: 0,
+    fired: false, heat: 0, overheated: false, wave: false, killed: false,
+    collected: false, pinged: false, paused: false,
+  };
+  private current: Hint | null = null;
+  private shownFor = 0;
+  private lastAct = -1;
+  private last = performance.now();
+  private device: Device = inputManager.lastDevice;
+
+  constructor() {
+    events.on("player:fired", () => (this.ctx.fired = true));
+    events.on("creature:killed", () => (this.ctx.killed = true));
+    events.on("pickup:collected", () => (this.ctx.collected = true));
+    events.on("scanner:ping", () => (this.ctx.pinged = true));
+    events.on("game:over", () => this.hide());
+    events.on("mission:complete", () => this.hide());
+    inputManager.onDeviceChange((d) => {
+      this.device = d;
+      if (this.current) hud.setPrompt(this.current.text(d));
+    });
+
+    const loop = () => {
+      this.tick();
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  /** The pause menu opened (completes the pause hint). */
+  public notePaused() {
+    this.ctx.paused = true;
+  }
+
+  private hide() {
+    this.current = null;
+    hud.setPrompt(null);
+  }
+
+  private tick() {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    if (isSimPaused()) return;
+    const cardUp = !!document.getElementById("act-card")?.classList.contains("visible");
+    if (!gameState.isPlaying || introPlaying() || !gameSettings.hints || cardUp) {
+      if (this.current) this.hide();
+      return;
+    }
+
+    const c = this.ctx;
+    const pc = queries.player.first?.playerControl;
+    c.playTime += dt;
+    if (missionState.actIndex !== this.lastAct) {
+      this.lastAct = missionState.actIndex;
+      c.actTime = 0;
+    }
+    c.actTime += dt;
+    if (pc) {
+      // Learned from the player's own input, not from falling or sliding
+      const dir = inputManager.getDirection();
+      if (Math.hypot(dir.x, dir.z) > 0.5) c.moving += dt;
+      if (pc.isSprinting) c.sprinting += dt;
+      if (pc.isJetpacking) c.jetpacking += dt;
+      if (pc.hasCutter) c.hasCutter += dt;
+    }
+    const cutter = cutterState();
+    c.heat = cutter.heat;
+    c.overheated = cutter.overheated;
+    c.wave = relayBooting() && aliveCreatureCount() > 0;
+
+    // Finish the current one
+    if (this.current) {
+      this.shownFor += dt;
+      const timedOut = this.current.timeout !== undefined && this.shownFor > this.current.timeout;
+      if (this.current.done(c) || timedOut) {
+        saves.markHint(this.current.id);
+        this.hide();
+      }
+    }
+
+    // On small screens a calm prompt waits for the story text to finish
+    const crowded = compact.matches && transmissions.pending > 0;
+
+    // Pick the most urgent one that is due (an urgent one may replace a calm one)
+    const next = HINTS.find(
+      (h) =>
+        !saves.hintSeen(h.id) &&
+        h.ready(c) &&
+        !h.done(c) &&
+        (!crowded || h.id === "vent" || h.id === "wave"),
+    );
+    if (next && next !== this.current) {
+      const urgent = next.id === "vent" || next.id === "wave";
+      if (!this.current || (urgent && HINTS.indexOf(next) < HINTS.indexOf(this.current))) {
+        this.current = next;
+        this.shownFor = 0;
+        hud.setPrompt(next.text(this.device));
+      }
+    }
+  }
+}
+
+export const hints = new Hints();

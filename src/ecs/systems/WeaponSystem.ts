@@ -35,10 +35,6 @@ let beamLife = 0;
 let beamMesh: THREE.Mesh | null = null;
 let beamMat: THREE.MeshBasicMaterial | null = null;
 
-let heatRow: HTMLElement | null = null;
-let heatBar: HTMLElement | null = null;
-let hudTick = 0;
-
 const _origin = new THREE.Vector3();
 const _dirV = new THREE.Vector3();
 const _muzzle = new THREE.Vector3();
@@ -64,18 +60,6 @@ function ensureBeam() {
   renderer.scene.add(beamMesh);
 }
 
-function ensureHUD() {
-  if (heatRow) return;
-  const vitals = document.getElementById("panel-vitals");
-  if (!vitals) return;
-  heatRow = document.createElement("div");
-  heatRow.className = "stat-row";
-  heatRow.innerHTML =
-    `<span class="label">CUTTER</span>` +
-    `<div class="bar-container"><div class="bar cutter-bar" style="width:0%"></div></div>`;
-  vitals.appendChild(heatRow);
-  heatBar = heatRow.querySelector(".cutter-bar");
-}
 
 function fire(playerUpDir: THREE.Vector3) {
   renderer.camera.getWorldPosition(_origin);
@@ -139,7 +123,6 @@ function fire(playerUpDir: THREE.Vector3) {
   if (heat >= 100) {
     heat = 100;
     overheated = true;
-    events.emit("log:message", "CUTTER OVERHEAT — VENTING", "warn");
   }
 }
 
@@ -147,7 +130,6 @@ function fire(playerUpDir: THREE.Vector3) {
 export function updateWeaponSystem(dt: number) {
   const player = queries.player.first;
   if (!player?.playerControl?.hasCutter) return;
-  ensureHUD();
 
   fireCooldown = Math.max(0, fireCooldown - dt);
 
@@ -164,12 +146,17 @@ export function updateWeaponSystem(dt: number) {
     if (overheated && heat <= OVERHEAT_LOCK_UNTIL) overheated = false;
   }
 
-  // Throttled HUD — width inline, colors via the stylesheet state classes
-  if (++hudTick % 6 === 0 && heatBar) {
-    heatBar.style.width = `${heat}%`;
-    heatBar.classList.toggle("crit", overheated);
-    heatBar.classList.toggle("warn", !overheated && heat > 70);
-  }
+}
+
+/** Test-only: set the heat (and the lock) to capture the reticle states. */
+export function debugSetHeat(value: number, lock = false) {
+  heat = Math.max(0, Math.min(100, value));
+  overheated = lock;
+}
+
+/** Heat 0–100 and whether the trigger is locked (the reticle shows both). */
+export function cutterState(): { heat: number; overheated: boolean } {
+  return { heat, overheated };
 }
 
 /** Test/debug snapshot of the heat state. */

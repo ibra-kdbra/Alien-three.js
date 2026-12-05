@@ -11,7 +11,7 @@ import { restoreBeacons } from "../ecs/systems/BeaconSystem";
 import { BEACON_DIRECTIONS } from "../ecs/factories/BeaconFactory";
 import { getPlanetHeight } from "../ecs/factories/PlanetFactory";
 import { snapTransform } from "../ecs/systems/PhysicsSystem";
-import { activeChapter, fillCounts, flattenObjectives } from "../campaign";
+import { activeChapter, describeProgress, fillCounts, flattenObjectives } from "../campaign";
 import type {
   EvacuateObjective,
   LogLine,
@@ -21,6 +21,7 @@ import type {
   WaveSpec,
 } from "../campaign/types";
 import { transmissions } from "./TransmissionManager";
+import { feed } from "../ui/Feed";
 import { saves, type ObjectiveStatus } from "./SaveManager";
 
 /**
@@ -67,6 +68,28 @@ export const missionState = {
   evacTotal: firstEvac?.seconds ?? 0,
 };
 
+/** What the objective banner shows (src/ui/Hud.ts). */
+export interface HudObjective {
+  eyebrow: string;
+  text: string;
+  kind: Objective["kind"] | null;
+  /** One entry per relay in the chapter: online or not. */
+  relays: boolean[];
+  evac: { remaining: number; total: number } | null;
+}
+
+/** The end of a won chapter, for the debrief. */
+export interface ChapterResult {
+  chapterNumber: number;
+  chapterTitle: string;
+  headline: string;
+  epitaph: string;
+  stats: { time: number; distance: number; o2Collected: number; padsFound: number; kills: number };
+  padsTotal: number;
+  /** Best time before this run (undefined on a first win). */
+  previousBest?: number;
+}
+
 export interface MissionTarget {
   label: string;
   className: string;
@@ -111,17 +134,13 @@ function targetOf(objective: Objective): TargetRef {
   return objective.kind === "relay" ? { kind: "relay", index: objective.relay } : objective.target;
 }
 
+const ACT_CARD_MS = 3200;
 const EVAC_FOG_BASE = 0.004;
 const EVAC_FOG_STORM = 0.012;
 const BASE_FOG_COLOR = new THREE.Color(0x38203e); // dusty mauve (matches main.ts)
 const STORM_FOG_COLOR = new THREE.Color(0x1d242c); // cold storm slate
 
 class MissionManager {
-  private objectivePanel!: HTMLElement;
-  private objectiveAct!: HTMLElement;
-  private objectiveText!: HTMLElement;
-  private objectiveDist!: HTMLElement;
-
   private actCard!: HTMLElement;
   private actNum!: HTMLElement;
   private actTitle!: HTMLElement;
@@ -137,7 +156,6 @@ class MissionManager {
   private stats = { time: 0, distance: 0, o2Collected: 0, padsFound: 0, kills: 0 };
   private lastPos = new THREE.Vector3();
   private hasLastPos = false;
-  private tick = 0;
   private warned = new Set<number>();
   private ended = false;
   private evacSpawnTimer = 0;
@@ -174,7 +192,6 @@ class MissionManager {
     events.on("mission:complete", () => this.onWin());
     events.on("game:over", () => {
       this.ended = true;
-      this.objectivePanel.style.display = "none";
       clearCreatures();
     });
   }
@@ -235,8 +252,6 @@ class MissionManager {
       if (this.updateEvacuation(objective, dt, playerPos)) return;
     }
 
-    // Throttled HUD refresh (~4Hz is plenty for a distance readout)
-    if (++this.tick % 15 === 0) this.refreshObjectiveHUD(playerPos);
   }
 
   // --- Objective flow ---
@@ -304,20 +319,20 @@ class MissionManager {
     if (!act) return;
     missionState.actIndex = index;
 
-    this.actNum.textContent = act.card.num;
+    // One text block in the centre at a time: transmissions and routine
+    // news wait while the card is up
+    this.actNum.textContent = `CHAPTER ${chapter.number} · ${act.card.num}`;
     this.actTitle.textContent = act.card.title;
     this.actSub.textContent = act.card.sub;
     this.actCard.classList.add("visible");
-    window.setTimeout(() => this.actCard.classList.remove("visible"), 4200);
+    window.setTimeout(() => this.actCard.classList.remove("visible"), ACT_CARD_MS);
+    transmissions.yieldTo(ACT_CARD_MS + 400);
+    feed.quiet(ACT_CARD_MS);
     audioManager.playUIClick();
     audioManager.setActTone(act.tone);
 
-    events.emit("log:message", `${act.card.num} — ${act.card.title}`, "warn");
-    this.objectivePanel.style.display = "";
-
     const i = this.firstOpen();
     if (i >= 0 && steps[i].act === index && this.active !== i) this.activate(i);
-    else this.updateObjectiveText();
   }
 
   private activate(i: number) {
@@ -333,10 +348,8 @@ class MissionManager {
       this.evacSpawnTimer = objective.pursuit.firstAfter;
       this.evacPackCounter = 0;
       this.warned.clear();
-      this.objectivePanel.classList.add("objective-evac");
     }
 
-    this.updateObjectiveText();
     if (objective.announce) this.log([fill(objective.announce[0], objective), objective.announce[1]]);
     if (objective.alarm) audioManager.playLowOxygenWarning();
   }
@@ -350,7 +363,7 @@ class MissionManager {
     }
     if (pc && outcome.grantCutter) {
       pc.hasCutter = true;
-      events.emit("log:message", "ARC CUTTER SALVAGED — HOLD [LMB] TO FIRE", "success");
+      events.emit("log:message", "ARC CUTTER SALVAGED", "success");
     }
     for (const line of outcome.logs ?? []) this.log(line);
   }
@@ -385,7 +398,7 @@ class MissionManager {
     for (const w of objective.warnings) {
       if (missionState.evacRemaining <= w && !this.warned.has(w)) {
         this.warned.add(w);
-        events.emit("log:message", `STORM WALL: T-${w} SECONDS`, "danger");
+        events.emit("hud:flash"); // the banner carries the countdown
         audioManager.playLowOxygenWarning();
       }
     }
@@ -460,74 +473,48 @@ class MissionManager {
 
   private onWin() {
     this.ended = true;
-    this.objectivePanel.style.display = "none";
     clearCreatures();
     const evac = steps.find((s) => s.objective.kind === "evacuate");
     if (evac) this.status[evac.objective.id] = "done";
+    const previousBest = saves.record(chapter.id)?.bestTime;
     saves.recordWin(chapter.id, this.stats.time); // also clears the checkpoint
-
-    const screen = document.getElementById("mission-complete-screen");
-    const content = screen?.querySelector(".overlay-content");
-    if (!content) return;
-
-    const reason = content.querySelector(".overlay-reason");
-    if (reason) reason.textContent = chapter.ending.headline;
-
-    const mm = Math.floor(this.stats.time / 60);
-    const ss = Math.floor(this.stats.time % 60).toString().padStart(2, "0");
-    const statsDiv = document.createElement("div");
-    statsDiv.className = "mission-stats";
-    statsDiv.innerHTML = [
-      `<div><span>SURFACE TIME</span><span>${mm}:${ss}</span></div>`,
-      `<div><span>DISTANCE COVERED</span><span>${Math.round(this.stats.distance)}m</span></div>`,
-      `<div><span>STORM-SPAWN DOWN</span><span>${this.stats.kills}</span></div>`,
-      `<div><span>O₂ RECOVERED</span><span>${Math.round(this.stats.o2Collected)}%</span></div>`,
-      `<div><span>MERIDIAN LOGS</span><span>${this.stats.padsFound}/${chapter.world.dataPads.length}</span></div>`,
-    ].join("");
-    const prompt = content.querySelector(".overlay-prompt");
-    content.insertBefore(statsDiv, prompt);
-
-    const epitaph = document.createElement("p");
-    epitaph.className = "mission-epitaph";
-    epitaph.textContent = chapter.ending.epitaph;
-    content.insertBefore(epitaph, prompt);
+    this.result = {
+      chapterNumber: chapter.number,
+      chapterTitle: chapter.title,
+      headline: chapter.ending.headline,
+      epitaph: chapter.ending.epitaph,
+      stats: { ...this.stats },
+      padsTotal: chapter.world.dataPads.length,
+      previousBest,
+    };
   }
 
-  // --- HUD ---
+  /** The won chapter's debrief (null until the chapter is won). */
+  public result: ChapterResult | null = null;
 
-  private updateObjectiveText() {
+  /** Everything the objective banner needs, or null outside play. */
+  public hudState(): HudObjective | null {
+    if (missionState.actIndex < 0) return null;
     const act = chapter.acts[missionState.actIndex];
-    this.objectiveAct.textContent = act ? act.card.num : "";
     const objective = this.current;
-    if (objective) this.objectiveText.textContent = fill(objective.text, objective);
+    const evacOn = objective?.kind === "evacuate" && missionState.evacActive;
+    return {
+      eyebrow: `${act.card.num} · ${act.card.title}`,
+      text: objective ? fill(objective.text, objective) : "",
+      kind: objective?.kind ?? null,
+      relays: steps
+        .filter((s) => s.objective.kind === "relay")
+        .map((s) => this.status[s.objective.id] === "done"),
+      evac: evacOn ? { remaining: missionState.evacRemaining, total: missionState.evacTotal } : null,
+    };
   }
 
-  private refreshObjectiveHUD(playerPos: THREE.Vector3) {
-    const target = this.target();
-    let line = target ? `${Math.round(playerPos.distanceTo(target.position))}m` : "";
-    if (this.current?.kind === "evacuate" && missionState.evacActive) {
-      const t = Math.ceil(missionState.evacRemaining);
-      const mm = Math.floor(t / 60);
-      const ss = (t % 60).toString().padStart(2, "0");
-      line = `T-${mm}:${ss}${line ? " — " + line : ""}`;
-    }
-    this.objectiveDist.textContent = line;
+  /** Where a retry would pick up: "ACT II — BRING RELAY NODE 2/3 ONLINE". */
+  public resumePoint(): string | null {
+    return saves.hasProgress(chapter.id) ? describeProgress(chapter, saves.checkpoint!.status) : null;
   }
 
   private buildDOM() {
-    // Objective panel — top center, inside the HUD so it fades in with it
-    this.objectivePanel = document.createElement("div");
-    this.objectivePanel.id = "objective-panel";
-    this.objectivePanel.style.display = "none";
-    this.objectiveAct = document.createElement("div");
-    this.objectiveAct.className = "objective-act";
-    this.objectiveText = document.createElement("div");
-    this.objectiveText.className = "objective-text";
-    this.objectiveDist = document.createElement("div");
-    this.objectiveDist.className = "objective-dist";
-    this.objectivePanel.append(this.objectiveAct, this.objectiveText, this.objectiveDist);
-    document.getElementById("hud")?.appendChild(this.objectivePanel);
-
     // Act title card — full-screen flash on act transitions
     this.actCard = document.createElement("div");
     this.actCard.id = "act-card";
@@ -539,6 +526,11 @@ class MissionManager {
     this.actSub.className = "act-sub";
     this.actCard.append(this.actNum, this.actTitle, this.actSub);
     document.body.appendChild(this.actCard);
+  }
+
+  /** The chapter being played. */
+  public get chapter() {
+    return chapter;
   }
 }
 

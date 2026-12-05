@@ -7,9 +7,13 @@
 
 export interface GameSettingsData {
   assist: boolean;
+  /** One-time control prompts during play. */
+  hints: boolean;
+  /** No glitch, scanline or pulse effects in the interface. */
+  reduceMotion: boolean;
 }
 
-const DEFAULTS: GameSettingsData = { assist: false };
+const DEFAULTS: GameSettingsData = { assist: false, hints: true, reduceMotion: false };
 const STORAGE_KEY = "astra.game.v1";
 
 function load(): GameSettingsData {

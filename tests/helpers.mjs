@@ -57,11 +57,11 @@ export async function waitFor(page, fn, label, timeoutMs = 120000) {
   }
 }
 
-/** Boot the game to the playing state (clicks through the start screen). */
+/** Boot the game to the playing state (presses BEGIN on the title). */
 export async function bootAndStart(page) {
   await page.goto(BASE_URL, { waitUntil: "domcontentloaded" });
   await waitFor(page, () => window.__astra?.getPlayerState?.(), "boot");
-  await page.click("#start-screen");
+  await page.click("#btn-begin");
   await waitFor(page, () => window.__astra.getPlayerState().phase === "playing", "playing");
   await page.evaluate(() => window.__astra.skipIntro());
 }

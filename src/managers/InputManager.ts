@@ -10,7 +10,13 @@ export type InputAction =
   | "free_look"
   | "camera_mode"
   | "scanner"
-  | "fire";
+  | "fire"
+  | "pause"
+  /** Gamepad A as a menu button (A also jumps in play). */
+  | "confirm";
+
+/** What the player last touched: hints show that device's buttons. */
+export type InputDevice = "keyboard" | "gamepad";
 
 export class InputManager {
   private keys: Record<string, boolean> = {};
@@ -37,6 +43,7 @@ export class InputManager {
     // Mouse setup
     document.addEventListener("pointerlockchange", this.onPointerLockChange);
     document.addEventListener("mousemove", this.onMouseMove);
+    document.addEventListener("mousedown", () => this.setDevice("keyboard"));
     document.addEventListener("wheel", this.onWheel, { passive: true });
     document.addEventListener("mousedown", (e) => {
       // Fire only counts in-game (pointer locked), never on menus
@@ -57,7 +64,22 @@ export class InputManager {
     });
   }
 
+  /** The device the player used last. */
+  public lastDevice: InputDevice = "keyboard";
+  private deviceListeners: Array<(d: InputDevice) => void> = [];
+
+  public onDeviceChange(fn: (d: InputDevice) => void) {
+    this.deviceListeners.push(fn);
+  }
+
+  private setDevice(d: InputDevice) {
+    if (d === this.lastDevice) return;
+    this.lastDevice = d;
+    this.deviceListeners.forEach((fn) => fn(d));
+  }
+
   private onKeyDown(event: KeyboardEvent) {
+    this.setDevice("keyboard");
     this.keys[event.code] = true;
     if (!event.repeat) {
       const action = this.keyMap[event.code];
@@ -112,6 +134,12 @@ export class InputManager {
     this.gamepadConnected = true;
 
     const dz = (v: number) => (Math.abs(v) < 0.18 ? 0 : v);
+    if (
+      pad.buttons.some((b) => b?.pressed) ||
+      pad.axes.some((a) => Math.abs(a) > 0.5)
+    ) {
+      this.setDevice("gamepad");
+    }
     this.gamepadDir = { x: dz(pad.axes[0] ?? 0), z: dz(pad.axes[1] ?? 0) };
 
     // Right stick feeds the same accumulator as the mouse
@@ -127,9 +155,11 @@ export class InputManager {
     // Edge-triggered buttons map onto the same pressed-action set as keys
     const edgeMap: Array<[number, InputAction]> = [
       [0, "jump"],
+      [0, "confirm"],
       [2, "action"], // X
       [3, "camera_mode"], // Y
       [8, "scanner"], // Select
+      [9, "pause"], // Start
     ];
     for (const [i, action] of edgeMap) {
       if (btn(i) && !this.gamepadPrevButtons[i]) this.pressedActions.add(action);

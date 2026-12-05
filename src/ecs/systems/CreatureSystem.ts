@@ -7,6 +7,7 @@ import { audioManager } from "../../managers/AudioManager";
 import { getPlanetHeight } from "../factories/PlanetFactory";
 import { createO2Shard } from "../factories/PickupFactory";
 import { damageMultiplier } from "../../core/GameSettings";
+import { reportLoss, reportRate } from "../../core/OxygenTelemetry";
 import type { Entity } from "../components";
 
 /**
@@ -227,7 +228,7 @@ export function spawnBrute(around: THREE.Vector3) {
       minionsSpawned: false,
     },
   });
-  events.emit("log:message", "⚠ MASSIVE SEISMIC SIGNATURE — SOMETHING OLD IS RISING", "danger");
+  events.emit("log:message", "MASSIVE SEISMIC SIGNATURE — SOMETHING OLD IS RISING", "danger");
   audioManager.playCreatureAlert();
 }
 
@@ -236,6 +237,8 @@ interface Bolt {
   mesh: THREE.Mesh;
   vel: THREE.Vector3;
   life: number;
+  /** Where it was fired from, for the damage-direction ring. */
+  from: THREE.Vector3;
 }
 const bolts: Bolt[] = [];
 let boltsFired = 0;
@@ -258,7 +261,7 @@ function fireBolt(from: THREE.Vector3, toward: THREE.Vector3) {
   mesh.position.copy(from);
   renderer.scene.add(mesh);
   const vel = toward.clone().sub(from).normalize().multiplyScalar(BOLT_SPEED);
-  bolts.push({ mesh, vel, life: BOLT_LIFE });
+  bolts.push({ mesh, vel, life: BOLT_LIFE, from: from.clone() });
   boltsFired++;
   audioManager.playArcFire(); // reuse the zap, pitched by proximity later if needed
 }
@@ -266,6 +269,15 @@ function fireBolt(from: THREE.Vector3, toward: THREE.Vector3) {
 function removeBolt(i: number) {
   renderer.scene.remove(bolts[i].mesh);
   bolts.splice(i, 1);
+}
+
+/** The live brute's health as 0–1, or null when none is up. */
+export function bruteHealth(): number | null {
+  for (const e of queries.creatures.entities) {
+    const c = e.creature;
+    if (c?.kind === "brute" && c.state !== "dying") return Math.max(0, c.hp / c.maxHp);
+  }
+  return null;
 }
 
 /** Test hook: live bolt count. */
@@ -350,7 +362,7 @@ export function spawnWave(count: number, around: THREE.Vector3, spitters = 0) {
   }
 
   audioManager.playCreatureAlert();
-  events.emit("log:message", "⚠ STORM-SPAWN VENTING FROM THE GROUND", "danger");
+  events.emit("log:message", "STORM-SPAWN SURFACING", "danger");
 }
 
 /** Damage from the arc cutter. Returns true if this hit killed it. */
@@ -515,10 +527,12 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           }
           if (c.kind === "brute" && playing && distToPlayer < BRUTE_SLAM_RADIUS) {
             const pc = player.playerControl;
+            const before = pc.oxygen;
             pc.oxygen = Math.max(0, pc.oxygen - BRUTE_SLAM_DAMAGE * damageMultiplier());
             events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
-            damageFeedback(BRUTE_SLAM_DAMAGE);
-            events.emit("log:message", `SLAM IMPACT — O₂ −${BRUTE_SLAM_DAMAGE}%`, "danger");
+            reportLoss("slam", before - pc.oxygen);
+            events.emit("o2:delta", pc.oxygen - before);
+            damageFeedback(BRUTE_SLAM_DAMAGE, group.position, true);
             if (pc.oxygen <= 0) events.emit("game:over", "CRUSHED BY THE SCAR'S GUARDIAN");
           }
           c.state = "hunt";
@@ -585,12 +599,14 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       distToPlayer < DRAIN_RANGE * (ud.baseScale ?? 1)
     ) {
       const pc = player.playerControl;
+      const before = pc.oxygen;
       pc.oxygen = Math.max(0, pc.oxygen - DRAIN_RATE * damageMultiplier() * dt);
       events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
-      damageFeedback(DRAIN_RATE * dt);
+      reportRate("contact", DRAIN_RATE * damageMultiplier());
+      reportLoss("contact", before - pc.oxygen);
+      damageFeedback(DRAIN_RATE * dt, group.position);
       if (pc.oxygen <= 0) {
         events.emit("game:over", "SUIT BREACHED BY STORM-SPAWN");
-        events.emit("log:message", "SUIT FAILURE — O₂ VENTED", "danger");
       }
     }
   }
@@ -615,10 +631,12 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
     // Player hit
     if (playing && b.mesh.position.distanceTo(playerPos) < BOLT_HIT_RADIUS) {
       const pc = player.playerControl;
+      const before = pc.oxygen;
       pc.oxygen = Math.max(0, pc.oxygen - BOLT_DAMAGE * damageMultiplier());
       events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
-      damageFeedback(BOLT_DAMAGE);
-      events.emit("log:message", "CORROSIVE HIT — O₂ −8%", "danger");
+      reportLoss("bolt", before - pc.oxygen);
+      events.emit("o2:delta", pc.oxygen - before);
+      damageFeedback(BOLT_DAMAGE, b.from, true);
       if (pc.oxygen <= 0) {
         events.emit("game:over", "SUIT BREACHED BY STORM-SPAWN");
       }
@@ -628,12 +646,13 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
 }
 
 // Throttle the damage event so per-tick contact drain doesn't spam the
-// vignette/alarm — one pulse per 0.7s of continuous damage.
+// vignette/alarm — one pulse per 0.7s of continuous damage. Discrete hits
+// (bolts, slams) always get through.
 let damageEventCooldown = 0;
-function damageFeedback(amount: number) {
-  if (damageEventCooldown > 0) return;
+function damageFeedback(amount: number, source: THREE.Vector3, discrete = false) {
+  if (damageEventCooldown > 0 && !discrete) return;
   damageEventCooldown = 0.7;
-  events.emit("player:damaged", amount);
+  events.emit("player:damaged", amount, { x: source.x, y: source.y, z: source.z });
 }
 export function tickDamageCooldown(dt: number) {
   damageEventCooldown = Math.max(0, damageEventCooldown - dt);

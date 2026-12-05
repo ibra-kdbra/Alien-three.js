@@ -74,9 +74,12 @@ if (!resumed.m.cacheFound || !resumed.cutter)
   throw new Error(`resume incomplete: ${JSON.stringify(resumed)}`);
 log("CONTINUE resumed Act II with the cutter");
 
-// --- NEW RUN wipes the checkpoint ---
+// --- NEW RUN asks first, then wipes the checkpoint ---
 await reloadToTitle();
 await page.click("#btn-new-run");
+if ((await page.evaluate(() => window.__astra.getPlayerState().phase)) !== "boot")
+  throw new Error("NEW RUN started without confirming");
+await page.click("#btn-new-run-confirm");
 await waitFor(page, () => window.__astra.getMission().actIndex === 0, "new run act I", 120000);
 const fresh = await page.evaluate(async () => ({
   m: window.__astra.getMission(),

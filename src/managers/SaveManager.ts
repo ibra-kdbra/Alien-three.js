@@ -38,10 +38,12 @@ export interface SaveData {
   checkpoint: Checkpoint | null;
   chapters: Record<string, ChapterRecord>;
   codex: string[];
+  /** Teaching prompts the player has already completed. */
+  hints: string[];
 }
 
 function empty(): SaveData {
-  return { version: VERSION, current: CHAPTER_1.id, checkpoint: null, chapters: {}, codex: [] };
+  return { version: VERSION, current: CHAPTER_1.id, checkpoint: null, chapters: {}, codex: [], hints: [] };
 }
 
 function isStatus(v: unknown): v is ObjectiveStatus {
@@ -71,6 +73,7 @@ function sanitize(raw: any): SaveData {
   }
 
   if (Array.isArray(raw?.codex)) save.codex = raw.codex.filter((e: unknown) => typeof e === "string");
+  if (Array.isArray(raw?.hints)) save.hints = raw.hints.filter((e: unknown) => typeof e === "string");
   return save;
 }
 
@@ -155,6 +158,22 @@ class SaveManager {
     if (rec.bestTime === undefined || time < rec.bestTime) rec.bestTime = time;
     this.data.chapters[chapter] = rec;
     this.data.checkpoint = null; // the next run of it is a fresh story
+    this.persist();
+  }
+
+  public hintSeen(id: string): boolean {
+    return this.data.hints.includes(id);
+  }
+
+  public markHint(id: string) {
+    if (this.hintSeen(id)) return;
+    this.data.hints.push(id);
+    this.persist();
+  }
+
+  /** Show every teaching prompt again. */
+  public resetHints() {
+    this.data.hints = [];
     this.persist();
   }
 

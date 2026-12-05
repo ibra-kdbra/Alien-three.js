@@ -100,7 +100,7 @@ export const CHAPTER_1: Chapter = {
           id: "relay-1",
           relay: 0,
           wave: { count: 3, spitters: 0 },
-          text: "BRING RELAY NODE {n}/{total} ONLINE",
+          text: "BRING RELAY {n}/{total} ONLINE",
           marker: { label: "RELAY {n}/{total}", className: "waypoint-beacon" },
           onComplete: {
             transmissions: [
@@ -116,9 +116,9 @@ export const CHAPTER_1: Chapter = {
           id: "relay-2",
           relay: 2,
           wave: { count: 5, spitters: 1 },
-          text: "BRING RELAY NODE {n}/{total} ONLINE",
+          text: "BRING RELAY {n}/{total} ONLINE",
           marker: { label: "RELAY {n}/{total}", className: "waypoint-beacon" },
-          announce: ["NEXT RELAY NODE MARKED — {n}/{total}", "warn"],
+          announce: ["NEXT RELAY MARKED — {n}/{total}", "info"],
           onComplete: {
             transmissions: [
               {
@@ -133,9 +133,9 @@ export const CHAPTER_1: Chapter = {
           id: "relay-3",
           relay: 1, // the Scar floor
           wave: { count: 8, spitters: 2, brute: true },
-          text: "BRING RELAY NODE {n}/{total} ONLINE",
+          text: "BRING RELAY {n}/{total} ONLINE",
           marker: { label: "RELAY {n}/{total}", className: "waypoint-beacon" },
-          announce: ["NEXT RELAY NODE MARKED — {n}/{total}", "warn"],
+          announce: ["NEXT RELAY MARKED — {n}/{total}", "info"],
           onComplete: {
             transmissions: [
               {

@@ -26,7 +26,15 @@ export interface GameEvents {
   "mission:failed": (reason: string) => void;
   "datapad:collected": (loreIndex: number) => void;
   "creature:killed": () => void;
-  "player:damaged": (amount: number) => void;
+  /** O₂ lost to an attack; `source` is where it came from (for the direction ring). */
+  "player:damaged": (amount: number, source?: { x: number; y: number; z: number }) => void;
+  /** A one-off O₂ change worth showing as a chip (+25 relay, −8 bolt). */
+  "o2:delta": (amount: number) => void;
+  "scanner:ping": () => void;
+  /** The simulation froze or resumed (pause menu, deploy screen). */
+  "pause:changed": (paused: boolean) => void;
+  /** Draw the eye to the objective banner (storm warnings). */
+  "hud:flash": () => void;
   "creature:shatter": (pos: { x: number; y: number; z: number }, kind: string) => void;
   "brute:slam": (pos: { x: number; y: number; z: number }) => void;
   "player:fired": () => void;

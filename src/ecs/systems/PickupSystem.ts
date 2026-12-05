@@ -24,15 +24,16 @@ export function updatePickupSystem() {
     if (playerPos.distanceTo(object3d.position) < COLLECT_RADIUS) {
       pickup.collected = true;
 
+      const before = pc.oxygen;
       pc.oxygen = Math.min(pc.maxOxygen, pc.oxygen + pickup.amount);
       events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
+      if (pc.oxygen > before) events.emit("o2:delta", pc.oxygen - before);
 
       if (pickup.kind === "datapad") {
         events.emit("datapad:collected", pickup.loreIndex ?? 0);
         events.emit("log:message", "MERIDIAN DATA PAD RECOVERED", "success");
       } else {
         events.emit("pickup:collected", pickup.amount);
-        events.emit("log:message", `O₂ +${pickup.amount}%`, "info");
       }
 
       renderer.scene.remove(object3d);

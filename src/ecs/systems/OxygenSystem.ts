@@ -3,8 +3,7 @@ import { events } from "../../utils/EventBus";
 import { audioManager } from "../../managers/AudioManager";
 import { gameState } from "../../core/GameState";
 import { damageMultiplier } from "../../core/GameSettings";
-
-let wasRefueling = false; // edge-detect zone entry for the HUD message
+import { reportLoss, reportRate } from "../../core/OxygenTelemetry";
 
 const BASE_DRAIN_RATE = 0.35;      // ~100 O₂ ≈ 4.75 minutes at baseline
 const SPRINT_DRAIN_RATE = 1.5;     // sprinting burns ~4x oxygen
@@ -12,6 +11,16 @@ const HAZARD_BONUS_DRAIN = 5.0;    // stacks on top of base when in a hazard zon
 const REFUEL_RATE = 30.0;          // per second inside a refuel zone
 const DROPSHIP_REFUEL_RADIUS = 10.0;
 const BEACON_REFUEL_RADIUS = 4.0;
+
+/**
+ * One set of thresholds drives colour, sound and the warning (the HUD uses
+ * the same numbers). Checked as crossings between ticks, so a bolt or a slam
+ * that jumps straight past a line still triggers it.
+ */
+export const O2_LOW = 30;
+export const O2_CRITICAL = 15;
+
+let lastOxygen = -1;
 
 export function updateOxygenSystem(delta: number) {
   // Oxygen only ticks during active play — not on the start screen,
@@ -23,27 +32,21 @@ export function updateOxygenSystem(delta: number) {
     if (!playerControl) continue;
 
     const playerPos = object3d.position;
+    const scale = damageMultiplier();
 
-    // Base drain
-    let drainRate = BASE_DRAIN_RATE;
+    // Breathing, or sprinting (which replaces it)
+    const sprinting = !!playerControl.isSprinting;
+    const breath = sprinting ? SPRINT_DRAIN_RATE : BASE_DRAIN_RATE;
 
-    // Sprint drain
-    if (playerControl.isSprinting) {
-      drainRate = SPRINT_DRAIN_RATE;
-    }
-
-    // Hazard proximity drain
+    // Vents: stronger the closer you are
+    let vent = 0;
     for (const hazard of queries.hazards) {
       if (!hazard.hazard || !hazard.object3d) continue;
       const dist = playerPos.distanceTo(hazard.object3d.position);
-      if (dist < hazard.hazard.radius) {
-        // Stronger drain the closer you are
-        const proximity = 1.0 - dist / hazard.hazard.radius;
-        drainRate += HAZARD_BONUS_DRAIN * proximity;
-      }
+      if (dist < hazard.hazard.radius) vent += HAZARD_BONUS_DRAIN * (1.0 - dist / hazard.hazard.radius);
     }
 
-    // Refuel zones: uncollected beacons and the dropship pad
+    // Refuel zones: uncollected relays and the dropship pad
     let isRefueling = false;
     for (const beacon of queries.beacons) {
       if (!beacon.beacon || !beacon.object3d || beacon.beacon.collected) continue;
@@ -62,46 +65,43 @@ export function updateOxygenSystem(delta: number) {
       }
     }
 
-    // Announce the refuel zone so pads and nodes read as purposeful places
-    if (isRefueling && !wasRefueling && playerControl.oxygen < playerControl.maxOxygen - 1) {
-      events.emit("log:message", "O₂ REPLENISHING — SUPPLY UPLINK ACTIVE", "info");
-    }
-    wasRefueling = isRefueling;
-
     if (isRefueling) {
+      if (playerControl.oxygen < playerControl.maxOxygen) reportRate("uplink", -REFUEL_RATE);
       playerControl.oxygen = Math.min(
         playerControl.maxOxygen,
         playerControl.oxygen + REFUEL_RATE * delta,
       );
     } else {
-      playerControl.oxygen = Math.max(
-        0,
-        playerControl.oxygen - drainRate * damageMultiplier() * delta,
-      );
+      reportRate(sprinting ? "sprint" : "breathing", breath * scale);
+      if (vent > 0) reportRate("vent", vent * scale);
+      const before = playerControl.oxygen;
+      playerControl.oxygen = Math.max(0, before - (breath + vent) * scale * delta);
+      const lost = before - playerControl.oxygen;
+      if (lost > 0) {
+        const ventShare = vent / (breath + vent);
+        reportLoss(sprinting ? "sprint" : "breathing", lost * (1 - ventShare));
+        if (vent > 0) reportLoss("vent", lost * ventShare);
+      }
     }
 
-    // Emit update
-    events.emit(
-      "player:oxygen:changed",
-      playerControl.oxygen,
-      playerControl.maxOxygen,
-    );
+    events.emit("player:oxygen:changed", playerControl.oxygen, playerControl.maxOxygen);
 
-    // Low oxygen warnings
-    if (playerControl.oxygen <= 25 && playerControl.oxygen > 24.5) {
-      events.emit("log:message", "⚠ O₂ CRITICAL — LOCATE BEACON", "danger");
+    // Warnings, on crossing (includes losses from last tick's attacks)
+    const o2 = playerControl.oxygen;
+    if (lastOxygen > O2_LOW && o2 <= O2_LOW && o2 > O2_CRITICAL) {
+      events.emit("log:message", "O₂ LOW — REFILL AT A RELAY, THE DROPSHIP OR SHARDS", "warn");
       audioManager.playLowOxygenWarning();
     }
-    if (playerControl.oxygen <= 10 && playerControl.oxygen > 9.5) {
-      events.emit("log:message", "⚠ O₂ DEPLETING — IMMINENT FAILURE", "danger");
+    if (lastOxygen > O2_CRITICAL && o2 <= O2_CRITICAL && o2 > 0) {
+      events.emit("log:message", "O₂ CRITICAL — REFILL NOW", "danger");
       audioManager.playLowOxygenWarning();
     }
+    lastOxygen = o2;
 
     // Game over — gameState flips to "gameover" via this event, which
     // stops this system from ticking again.
-    if (playerControl.oxygen <= 0) {
+    if (o2 <= 0) {
       events.emit("game:over", "OXYGEN DEPLETED");
-      events.emit("log:message", "SUIT FAILURE — OXYGEN DEPLETED", "danger");
     }
   }
 }

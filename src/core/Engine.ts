@@ -22,7 +22,8 @@ import { updateDebrisSystem } from "../ecs/systems/DebrisSystem";
 import { updateWeaponSystem, updateWeaponVisuals } from "../ecs/systems/WeaponSystem";
 import { updateMissionSystem } from "../managers/MissionManager";
 import { inputManager } from "../managers/InputManager";
-import { settingsMenu } from "../managers/SettingsMenu";
+import { isSimPaused } from "./Pause";
+import { endTick as endOxygenTick } from "./OxygenTelemetry";
 import { debugManager } from "../managers/DebugManager";
 import { updateSun } from "./Sun";
 import { queries } from "../ecs/World";
@@ -91,6 +92,7 @@ export class Engine {
     updateWeaponSystem(dt);
     updateMissionSystem(dt);
     updateDebrisSystem(dt);
+    endOxygenTick(dt);
 
     // 3. Physics step + transform snapshot for render interpolation
     physicsManager.stepOnce();
@@ -143,9 +145,10 @@ export class Engine {
     inputManager.pollGamepad();
     pollCharacterInput();
 
-    // Real pause: the settings panel freezes the simulation (O₂, creatures,
-    // countdowns) while the render loop keeps drawing the frozen world.
-    if (settingsMenu.isOpen) {
+    // Real pause: the pause menu (and the deploy screen after a retry)
+    // freezes the simulation — O₂, creatures, countdowns — while the render
+    // loop keeps drawing the frozen world.
+    if (isSimPaused()) {
       this.accumulator = 0;
     } else {
       this.accumulator = Math.min(this.accumulator + delta, Engine.MAX_ACCUMULATED);
