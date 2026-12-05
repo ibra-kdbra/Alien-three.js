@@ -329,7 +329,9 @@ async function bootstrap() {
     },
     // Test-only: arena state + a legit way to resolve a wave in scripts.
     async getCombat() {
-      const { aliveCreatureCount, activeBoltCount } = await import("./ecs/systems/CreatureSystem");
+      const { aliveCreatureCount, activeBoltCount, totalBoltsFired } = await import(
+        "./ecs/systems/CreatureSystem"
+      );
       const { queries: q } = await import("./ecs/World");
       const { weaponDebug } = await import("./ecs/systems/WeaponSystem");
       const positions = q.creatures.entities
@@ -348,6 +350,7 @@ async function bootstrap() {
       return {
         alive: aliveCreatureCount(),
         bolts: activeBoltCount(),
+        boltsFired: totalBoltsFired(),
         positions,
         weapon: weaponDebug(),
       };

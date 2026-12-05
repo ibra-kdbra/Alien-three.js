@@ -36,6 +36,10 @@ for (let leg = 0; leg < 3; leg++) {
   await page.evaluate((p) => window.__astra.teleport(p.x, p.y, p.z), pos);
 
   const start = Date.now();
+  // Budgets in sim seconds: SwiftShader can run the simulation several
+  // times slower than real time, so wall-clock limits flake on slow hosts.
+  const simStart = (await page.evaluate(() => window.__astra.getMission())).stats.time;
+  const firedStart = (await page.evaluate(() => window.__astra.getCombat())).boltsFired;
   let sawSpitters = 0;
   let sawBoss = false;
   let sawBolt = false;
@@ -49,15 +53,16 @@ for (let leg = 0; leg < 3; leg++) {
         combat.positions.filter((p) => p.kind === "spitter").length,
       );
       if (combat.positions.some((p) => p.kind === "brute")) sawBoss = true;
-      if (combat.bolts > 0) sawBolt = true;
-      // On spitter legs, wait to observe a bolt in flight before clearing
-      if (EXPECT_SPITTERS[leg] > 0 && !sawBolt && Date.now() - start < 60000) {
+      if (combat.boltsFired > firedStart) sawBolt = true;
+      // On spitter legs, let a spitter fire before clearing the wave
+      // (wind-up 0.8 s, first shot within ~3 s of surfacing)
+      if (EXPECT_SPITTERS[leg] > 0 && !sawBolt && m.stats.time - simStart < 30) {
         await sleep(400);
         continue;
       }
       await page.evaluate(() => window.__astra.killWave());
     }
-    if (Date.now() - start > 150000) throw new Error(`TIMEOUT relay ${leg + 1}`);
+    if (Date.now() - start > 300000) throw new Error(`TIMEOUT relay ${leg + 1}`);
     await sleep(300);
   }
   if (sawSpitters < EXPECT_SPITTERS[leg])

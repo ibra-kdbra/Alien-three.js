@@ -238,6 +238,7 @@ interface Bolt {
   life: number;
 }
 const bolts: Bolt[] = [];
+let boltsFired = 0;
 let boltGeo: THREE.SphereGeometry | null = null;
 let boltMat: THREE.MeshBasicMaterial | null = null;
 
@@ -258,6 +259,7 @@ function fireBolt(from: THREE.Vector3, toward: THREE.Vector3) {
   renderer.scene.add(mesh);
   const vel = toward.clone().sub(from).normalize().multiplyScalar(BOLT_SPEED);
   bolts.push({ mesh, vel, life: BOLT_LIFE });
+  boltsFired++;
   audioManager.playArcFire(); // reuse the zap, pitched by proximity later if needed
 }
 
@@ -269,6 +271,15 @@ function removeBolt(i: number) {
 /** Test hook: live bolt count. */
 export function activeBoltCount(): number {
   return bolts.length;
+}
+
+/**
+ * Test hook: bolts fired since boot. A bolt is in the air for about a second
+ * of sim time, so polling the live count can miss one entirely; the running
+ * total cannot.
+ */
+export function totalBoltsFired(): number {
+  return boltsFired;
 }
 
 function surfacePlace(group: THREE.Group, dir: THREE.Vector3, sink = 0) {
