@@ -18,7 +18,7 @@ export interface GameEvents {
   "entity:destroyed": (entityId: number) => void;
 
   // Beacon Events
-  "beacon:collected": (index: number, total: number) => void;
+  "beacon:collected": (count: number, total: number, relay: number) => void;
   "signal:strength:changed": (strength: number) => void;
 
   // Mission Events
@@ -32,7 +32,8 @@ export interface GameEvents {
   "player:fired": () => void;
 
   // Game State
-  "game:start": () => void;
+  /** `resume`: continue from the saved checkpoint instead of a new run. */
+  "game:start": (opts?: { resume?: boolean }) => void;
   "game:started": () => void;
   "game:over": (reason: string) => void;
   "game:restart": () => void;

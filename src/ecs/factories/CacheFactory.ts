@@ -3,7 +3,7 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { renderer } from "../../core/Renderer";
 import { physicsManager } from "../../managers/PhysicsManager";
 import { getPlanetHeight } from "./PlanetFactory";
-import { CACHE_DIR } from "../../core/MissionData";
+import { activeChapter } from "../../campaign";
 import { crateTexture } from "../../utils/ProceduralTexture";
 
 /**
@@ -16,7 +16,7 @@ import { crateTexture } from "../../utils/ProceduralTexture";
 export const cachePosition = new THREE.Vector3();
 
 export function createSupplyCache(planetRadius: number) {
-  const dir = CACHE_DIR.clone();
+  const dir = activeChapter().world.cacheDir.clone();
   const surfaceH = getPlanetHeight(dir, planetRadius);
   const pos = dir.clone().multiplyScalar(surfaceH + 0.4);
   cachePosition.copy(pos);

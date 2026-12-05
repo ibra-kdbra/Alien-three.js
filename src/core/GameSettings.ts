@@ -1,5 +1,3 @@
-import { EVAC_SECONDS } from "./MissionData";
-
 /**
  * Gameplay settings (separate from camera feel): assist mode softens the
  * survival pressure without changing the mission — slower O₂ loss, gentler
@@ -39,7 +37,7 @@ export function damageMultiplier(): number {
   return gameSettings.assist ? 0.6 : 1.0;
 }
 
-/** Act III storm countdown, assist-adjusted. */
-export function evacSecondsTotal(): number {
-  return gameSettings.assist ? EVAC_SECONDS + 60 : EVAC_SECONDS;
+/** A storm countdown of `seconds`, assist-adjusted. */
+export function evacSecondsTotal(seconds: number): number {
+  return gameSettings.assist ? seconds + 60 : seconds;
 }

@@ -3,7 +3,7 @@ import { world } from "../World";
 import { renderer } from "../../core/Renderer";
 import { getPlanetHeight } from "./PlanetFactory";
 import { BEACON_DIRECTIONS } from "./BeaconFactory";
-import { DATA_PADS } from "../../core/MissionData";
+import { activeChapter } from "../../campaign";
 
 /**
  * Oxygen canisters scattered across the planet. They turn every traverse into
@@ -163,7 +163,7 @@ export function createDataPads(planetRadius: number) {
     side: THREE.DoubleSide,
   });
 
-  DATA_PADS.forEach((pad, i) => {
+  activeChapter().world.dataPads.forEach((pad, i) => {
     const dir = pad.dir.clone();
     const height = getPlanetHeight(dir, planetRadius);
     const pos = dir.clone().multiplyScalar(height + 0.5);

@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { queries } from "../World";
 import { events } from "../../utils/EventBus";
 import { renderer } from "../../core/Renderer";
-import { missionState } from "../../managers/MissionManager";
+import { missionState, currentWave } from "../../managers/MissionManager";
 import { spawnWave, spawnBrute, aliveCreatureCount } from "./CreatureSystem";
 import { audioManager } from "../../managers/AudioManager";
 
@@ -13,11 +13,6 @@ let signalStrength = 0;
 // Non-objective relays idle at a fraction of full brightness; the current
 // target burns at full so the horizon always tells you where to go next.
 const IDLE_DIM = 0.22;
-
-// Arena escalation: storm-spawn per relay boot, in mission order.
-// From the second node on, part of the wave is ranged spitters.
-const WAVE_SIZES = [3, 5, 8];
-const WAVE_SPITTERS = [0, 1, 2];
 
 export function updateBeaconSystem(delta: number, elapsed: number) {
   if (queries.player.entities.length === 0) return;
@@ -77,12 +72,12 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
     const dist = playerPos.distanceTo(object3d.position);
 
     if (isCurrent && !beacon.booting && dist < 3.5) {
-      const waveIdx = Math.min(collectedCount, WAVE_SIZES.length - 1);
-      if (player.playerControl?.hasCutter) {
+      // What the node vents comes from the chapter's relay objective
+      const wave = currentWave();
+      if (player.playerControl?.hasCutter && wave) {
         beacon.booting = true;
-        spawnWave(WAVE_SIZES[waveIdx], object3d.position, WAVE_SPITTERS[waveIdx]);
-        // The last node — down in the Scar — is guarded
-        if (waveIdx === WAVE_SIZES.length - 1) spawnBrute(object3d.position);
+        spawnWave(wave.count, object3d.position, wave.spitters);
+        if (wave.brute) spawnBrute(object3d.position);
         events.emit(
           "log:message",
           "NODE BOOT SEQUENCE STARTED — HOLD THE AREA",
@@ -136,7 +131,7 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
       animateCollection();
 
       // Emit events
-      events.emit("beacon:collected", collectedCount, totalBeacons);
+      events.emit("beacon:collected", collectedCount, totalBeacons, ud.index);
       events.emit("signal:strength:changed", signalStrength);
       events.emit(
         "log:message",

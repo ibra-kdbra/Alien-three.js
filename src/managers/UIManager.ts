@@ -82,7 +82,7 @@ export class UIManager {
   private maybeQuickStart() {
     if (!this.quickRestart || this.gameStarted || !this.assetsLoaded) return;
     this.gameStarted = true;
-    events.emit("game:start");
+    events.emit("game:start", { resume: true }); // a retry picks up at the checkpoint
     this.hideLoadingScreen();
     this.showHUD();
     this.playInitialLogs();

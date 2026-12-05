@@ -4,15 +4,6 @@ import { gameState } from "../core/GameState";
 import { queries } from "../ecs/World";
 import { renderer } from "../core/Renderer";
 import { audioManager } from "./AudioManager";
-import {
-  ACT_CARDS,
-  BEACON_ORDER,
-  BEACON_LOGS,
-  CACHE_LOG,
-  DATA_PADS,
-  EVAC_SECONDS,
-  WIN_LINES,
-} from "../core/MissionData";
 import { evacSecondsTotal } from "../core/GameSettings";
 import { cachePosition } from "../ecs/factories/CacheFactory";
 import { spawnWave, clearCreatures } from "../ecs/systems/CreatureSystem";
@@ -20,77 +11,60 @@ import { restoreBeacons } from "../ecs/systems/BeaconSystem";
 import { BEACON_DIRECTIONS } from "../ecs/factories/BeaconFactory";
 import { getPlanetHeight } from "../ecs/factories/PlanetFactory";
 import { snapTransform } from "../ecs/systems/PhysicsSystem";
-import { wasQuickRestart } from "./UIManager";
+import { activeChapter, fillCounts, flattenObjectives } from "../campaign";
+import type {
+  EvacuateObjective,
+  LogLine,
+  Objective,
+  Outcome,
+  TargetRef,
+  WaveSpec,
+} from "../campaign/types";
+import { transmissions } from "./TransmissionManager";
+import { saves, type ObjectiveStatus } from "./SaveManager";
 
 /**
- * Act checkpoints: progress persists across the one-click retry, so dying
- * in Act III costs the storm run, not the whole mission. Cleared on a win
- * or when a fresh (start-screen) run begins.
+ * The mission director. It runs a chapter built from campaign data
+ * (src/campaign): acts of objectives played in order, each applying its
+ * outcome when finished. It owns the single active objective, the act
+ * cards, the objective HUD, checkpoints, the storm countdown and the
+ * end-of-run stats. Systems read `missionState` to know what the player
+ * should be doing; the WaypointSystem asks `getMissionTarget()` where to
+ * point; the BeaconSystem asks `currentWave()` what a booting relay vents.
+ *
+ * Checkpoints: the status of every objective is saved after each one
+ * finishes. A one-click retry or CONTINUE resumes from it; a new run
+ * clears it; winning the chapter records the win and clears it.
  */
-const CHECKPOINT_KEY = "astra.checkpoint";
+
 const PLANET_RADIUS = 200;
 
-interface Checkpoint {
-  cacheFound: boolean;
-  beaconsOnline: number;
+const chapter = activeChapter();
+const steps = flattenObjectives(chapter);
+
+/** Fill `{n}` and `{total}` for an objective. */
+function fill(text: string, objective: Objective): string {
+  return fillCounts(chapter, objective, text);
 }
 
-function saveCheckpoint() {
-  try {
-    sessionStorage.setItem(
-      CHECKPOINT_KEY,
-      JSON.stringify({
-        cacheFound: missionState.cacheFound,
-        beaconsOnline: missionState.beaconsOnline,
-      }),
-    );
-  } catch {
-    /* private browsing */
-  }
-}
-
-function readCheckpoint(): Checkpoint | null {
-  try {
-    const raw = sessionStorage.getItem(CHECKPOINT_KEY);
-    if (!raw) return null;
-    const cp = JSON.parse(raw);
-    if (typeof cp?.beaconsOnline !== "number") return null;
-    return { cacheFound: !!cp.cacheFound, beaconsOnline: cp.beaconsOnline | 0 };
-  } catch {
-    return null;
-  }
-}
-
-function clearCheckpoint() {
-  try {
-    sessionStorage.removeItem(CHECKPOINT_KEY);
-  } catch {
-    /* private browsing */
-  }
-}
-
-/**
- * The mission director: owns the three-act structure, the single active
- * objective, transmissions (story playback), the Act III storm/countdown,
- * and the end-of-run stats. Systems read `missionState` to know what the
- * player should be doing; the WaypointSystem asks `getMissionTarget()`
- * where to point.
- *
- *   Act I   — reach the Meridian supply cache (learn to navigate)
- *   Act II  — bring the three relay nodes online, in sequence
- *   Act III — storm breaks; reach the dropship before the countdown ends
- */
+const firstRelay = steps.find((s) => s.objective.kind === "relay")?.objective;
+const firstEvac = steps.find((s) => s.objective.kind === "evacuate")?.objective as
+  | EvacuateObjective
+  | undefined;
 
 export const missionState = {
-  /** -1 before the game starts; 0..2 = act index into ACT_CARDS. */
+  chapterId: chapter.id,
+  /** -1 before the game starts; otherwise the index of the current act. */
   actIndex: -1,
-  /** Which beacon (BeaconFactory index) is the live objective. */
-  currentBeaconIndex: BEACON_ORDER[0],
+  /** Id of the objective being played (null between acts). */
+  objectiveId: null as string | null,
+  /** Relay index the BeaconSystem treats as the live objective. */
+  currentBeaconIndex: firstRelay?.kind === "relay" ? firstRelay.relay : -1,
   beaconsOnline: 0,
   cacheFound: false,
   evacActive: false,
-  evacRemaining: EVAC_SECONDS,
-  evacTotal: EVAC_SECONDS,
+  evacRemaining: firstEvac?.seconds ?? 0,
+  evacTotal: firstEvac?.seconds ?? 0,
 };
 
 export interface MissionTarget {
@@ -105,43 +79,40 @@ const _target: MissionTarget = {
   position: new THREE.Vector3(),
 };
 
-/** The single navigation target for the current act (null = no marker). */
-export function getMissionTarget(): MissionTarget | null {
-  switch (missionState.actIndex) {
-    case 0: {
-      if (missionState.cacheFound) return null;
-      _target.label = "SUPPLY CACHE";
-      _target.className = "waypoint-cache";
-      _target.position.copy(cachePosition);
-      return _target;
-    }
-    case 1: {
+/** Where a target sits, or null when it no longer exists. */
+function resolveTarget(ref: TargetRef, out: THREE.Vector3): THREE.Vector3 | null {
+  switch (ref.kind) {
+    case "cache":
+      return out.copy(cachePosition);
+    case "relay":
       for (const b of queries.beacons) {
         if (!b.object3d || !b.beacon || b.beacon.collected) continue;
-        if (b.object3d.userData.index !== missionState.currentBeaconIndex) continue;
-        _target.label = `RELAY ${missionState.beaconsOnline + 1}/3`;
-        _target.className = "waypoint-beacon";
-        _target.position.copy(b.object3d.position);
-        return _target;
+        if (b.object3d.userData.index !== ref.index) continue;
+        return out.copy(b.object3d.position);
       }
       return null;
+    case "dropship": {
+      const d = queries.dropships.first;
+      if (!d?.object3d || d.dropship?.activated) return null;
+      return out.copy(d.object3d.position);
     }
-    case 2: {
-      const dropship = queries.dropships.first;
-      if (!dropship?.object3d || dropship.dropship?.activated) return null;
-      _target.label = "DROPSHIP";
-      _target.className = "waypoint-extract";
-      _target.position.copy(dropship.object3d.position);
-      return _target;
-    }
-    default:
-      return null;
   }
 }
 
-const EVAC_WARNINGS = [120, 60, 30, 10];
-const BASE_FOG_DENSITY = 0.004;
-const STORM_FOG_DENSITY = 0.012;
+/** Surface direction of a target, for placing the player on a restore. */
+function targetDirection(objective: Objective): THREE.Vector3 | null {
+  if (objective.kind === "relay") return BEACON_DIRECTIONS[objective.relay]?.clone() ?? null;
+  if (objective.target.kind === "cache") return cachePosition.clone().normalize();
+  if (objective.target.kind === "relay") return BEACON_DIRECTIONS[objective.target.index]?.clone() ?? null;
+  return null;
+}
+
+function targetOf(objective: Objective): TargetRef {
+  return objective.kind === "relay" ? { kind: "relay", index: objective.relay } : objective.target;
+}
+
+const EVAC_FOG_BASE = 0.004;
+const EVAC_FOG_STORM = 0.012;
 const BASE_FOG_COLOR = new THREE.Color(0x38203e); // dusty mauve (matches main.ts)
 const STORM_FOG_COLOR = new THREE.Color(0x1d242c); // cold storm slate
 
@@ -156,11 +127,12 @@ class MissionManager {
   private actTitle!: HTMLElement;
   private actSub!: HTMLElement;
 
-  private txPanel!: HTMLElement;
-  private txHeader!: HTMLElement;
-  private txBody!: HTMLElement;
-  private txQueue: { header: string; body: string }[] = [];
-  private txVisible = false;
+  /** Objective id → status; ids not present are still open. */
+  private status: Record<string, ObjectiveStatus> = {};
+  /** Index into `steps` of the objective being played, -1 between acts. */
+  private active = -1;
+  private pendingAct = -1;
+  private actTimer: number | undefined;
 
   private stats = { time: 0, distance: 0, o2Collected: 0, padsFound: 0, kills: 0 };
   private lastPos = new THREE.Vector3();
@@ -174,26 +146,21 @@ class MissionManager {
   constructor() {
     this.buildDOM();
 
-    events.on("game:start", () => {
-      // Let the landing settle before the first title card. A one-click
-      // retry resumes from the checkpoint instead of Act I.
-      const cp = wasQuickRestart() ? readCheckpoint() : null;
+    events.on("game:start", (opts) => {
+      const resume = !!opts?.resume && saves.hasProgress(chapter.id);
+      if (!resume) saves.clearCheckpoint(); // a new run is a fresh story
       window.setTimeout(() => {
-        if (cp && (cp.cacheFound || cp.beaconsOnline > 0)) {
-          this.restoreFromCheckpoint(cp);
-        } else {
-          clearCheckpoint(); // stale progress from an abandoned run
-          this.startAct(0);
-        }
-      }, 1600);
+        if (resume) this.restoreFromCheckpoint();
+        else this.startAct(0);
+      }, chapter.acts[0].enterDelayMs);
     });
 
-    events.on("beacon:collected", () => this.onBeaconOnline());
+    events.on("beacon:collected", (_count, _total, relay) => this.onRelayOnline(relay));
 
     events.on("datapad:collected", (loreIndex: number) => {
       this.stats.padsFound++;
-      const pad = DATA_PADS[loreIndex];
-      if (pad) this.queueTransmission(pad.header, pad.body);
+      const pad = chapter.world.dataPads[loreIndex];
+      if (pad) transmissions.play({ header: pad.header, body: pad.body, channel: "log" });
     });
 
     events.on("pickup:collected", (amount: number) => {
@@ -217,6 +184,31 @@ class MissionManager {
     return { ...this.stats };
   }
 
+  /** The objective being played, or null between acts. */
+  public get current(): Objective | null {
+    return this.active >= 0 ? steps[this.active].objective : null;
+  }
+
+  /** The single navigation target for the current objective (null = no marker). */
+  public target(): MissionTarget | null {
+    const objective = this.current;
+    if (!objective || this.status[objective.id]) return null;
+    if (!resolveTarget(targetOf(objective), _target.position)) return null;
+    _target.label = fill(objective.marker.label, objective);
+    _target.className = objective.marker.className;
+    return _target;
+  }
+
+  /** The wave the live relay vents when it boots. */
+  public currentWave(): WaveSpec | null {
+    for (const { objective } of steps) {
+      if (objective.kind === "relay" && objective.relay === missionState.currentBeaconIndex) {
+        return objective.wave;
+      }
+    }
+    return null;
+  }
+
   /** Fixed-tick update, called from the engine at 60Hz. */
   public update(dt: number) {
     if (this.ended || !gameState.isPlaying || missionState.actIndex < 0) return;
@@ -234,96 +226,224 @@ class MissionManager {
     this.lastPos.copy(playerPos);
     this.hasLastPos = true;
 
-    // Act I: reach the supply cache
-    if (missionState.actIndex === 0 && !missionState.cacheFound) {
-      if (playerPos.distanceTo(cachePosition) < 5) {
-        missionState.cacheFound = true;
-        this.queueTransmission(CACHE_LOG.header, CACHE_LOG.body);
-        const pc = player.playerControl;
-        if (pc) {
-          pc.oxygen = Math.min(pc.maxOxygen, pc.oxygen + 25);
-          events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
-          // Vasquez's arc cutter — the run's power-up lives in the cache
-          pc.hasCutter = true;
-          events.emit(
-            "log:message",
-            "ARC CUTTER SALVAGED — HOLD [LMB] TO FIRE",
-            "success",
-          );
-        }
-        events.emit("log:message", "SUPPLY CACHE RECOVERED — O₂ +25%", "success");
-        saveCheckpoint();
-        window.setTimeout(() => this.startAct(1), 2600);
-      }
+    const objective = this.current;
+    if (objective?.kind === "reach" && !this.status[objective.id]) {
+      const at = resolveTarget(objective.target, _reach);
+      if (at && playerPos.distanceTo(at) < objective.radius) this.complete(this.active);
     }
-
-    // Act III: storm wall + evacuation countdown
-    if (missionState.actIndex === 2 && missionState.evacActive) {
-      missionState.evacRemaining = Math.max(0, missionState.evacRemaining - dt);
-
-      const progress = 1 - missionState.evacRemaining / missionState.evacTotal;
-      const fog = renderer.scene.fog as THREE.FogExp2 | null;
-      if (fog) {
-        fog.density = BASE_FOG_DENSITY + progress * (STORM_FOG_DENSITY - BASE_FOG_DENSITY);
-        fog.color.copy(BASE_FOG_COLOR).lerp(STORM_FOG_COLOR, progress);
-      }
-
-      for (const w of EVAC_WARNINGS) {
-        if (missionState.evacRemaining <= w && !this.warned.has(w)) {
-          this.warned.add(w);
-          events.emit("log:message", `STORM WALL: T-${w} SECONDS`, "danger");
-          audioManager.playLowOxygenWarning();
-        }
-      }
-
-      if (missionState.evacRemaining <= 0) {
-        missionState.evacActive = false;
-        events.emit("game:over", "THE STORM CLOSED IN");
-        events.emit("log:message", "ATMOSPHERIC COLLAPSE — SUIT INTEGRITY LOST", "danger");
-        return;
-      }
-
-      // The storm hunts: spawn pursuers along the evac run. Killing them
-      // drops the O₂ that keeps the sprint alive. Every other pack brings
-      // a spitter so the chase has incoming fire, not just pursuit.
-      this.evacSpawnTimer -= dt;
-      if (this.evacSpawnTimer <= 0) {
-        this.evacSpawnTimer = 22;
-        this.evacPackCounter++;
-        if (player.playerControl?.hasCutter) {
-          spawnWave(2, playerPos, this.evacPackCounter % 2 === 0 ? 1 : 0);
-        }
-      }
+    if (objective?.kind === "evacuate" && missionState.evacActive) {
+      if (this.updateEvacuation(objective, dt, playerPos)) return;
     }
 
     // Throttled HUD refresh (~4Hz is plenty for a distance readout)
     if (++this.tick % 15 === 0) this.refreshObjectiveHUD(playerPos);
   }
 
-  // --- Act flow ---
+  // --- Objective flow ---
 
-  private restoreFromCheckpoint(cp: Checkpoint) {
-    const n = Math.min(cp.beaconsOnline, BEACON_ORDER.length);
+  private isOpen(i: number): boolean {
+    return !this.status[steps[i].objective.id];
+  }
 
-    // Fast-forward relays: mark online, remove visuals, restore signal
-    restoreBeacons(BEACON_ORDER.slice(0, n));
-    missionState.cacheFound = cp.cacheFound;
-    missionState.beaconsOnline = n;
-    missionState.currentBeaconIndex = BEACON_ORDER[Math.min(n, BEACON_ORDER.length - 1)];
+  private firstOpen(): number {
+    for (let i = 0; i < steps.length; i++) if (this.isOpen(i)) return i;
+    return -1;
+  }
 
-    // Suit: cutter back in hand, tanks full
+  /** Keep the compatibility fields other systems and the tests read in step. */
+  private syncState() {
+    let online = 0;
+    let cache = false;
+    let liveRelay = -1;
+    for (const { objective } of steps) {
+      const s = this.status[objective.id];
+      if (objective.kind === "relay") {
+        if (s === "done") online++;
+        else if (!s && liveRelay < 0) liveRelay = objective.relay;
+      }
+      if (objective.kind === "reach" && objective.target.kind === "cache" && s === "done") cache = true;
+    }
+    missionState.beaconsOnline = online;
+    missionState.cacheFound = cache;
+    if (liveRelay >= 0) missionState.currentBeaconIndex = liveRelay;
+  }
+
+  /** Finish objective `i`: apply its outcome, save, move on. */
+  private complete(i: number) {
+    const { objective } = steps[i];
+    if (this.status[objective.id]) return;
+    this.status[objective.id] = "done";
+    if (objective.onComplete) this.applyOutcome(objective.onComplete);
+    this.syncState();
+    saves.setCheckpoint(chapter.id, this.status);
+    this.next();
+  }
+
+  /** Play the next open objective now, or after its act card. */
+  private next() {
+    const i = this.firstOpen();
+    if (i < 0) return; // the chapter ends with mission:complete
+    const act = steps[i].act;
+    if (act === missionState.actIndex) {
+      if (this.active !== i) this.activate(i);
+      return;
+    }
+    this.active = -1;
+    missionState.objectiveId = null;
+    if (this.pendingAct === act) return;
+    this.pendingAct = act;
+    window.clearTimeout(this.actTimer);
+    this.actTimer = window.setTimeout(() => {
+      this.pendingAct = -1;
+      this.startAct(act);
+    }, chapter.acts[act].enterDelayMs);
+  }
+
+  private startAct(index: number) {
+    const act = chapter.acts[index];
+    if (!act) return;
+    missionState.actIndex = index;
+
+    this.actNum.textContent = act.card.num;
+    this.actTitle.textContent = act.card.title;
+    this.actSub.textContent = act.card.sub;
+    this.actCard.classList.add("visible");
+    window.setTimeout(() => this.actCard.classList.remove("visible"), 4200);
+    audioManager.playUIClick();
+    audioManager.setActTone(act.tone);
+
+    events.emit("log:message", `${act.card.num} — ${act.card.title}`, "warn");
+    this.objectivePanel.style.display = "";
+
+    const i = this.firstOpen();
+    if (i >= 0 && steps[i].act === index && this.active !== i) this.activate(i);
+    else this.updateObjectiveText();
+  }
+
+  private activate(i: number) {
+    this.active = i;
+    const { objective } = steps[i];
+    missionState.objectiveId = objective.id;
+    this.syncState();
+
+    if (objective.kind === "evacuate") {
+      missionState.evacActive = true;
+      missionState.evacTotal = evacSecondsTotal(objective.seconds); // assist grants +60s
+      missionState.evacRemaining = missionState.evacTotal;
+      this.evacSpawnTimer = objective.pursuit.firstAfter;
+      this.evacPackCounter = 0;
+      this.warned.clear();
+      this.objectivePanel.classList.add("objective-evac");
+    }
+
+    this.updateObjectiveText();
+    if (objective.announce) this.log([fill(objective.announce[0], objective), objective.announce[1]]);
+    if (objective.alarm) audioManager.playLowOxygenWarning();
+  }
+
+  private applyOutcome(outcome: Outcome) {
+    for (const line of outcome.transmissions ?? []) transmissions.play(line);
+    const pc = queries.player.first?.playerControl;
+    if (pc && outcome.oxygen) {
+      pc.oxygen = Math.min(pc.maxOxygen, pc.oxygen + outcome.oxygen);
+      events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
+    }
+    if (pc && outcome.grantCutter) {
+      pc.hasCutter = true;
+      events.emit("log:message", "ARC CUTTER SALVAGED — HOLD [LMB] TO FIRE", "success");
+    }
+    for (const line of outcome.logs ?? []) this.log(line);
+  }
+
+  private log([text, tone]: LogLine) {
+    events.emit("log:message", text, tone);
+  }
+
+  /** A relay came online (BeaconSystem). */
+  private onRelayOnline(relay: number) {
+    const i = steps.findIndex((s) => s.objective.kind === "relay" && s.objective.relay === relay);
+    if (i < 0 || !this.isOpen(i)) return;
+
+    // Reached ahead of the story (a relay before the cache): the objectives
+    // it jumped are skipped, not played, and the run carries on from here.
+    for (let k = 0; k < i; k++) if (this.isOpen(k)) this.status[steps[k].objective.id] = "skipped";
+    if (missionState.actIndex < steps[i].act) missionState.actIndex = steps[i].act;
+    this.complete(i);
+  }
+
+  /** Storm countdown, fog and pursuers. Returns true if the run just ended. */
+  private updateEvacuation(objective: EvacuateObjective, dt: number, playerPos: THREE.Vector3) {
+    missionState.evacRemaining = Math.max(0, missionState.evacRemaining - dt);
+
+    const progress = 1 - missionState.evacRemaining / missionState.evacTotal;
+    const fog = renderer.scene.fog as THREE.FogExp2 | null;
+    if (fog) {
+      fog.density = EVAC_FOG_BASE + progress * (EVAC_FOG_STORM - EVAC_FOG_BASE);
+      fog.color.copy(BASE_FOG_COLOR).lerp(STORM_FOG_COLOR, progress);
+    }
+
+    for (const w of objective.warnings) {
+      if (missionState.evacRemaining <= w && !this.warned.has(w)) {
+        this.warned.add(w);
+        events.emit("log:message", `STORM WALL: T-${w} SECONDS`, "danger");
+        audioManager.playLowOxygenWarning();
+      }
+    }
+
+    if (missionState.evacRemaining <= 0) {
+      missionState.evacActive = false;
+      events.emit("game:over", objective.failReason);
+      this.log(objective.failLog);
+      return true;
+    }
+
+    this.evacSpawnTimer -= dt;
+    if (this.evacSpawnTimer <= 0) {
+      const p = objective.pursuit;
+      this.evacSpawnTimer = p.every;
+      this.evacPackCounter++;
+      if (queries.player.first?.playerControl?.hasCutter) {
+        spawnWave(p.size, playerPos, this.evacPackCounter % p.spitterEvery === 0 ? 1 : 0);
+      }
+    }
+    return false;
+  }
+
+  // --- Checkpoints ---
+
+  private restoreFromCheckpoint() {
+    const cp = saves.checkpoint;
+    if (!cp || cp.chapter !== chapter.id) return this.startAct(0);
+
+    for (const { objective } of steps) {
+      const s = cp.status[objective.id];
+      if (s) this.status[objective.id] = s;
+    }
+
+    // Fast-forward what finished objectives left in the world: relays
+    // online (no waves, no logs, no O₂), the cutter back in hand
+    const relays: number[] = [];
+    let cutter = false;
+    let last: Objective | null = null;
+    for (const { objective } of steps) {
+      if (this.status[objective.id] !== "done") continue;
+      if (objective.kind === "relay") relays.push(objective.relay);
+      if (objective.onComplete?.grantCutter) cutter = true;
+      last = objective;
+    }
+    restoreBeacons(relays);
+    this.syncState();
+
     const player = queries.player.first;
     if (player?.playerControl) {
       const pc = player.playerControl;
-      if (cp.cacheFound) pc.hasCutter = true;
+      if (cutter) pc.hasCutter = true;
       pc.oxygen = pc.maxOxygen;
       events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
     }
 
-    // Reposition to where the current act begins: the last thing reached
-    let dir: THREE.Vector3 | null = null;
-    if (n > 0) dir = BEACON_DIRECTIONS[BEACON_ORDER[n - 1]].clone();
-    else if (cp.cacheFound) dir = cachePosition.clone().normalize();
+    // Stand where the last finished objective was
+    const dir = last ? targetDirection(last) : null;
     if (dir && player?.rigidBody && player.playerControl) {
       const pos = dir.multiplyScalar(getPlanetHeight(dir, PLANET_RADIUS) + 1.5);
       player.rigidBody.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
@@ -334,73 +454,24 @@ class MissionManager {
     }
 
     events.emit("log:message", "CHECKPOINT RESTORED — SUIT RECHARGED", "success");
-    this.startAct(n >= BEACON_ORDER.length ? 2 : 1);
-  }
-
-  private startAct(index: number) {
-    missionState.actIndex = index;
-    const card = ACT_CARDS[index];
-    if (!card) return;
-
-    this.actNum.textContent = card.num;
-    this.actTitle.textContent = card.title;
-    this.actSub.textContent = card.sub;
-    this.actCard.classList.add("visible");
-    window.setTimeout(() => this.actCard.classList.remove("visible"), 4200);
-    audioManager.playUIClick();
-    audioManager.setActTone(index);
-
-    events.emit("log:message", `${card.num} — ${card.title}`, "warn");
-    this.objectivePanel.style.display = "";
-    this.updateObjectiveText();
-
-    if (index === 2) {
-      missionState.evacActive = true;
-      missionState.evacTotal = evacSecondsTotal(); // assist grants +60s
-      missionState.evacRemaining = missionState.evacTotal;
-      this.evacSpawnTimer = 9; // breather after the final arena before pursuit starts
-      this.objectivePanel.classList.add("objective-evac");
-      events.emit("log:message", "STORM FRONT INBOUND — RETURN TO THE DROPSHIP", "danger");
-      audioManager.playLowOxygenWarning();
-    }
-  }
-
-  private onBeaconOnline() {
-    // Safety: if the player somehow reaches a relay before the cache,
-    // fold Act I silently and continue the chain.
-    if (missionState.actIndex < 1) missionState.actIndex = 1;
-
-    const legIndex = missionState.beaconsOnline;
-    const log = BEACON_LOGS[legIndex];
-    if (log) this.queueTransmission(log.header, log.body);
-
-    missionState.beaconsOnline++;
-    saveCheckpoint();
-    if (missionState.beaconsOnline < BEACON_ORDER.length) {
-      missionState.currentBeaconIndex = BEACON_ORDER[missionState.beaconsOnline];
-      this.updateObjectiveText();
-      events.emit(
-        "log:message",
-        `NEXT RELAY NODE MARKED — ${missionState.beaconsOnline + 1}/3`,
-        "warn",
-      );
-    } else {
-      window.setTimeout(() => this.startAct(2), 3200);
-    }
+    const i = this.firstOpen();
+    this.startAct(i >= 0 ? steps[i].act : chapter.acts.length - 1);
   }
 
   private onWin() {
     this.ended = true;
     this.objectivePanel.style.display = "none";
     clearCreatures();
-    clearCheckpoint(); // the next run is a fresh story
+    const evac = steps.find((s) => s.objective.kind === "evacuate");
+    if (evac) this.status[evac.objective.id] = "done";
+    saves.recordWin(chapter.id, this.stats.time); // also clears the checkpoint
 
     const screen = document.getElementById("mission-complete-screen");
     const content = screen?.querySelector(".overlay-content");
     if (!content) return;
 
     const reason = content.querySelector(".overlay-reason");
-    if (reason) reason.textContent = WIN_LINES[0];
+    if (reason) reason.textContent = chapter.ending.headline;
 
     const mm = Math.floor(this.stats.time / 60);
     const ss = Math.floor(this.stats.time % 60).toString().padStart(2, "0");
@@ -411,74 +482,36 @@ class MissionManager {
       `<div><span>DISTANCE COVERED</span><span>${Math.round(this.stats.distance)}m</span></div>`,
       `<div><span>STORM-SPAWN DOWN</span><span>${this.stats.kills}</span></div>`,
       `<div><span>O₂ RECOVERED</span><span>${Math.round(this.stats.o2Collected)}%</span></div>`,
-      `<div><span>MERIDIAN LOGS</span><span>${this.stats.padsFound}/${DATA_PADS.length}</span></div>`,
+      `<div><span>MERIDIAN LOGS</span><span>${this.stats.padsFound}/${chapter.world.dataPads.length}</span></div>`,
     ].join("");
     const prompt = content.querySelector(".overlay-prompt");
     content.insertBefore(statsDiv, prompt);
 
     const epitaph = document.createElement("p");
     epitaph.className = "mission-epitaph";
-    epitaph.textContent = WIN_LINES[1];
+    epitaph.textContent = chapter.ending.epitaph;
     content.insertBefore(epitaph, prompt);
   }
 
   // --- HUD ---
 
   private updateObjectiveText() {
-    const card = ACT_CARDS[missionState.actIndex];
-    this.objectiveAct.textContent = card ? card.num : "";
-    switch (missionState.actIndex) {
-      case 0:
-        this.objectiveText.textContent = "RECOVER THE MERIDIAN SUPPLY CACHE";
-        break;
-      case 1:
-        this.objectiveText.textContent = `BRING RELAY NODE ${missionState.beaconsOnline + 1}/3 ONLINE`;
-        break;
-      case 2:
-        this.objectiveText.textContent = "REACH THE DROPSHIP";
-        break;
-    }
+    const act = chapter.acts[missionState.actIndex];
+    this.objectiveAct.textContent = act ? act.card.num : "";
+    const objective = this.current;
+    if (objective) this.objectiveText.textContent = fill(objective.text, objective);
   }
 
   private refreshObjectiveHUD(playerPos: THREE.Vector3) {
-    const target = getMissionTarget();
+    const target = this.target();
     let line = target ? `${Math.round(playerPos.distanceTo(target.position))}m` : "";
-    if (missionState.actIndex === 2 && missionState.evacActive) {
+    if (this.current?.kind === "evacuate" && missionState.evacActive) {
       const t = Math.ceil(missionState.evacRemaining);
       const mm = Math.floor(t / 60);
       const ss = (t % 60).toString().padStart(2, "0");
       line = `T-${mm}:${ss}${line ? " — " + line : ""}`;
     }
     this.objectiveDist.textContent = line;
-  }
-
-  // --- Transmissions (queued so logs never overwrite each other) ---
-
-  private queueTransmission(header: string, body: string) {
-    this.txQueue.push({ header, body });
-    this.pumpTransmissions();
-  }
-
-  private pumpTransmissions() {
-    if (this.txVisible) return;
-    const tx = this.txQueue.shift();
-    if (!tx) return;
-
-    this.txVisible = true;
-    this.txHeader.textContent = tx.header;
-    this.txBody.textContent = tx.body;
-    this.txPanel.classList.add("visible");
-    audioManager.playUIClick();
-
-    // Hold long enough to read, scaled by length
-    const hold = Math.min(15000, 4500 + tx.body.length * 38);
-    window.setTimeout(() => {
-      this.txPanel.classList.remove("visible");
-      window.setTimeout(() => {
-        this.txVisible = false;
-        this.pumpTransmissions();
-      }, 700);
-    }, hold);
   }
 
   private buildDOM() {
@@ -506,20 +539,22 @@ class MissionManager {
     this.actSub.className = "act-sub";
     this.actCard.append(this.actNum, this.actTitle, this.actSub);
     document.body.appendChild(this.actCard);
-
-    // Transmission panel — bottom center, Meridian crew logs
-    this.txPanel = document.createElement("div");
-    this.txPanel.id = "transmission";
-    this.txHeader = document.createElement("div");
-    this.txHeader.className = "tx-header";
-    this.txBody = document.createElement("div");
-    this.txBody.className = "tx-body";
-    this.txPanel.append(this.txHeader, this.txBody);
-    document.body.appendChild(this.txPanel);
   }
 }
 
+const _reach = new THREE.Vector3();
+
 export const missionManager = new MissionManager();
+
+/** The single navigation target for the current objective (null = no marker). */
+export function getMissionTarget(): MissionTarget | null {
+  return missionManager.target();
+}
+
+/** The wave the live relay vents when it boots (BeaconSystem). */
+export function currentWave(): WaveSpec | null {
+  return missionManager.currentWave();
+}
 
 /** Engine hook: fixed-tick mission logic. */
 export function updateMissionSystem(dt: number) {
