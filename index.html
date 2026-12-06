@@ -51,12 +51,19 @@
       <div id="feed" aria-live="polite"></div>
       </div>
 
+      <!-- Screen edge: attacks winding up out of view -->
+      <div id="threats" aria-hidden="true"></div>
+
       <!-- Centre: crosshair, cutter heat, hit and damage direction -->
       <div id="reticle">
         <div id="damage-ring"></div>
         <svg id="heat-arc" viewBox="0 0 80 80" aria-hidden="true">
           <path class="heat-track" d="M 55 14.02 A 30 30 0 0 1 55 65.98" pathLength="100" />
           <path class="heat-fill" id="heat-fill" d="M 55 65.98 A 30 30 0 0 0 55 14.02" pathLength="100" />
+        </svg>
+        <svg id="charge-arc" viewBox="0 0 80 80" aria-hidden="true">
+          <path class="heat-track" d="M 25 14.02 A 30 30 0 0 0 25 65.98" pathLength="100" />
+          <path class="charge-fill" id="charge-fill" d="M 25 65.98 A 30 30 0 0 1 25 14.02" pathLength="100" />
         </svg>
         <div id="crosshair">
           <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
@@ -95,6 +102,12 @@
         <div class="jet-row" id="jet-row">
           <span class="jet-label">JET</span>
           <div class="mini-bar"><div class="mini-fill" id="jet-fill"></div></div>
+        </div>
+        <div class="pulse-row" id="pulse-row">
+          <span class="jet-label"><kbd data-key="pulse">Q</kbd></span>
+          <span class="pulse-name">PULSE</span>
+          <div class="mini-bar"><div class="mini-fill" id="pulse-fill"></div></div>
+          <span class="pulse-state" id="pulse-state"></span>
         </div>
       </section>
 

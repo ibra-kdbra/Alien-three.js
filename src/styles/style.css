@@ -629,6 +629,37 @@ kbd {
   stroke: var(--crit);
 }
 
+/* Charge: the left arc fills while the shot charges */
+#charge-arc {
+  position: absolute;
+  left: -40px;
+  top: -40px;
+  width: 80px;
+  height: 80px;
+  fill: none;
+  stroke-width: 4;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+#reticle.charging #charge-arc {
+  opacity: 1;
+}
+
+.charge-fill {
+  stroke: var(--sys);
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+}
+
+#reticle.charged #crosshair {
+  color: var(--sys);
+}
+
+#reticle.charged .charge-fill {
+  filter: drop-shadow(0 0 4px var(--sys));
+}
+
 #reticle-label {
   position: absolute;
   top: 30px;
@@ -690,6 +721,45 @@ kbd {
 .dmg-arc.on {
   opacity: 0.95;
   transition: opacity 0.05s ease-in;
+}
+
+/* ---- Off-screen threats: chevrons at the edge, pointing at them ---- */
+
+#threats {
+  position: absolute;
+  inset: 0;
+}
+
+.threat {
+  position: absolute;
+  width: 0;
+  height: 0;
+  display: none;
+}
+
+.threat::before {
+  content: "";
+  position: absolute;
+  left: -12px;
+  top: -14px;
+  border-left: 24px solid currentColor;
+  border-top: 14px solid transparent;
+  border-bottom: 14px solid transparent;
+  filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 6px currentColor);
+  animation: pulse-1hz 0.5s steps(2, jump-none) infinite;
+}
+
+.threat.attack {
+  color: var(--crit);
+}
+
+.threat.surfacing {
+  color: var(--warn);
+}
+
+.threat.surfacing::before {
+  animation: none;
+  opacity: 0.85;
 }
 
 /* ---- Teaching prompt (below centre) ---- */
@@ -889,6 +959,51 @@ kbd {
 
 .mini-fill.low {
   background: var(--warn);
+}
+
+/* Pulse readiness, once the cutter is in hand */
+.pulse-row {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+#vitals.armed .pulse-row {
+  display: flex;
+}
+
+.pulse-row .jet-label {
+  width: auto;
+}
+
+.pulse-row kbd {
+  min-width: 20px;
+  height: 18px;
+  font-size: 12px;
+}
+
+.pulse-name {
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--text-2);
+}
+
+.pulse-state {
+  min-width: 5ch;
+  font-size: 12px;
+  text-align: right;
+  color: var(--text-3);
+}
+
+.pulse-row.ready .mini-fill {
+  background: var(--sys);
+}
+
+.pulse-row.ready .pulse-state {
+  color: var(--sys);
 }
 
 /* ---- Bottom-right hint ---- */
@@ -1636,6 +1751,104 @@ kbd {
   font-size: 12px;
   letter-spacing: 0.08em;
   white-space: nowrap;
+}
+
+/* Tabs: controls, journal, settings */
+.pause-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 12px 24px 0;
+  border-bottom: 1px solid var(--line-1);
+}
+
+.pause-tab {
+  min-height: 36px;
+  padding: 0 14px;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--text-2);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+
+.pause-tab:hover {
+  color: var(--text-1);
+}
+
+.pause-tab[aria-selected="true"] {
+  color: var(--sys);
+  border-bottom-color: var(--sys);
+}
+
+.pause-tab:focus-visible {
+  outline: 2px solid var(--sys);
+  outline-offset: -2px;
+}
+
+/* Journal: codex entries and transmissions */
+.codex-entry,
+.journal-line {
+  margin-top: 10px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border-left: 3px solid var(--data);
+}
+
+.journal-line {
+  border-left-color: var(--log);
+}
+
+.journal-line.radio {
+  border-left-color: var(--sys);
+}
+
+.codex-entry.locked {
+  border-left-color: var(--text-off);
+}
+
+.codex-meta {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: var(--text-3);
+}
+
+.codex-title {
+  margin-top: 2px;
+  font-family: var(--font-display);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--text-1);
+}
+
+.codex-entry.locked .codex-title {
+  color: var(--text-off);
+}
+
+.codex-entry p,
+.journal-line p {
+  margin-top: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--text-2);
+}
+
+.journal-line p {
+  color: var(--log-body);
+}
+
+.journal-line.radio p {
+  color: var(--text-1);
+}
+
+.journal-note,
+.journal-empty {
+  font-size: 12px;
+  color: var(--text-3);
 }
 
 .pause-body {

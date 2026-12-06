@@ -40,10 +40,18 @@ export interface SaveData {
   codex: string[];
   /** Teaching prompts the player has already completed. */
   hints: string[];
+  /** Every story transmission heard, oldest first (the pause menu's journal). */
+  journal: JournalLine[];
+}
+
+export interface JournalLine {
+  header: string;
+  body: string;
+  channel?: "log" | "radio";
 }
 
 function empty(): SaveData {
-  return { version: VERSION, current: CHAPTER_1.id, checkpoint: null, chapters: {}, codex: [], hints: [] };
+  return { version: VERSION, current: CHAPTER_1.id, checkpoint: null, chapters: {}, codex: [], hints: [], journal: [] };
 }
 
 function isStatus(v: unknown): v is ObjectiveStatus {
@@ -74,6 +82,11 @@ function sanitize(raw: any): SaveData {
 
   if (Array.isArray(raw?.codex)) save.codex = raw.codex.filter((e: unknown) => typeof e === "string");
   if (Array.isArray(raw?.hints)) save.hints = raw.hints.filter((e: unknown) => typeof e === "string");
+  if (Array.isArray(raw?.journal)) {
+    save.journal = raw.journal
+      .filter((l: any) => typeof l?.header === "string" && typeof l?.body === "string")
+      .map((l: any) => ({ header: l.header, body: l.body, channel: l.channel === "radio" ? "radio" : "log" }));
+  }
   return save;
 }
 
@@ -158,6 +171,21 @@ class SaveManager {
     if (rec.bestTime === undefined || time < rec.bestTime) rec.bestTime = time;
     this.data.chapters[chapter] = rec;
     this.data.checkpoint = null; // the next run of it is a fresh story
+    this.persist();
+  }
+
+  /** Unlock a codex entry; returns true if it is new. */
+  public addCodex(id: string): boolean {
+    if (this.data.codex.includes(id)) return false;
+    this.data.codex.push(id);
+    this.persist();
+    return true;
+  }
+
+  /** Remember a transmission for the journal (once per header). */
+  public addJournal(line: JournalLine) {
+    if (this.data.journal.some((l) => l.header === line.header)) return;
+    this.data.journal.push({ header: line.header, body: line.body, channel: line.channel ?? "log" });
     this.persist();
   }
 

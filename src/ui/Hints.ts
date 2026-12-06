@@ -41,6 +41,11 @@ interface Ctx {
   collected: boolean;
   pinged: boolean;
   paused: boolean;
+  /** Engaged creatures within 8 m. */
+  crowd: number;
+  pulsed: boolean;
+  charged: boolean;
+  waveSize: number;
 }
 
 interface Hint {
@@ -67,10 +72,24 @@ const HINTS: Hint[] = [
     done: (c) => !c.wave,
   },
   {
+    id: "pulse",
+    text: (d) => `${d === "gamepad" ? key("RB") : key("Q")} pulse <span class="note">· stuns and shoves everything close</span>`,
+    ready: (c) => c.hasCutter > 0 && c.crowd >= 3,
+    done: (c) => c.pulsed,
+    timeout: 12,
+  },
+  {
     id: "fire",
     text: (d) => `Hold ${d === "gamepad" ? key("RT") : key("LMB")} to fire the arc cutter`,
     ready: (c) => c.hasCutter > 3,
     done: (c) => c.fired,
+  },
+  {
+    id: "charge",
+    text: (d) => `Hold ${d === "gamepad" ? key("LB") : key("RMB")} to charge <span class="note">· release to pierce everything in line</span>`,
+    ready: (c) => c.wave && c.waveSize >= 4 && saves.hintSeen("fire"),
+    done: (c) => c.charged,
+    timeout: 12,
   },
   {
     id: "shards",
@@ -123,6 +142,7 @@ class Hints {
     playTime: 0, actTime: 0, moving: 0, sprinting: 0, jetpacking: 0, hasCutter: 0,
     fired: false, heat: 0, overheated: false, wave: false, killed: false,
     collected: false, pinged: false, paused: false,
+    crowd: 0, pulsed: false, charged: false, waveSize: 0,
   };
   private current: Hint | null = null;
   private shownFor = 0;
@@ -135,6 +155,10 @@ class Hints {
     events.on("creature:killed", () => (this.ctx.killed = true));
     events.on("pickup:collected", () => (this.ctx.collected = true));
     events.on("scanner:ping", () => (this.ctx.pinged = true));
+    events.on("tool:used", (tool) => {
+      if (tool === "pulse") this.ctx.pulsed = true;
+      else this.ctx.charged = true;
+    });
     events.on("game:over", () => this.hide());
     events.on("mission:complete", () => this.hide());
     inputManager.onDeviceChange((d) => {
@@ -190,6 +214,15 @@ class Hints {
     c.heat = cutter.heat;
     c.overheated = cutter.overheated;
     c.wave = relayBooting() && aliveCreatureCount() > 0;
+    c.waveSize = aliveCreatureCount();
+    c.crowd = 0;
+    const here = queries.player.first?.object3d?.position;
+    if (here) {
+      for (const e of queries.creatures) {
+        const k = e.creature;
+        if (k && k.engaged && k.state !== "dying" && e.object3d.position.distanceTo(here) < 8) c.crowd++;
+      }
+    }
 
     // Finish the current one
     if (this.current) {

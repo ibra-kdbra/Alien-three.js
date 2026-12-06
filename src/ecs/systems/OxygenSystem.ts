@@ -46,10 +46,12 @@ export function updateOxygenSystem(delta: number) {
       if (dist < hazard.hazard.radius) vent += HAZARD_BONUS_DRAIN * (1.0 - dist / hazard.hazard.radius);
     }
 
-    // Refuel zones: uncollected relays and the dropship pad
+    // Refuel zones: uncollected relays (not while one is booting: its
+    // uplink is busy, so a fight can't be won by standing in it) and the
+    // dropship pad
     let isRefueling = false;
     for (const beacon of queries.beacons) {
-      if (!beacon.beacon || !beacon.object3d || beacon.beacon.collected) continue;
+      if (!beacon.beacon || !beacon.object3d || beacon.beacon.collected || beacon.beacon.booting) continue;
       if (playerPos.distanceTo(beacon.object3d.position) < BEACON_REFUEL_RADIUS) {
         isRefueling = true;
         break;

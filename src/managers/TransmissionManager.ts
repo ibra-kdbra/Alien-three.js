@@ -1,6 +1,7 @@
 import { audioManager } from "./AudioManager";
 import { events } from "../utils/EventBus";
 import type { TransmissionLine } from "../campaign/types";
+import { saves } from "./SaveManager";
 
 /**
  * The transmission panel: story text at the bottom of the screen. Lines are
@@ -109,6 +110,7 @@ class TransmissionManager {
     this.panel.classList.add("visible");
     this.updateCount();
     audioManager.playUIClick();
+    saves.addJournal(line); // the pause menu's journal keeps it
 
     // Hold long enough to read, scaled by length
     this.total = Math.min(15000, 4500 + line.body.length * 38);

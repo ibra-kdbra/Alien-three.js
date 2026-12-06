@@ -8,6 +8,13 @@ import { getPlanetHeight } from "../factories/PlanetFactory";
 import { createO2Shard } from "../factories/PickupFactory";
 import { damageMultiplier } from "../../core/GameSettings";
 import { reportLoss, reportRate } from "../../core/OxygenTelemetry";
+import {
+  registerWave,
+  onSpitterFired,
+  onLungeDone,
+  RETREAT_AT,
+  RETREAT_TIME,
+} from "./WaveDirector";
 import type { Entity } from "../components";
 
 /**
@@ -294,6 +301,58 @@ export function totalBoltsFired(): number {
   return boltsFired;
 }
 
+// --- The brute's slam marker: a red ring where the slam will land ---
+let slamRing: THREE.Mesh | null = null;
+const SLAM_LUNGE_DIST = LUNGE_SPEED * 0.7 * LUNGE_TIME; // how far the brute travels before it lands
+const _slamCenter = new THREE.Vector3();
+
+function showSlamRing(center: THREE.Vector3, progress: number) {
+  if (!slamRing) {
+    slamRing = new THREE.Mesh(
+      new THREE.RingGeometry(BRUTE_SLAM_RADIUS - 0.35, BRUTE_SLAM_RADIUS, 64),
+      new THREE.MeshBasicMaterial({
+        color: 0xff4757,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        fog: false,
+      }),
+    );
+    slamRing.renderOrder = 5;
+  }
+  const up = _slamCenter.copy(center).normalize();
+  const h = getPlanetHeight(up, PLANET_RADIUS);
+  slamRing.position.copy(up).multiplyScalar(h + 0.08);
+  slamRing.quaternion.setFromUnitVectors(_zAxis, up);
+  (slamRing.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.6 * progress;
+  if (!slamRing.parent) renderer.scene.add(slamRing);
+}
+
+function hideSlamRing() {
+  if (slamRing?.parent) renderer.scene.remove(slamRing);
+}
+
+const _zAxis = new THREE.Vector3(0, 0, 1);
+const _goalDir = new THREE.Vector3();
+const _stepAxis = new THREE.Vector3();
+const _stepQuat = new THREE.Quaternion();
+
+/**
+ * Turn the surface direction `dir` toward `goal` by at most `maxArc`
+ * radians along the great circle, stopping `stopArc` short.
+ */
+function stepToward(dir: THREE.Vector3, goal: THREE.Vector3, maxArc: number, stopArc = 0.4 / PLANET_RADIUS) {
+  const total = dir.angleTo(goal);
+  if (total <= stopArc) return;
+  _stepAxis.crossVectors(dir, goal);
+  if (_stepAxis.lengthSq() < 1e-12) return;
+  _stepAxis.normalize();
+  _stepQuat.setFromAxisAngle(_stepAxis, Math.min(maxArc, total - stopArc));
+  dir.applyQuaternion(_stepQuat);
+}
+
 function surfacePlace(group: THREE.Group, dir: THREE.Vector3, sink = 0) {
   const h = getPlanetHeight(dir, PLANET_RADIUS);
   group.position.copy(dir).multiplyScalar(h - sink);
@@ -311,13 +370,29 @@ export function aliveCreatureCount(): number {
  * Vent a wave of storm-spawn from the ground around a world position,
  * scattered 8–16m out so they converge instead of dog-piling.
  * `spitters` of the count come up as ranged spitters (default 0).
+ * With `behind`, the wave surfaces behind the player (reinforcements and
+ * storm pursuers): the off-screen warning chevrons announce it.
  */
-export function spawnWave(count: number, around: THREE.Vector3, spitters = 0) {
+export function spawnWave(
+  count: number,
+  around: THREE.Vector3,
+  spitters = 0,
+  opts: { behind?: boolean } = {},
+) {
   const capacity = Math.max(0, MAX_ALIVE - aliveCreatureCount());
   const n = Math.min(count, capacity);
   if (n <= 0) return;
 
   const center = around.clone().normalize();
+  if (opts.behind) {
+    // Ten metres behind where the camera looks, along the surface
+    const back = new THREE.Vector3();
+    renderer.camera.getWorldDirection(back);
+    back.projectOnPlane(center).normalize().multiplyScalar(-10 / PLANET_RADIUS);
+    center.add(back).normalize();
+  }
+  const waveId = registerWave(n);
+  const known = { x: around.x, y: around.y, z: around.z };
   // A tangent pair for scattering around the center direction
   _axis.set(0, 1, 0);
   if (Math.abs(center.dot(_axis)) > 0.9) _axis.set(1, 0, 0);
@@ -357,6 +432,8 @@ export function spawnWave(count: number, around: THREE.Vector3, spitters = 0) {
         phase: rand() * Math.PI * 2,
         hitFlash: 0,
         spitCooldown: 1.2 + rand(),
+        wave: waveId,
+        lastKnown: { ...known },
       },
     });
   }
@@ -371,6 +448,19 @@ export function damageCreature(entity: Entity, amount: number): boolean {
   if (!c || c.state === "dying") return false;
   c.hp -= amount;
   c.hitFlash = 0.12;
+  c.engaged = true;
+  if (
+    c.hp > 0 &&
+    c.kind !== "brute" &&
+    !c.retreated &&
+    c.hp < c.maxHp * RETREAT_AT &&
+    (c.state === "hunt" || c.state === "telegraph" || c.state === "windup")
+  ) {
+    c.retreated = true;
+    c.token = false;
+    c.state = "retreat";
+    c.stateTime = 0;
+  }
   if (c.hp <= 0) {
     c.state = "dying";
     c.stateTime = 0;
@@ -385,8 +475,47 @@ export function damageCreature(entity: Entity, amount: number): boolean {
   return false;
 }
 
+/**
+ * The pulse: stun for `seconds` and shove `push` metres away from `from`.
+ * Brutes are only staggered (half as long, no shove). Returns whether it took.
+ */
+export function stunCreature(entity: Entity, seconds: number, from: THREE.Vector3, push: number): boolean {
+  const c = entity.creature;
+  const body = entity.object3d;
+  if (!c || !body || c.state === "dying" || c.state === "burrow") return false;
+  const brute = c.kind === "brute";
+  c.state = "stunned";
+  c.stateTime = 0;
+  c.stunFor = brute ? seconds * 0.5 : seconds;
+  c.token = false;
+  c.engaged = true;
+  if (!brute && push > 0) {
+    const dir = body.position.clone().normalize();
+    const away = body.position.clone().sub(from).projectOnPlane(dir);
+    if (away.lengthSq() > 1e-6) {
+      away.normalize().multiplyScalar(push / PLANET_RADIUS);
+      dir.add(away).normalize();
+      surfacePlace(body as THREE.Group, dir);
+    }
+  }
+  return true;
+}
+
+/** Remove every bolt within `radius` of `at` (the pulse swats them). */
+export function clearBoltsNear(at: THREE.Vector3, radius: number): number {
+  let n = 0;
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    if (bolts[i].mesh.position.distanceTo(at) < radius) {
+      removeBolt(i);
+      n++;
+    }
+  }
+  return n;
+}
+
 /** Remove every living creature and bolt (game over / mission complete). */
 export function clearCreatures() {
+  hideSlamRing();
   for (const entity of [...queries.creatures.entities]) {
     if (entity.object3d) renderer.scene.remove(entity.object3d);
     world.remove(entity);
@@ -443,29 +572,27 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         if (!playing) break;
         c.spitCooldown = Math.max(0, (c.spitCooldown ?? 0) - dt);
 
-        // Spitters hold their range; skitters always close
-        const wantsToMove = c.kind === "spitter" ? distToPlayer > SPITTER_RANGE : true;
-        if (wantsToMove) {
-          // Rotate this creature's direction vector toward the player's along
-          // the great circle — surface-locked pursuit.
-          const arcStep = (c.speed * dt) / PLANET_RADIUS;
-          const totalAngle = _dir.angleTo(_playerDir);
-          if (totalAngle > 1e-4) {
-            _axis.crossVectors(_dir, _playerDir).normalize();
-            _quat.setFromAxisAngle(_axis, Math.min(arcStep, totalAngle));
-            _dir.applyQuaternion(_quat);
-          }
+        // Head for the wave director's goal (a ring slot, a perch, the
+        // player for an attacker, or where it last knew the player to be)
+        // along the great circle — surface-locked movement.
+        if (c.goal) {
+          _goalDir.set(c.goal.x, c.goal.y, c.goal.z).normalize();
+          stepToward(_dir, _goalDir, (c.speed * dt) / PLANET_RADIUS);
         }
         surfacePlace(group as THREE.Group, _dir);
         // Skitter bob
         group.position.addScaledVector(_dir, Math.abs(Math.sin(elapsed * 9 + c.phase)) * 0.16);
 
+        if (!c.engaged) break;
         if (c.kind === "spitter") {
           if (distToPlayer < SPITTER_RANGE + 8 && c.spitCooldown <= 0) {
             c.state = "windup";
             c.stateTime = 0;
           }
-        } else if (distToPlayer < (c.kind === "brute" ? BRUTE_SLAM_RANGE : LUNGE_RANGE)) {
+        } else if (
+          (c.kind === "brute" || c.token) &&
+          distToPlayer < (c.kind === "brute" ? BRUTE_SLAM_RANGE : LUNGE_RANGE)
+        ) {
           c.state = "telegraph";
           c.stateTime = 0;
         }
@@ -473,8 +600,8 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         // Half-health brute calls skitter reinforcements, once
         if (c.kind === "brute" && !c.minionsSpawned && c.hp < c.maxHp / 2) {
           c.minionsSpawned = true;
-          spawnWave(2, group.position);
-          events.emit("log:message", "IT'S CALLING FOR OTHERS", "danger");
+          spawnWave(2, playerPos, 0, { behind: true });
+          events.emit("log:message", "IT'S CALLING FOR OTHERS — BEHIND YOU", "danger");
         }
         break;
       }
@@ -489,6 +616,34 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           const target = playerPos.clone().addScaledVector(_playerDir, 1.2);
           if (playing) fireBolt(from, target);
           c.spitCooldown = SPITTER_COOLDOWN;
+          onSpitterFired(c, rand); // move to a new perch before the next shot
+          c.state = "hunt";
+          c.stateTime = 0;
+        }
+        break;
+      }
+
+      case "retreat": {
+        // Fall back, then come again
+        if (!playing) break;
+        if (c.goal) {
+          _goalDir.set(c.goal.x, c.goal.y, c.goal.z).normalize();
+          stepToward(_dir, _goalDir, (c.speed * 1.1 * dt) / PLANET_RADIUS);
+        }
+        surfacePlace(group as THREE.Group, _dir);
+        if (c.stateTime >= RETREAT_TIME) {
+          c.state = "hunt";
+          c.stateTime = 0;
+        }
+        break;
+      }
+
+      case "stunned": {
+        // Dazed by the pulse: core gutters, no attacks
+        if (ud.coreMat) ud.coreMat.emissiveIntensity = 0.5 + Math.abs(Math.sin(elapsed * 23)) * 0.8;
+        surfacePlace(group as THREE.Group, _dir);
+        if (c.kind === "brute") hideSlamRing();
+        if (c.stateTime >= (c.stunFor ?? 1.5)) {
           c.state = "hunt";
           c.stateTime = 0;
         }
@@ -498,6 +653,12 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       case "telegraph": {
         // Wind up: crouch and flare. This is the dodge window.
         const telegraphTime = c.kind === "brute" ? BRUTE_TELEGRAPH : TELEGRAPH_TIME;
+        if (c.kind === "brute") {
+          // Mark where the slam will land: a lunge's length toward the player
+          const toPlayer = playerPos.clone().sub(group.position);
+          const reach = Math.min(SLAM_LUNGE_DIST, toPlayer.length());
+          showSlamRing(group.position.clone().addScaledVector(toPlayer.normalize(), reach), c.stateTime / telegraphTime);
+        }
         if (c.stateTime >= telegraphTime) {
           c.state = "lunge";
           c.stateTime = 0;
@@ -509,6 +670,11 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
 
       case "lunge": {
         const lungeSpeed = c.kind === "brute" ? LUNGE_SPEED * 0.7 : LUNGE_SPEED;
+        if (c.kind === "brute" && c.lungeDir && c.stateTime <= dt * 1.5) {
+          // Committed: the ring locks where it will land
+          _fwd.set(c.lungeDir.x, c.lungeDir.y, c.lungeDir.z);
+          showSlamRing(group.position.clone().addScaledVector(_fwd, SLAM_LUNGE_DIST), 1);
+        }
         if (c.lungeDir) {
           group.position.addScaledVector(
             _fwd.set(c.lungeDir.x, c.lungeDir.y, c.lungeDir.z),
@@ -524,6 +690,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           if (c.kind === "brute") {
             const p = group.position;
             events.emit("brute:slam", { x: p.x, y: p.y, z: p.z });
+            hideSlamRing();
           }
           if (c.kind === "brute" && playing && distToPlayer < BRUTE_SLAM_RADIUS) {
             const pc = player.playerControl;
@@ -535,6 +702,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
             damageFeedback(BRUTE_SLAM_DAMAGE, group.position, true);
             if (pc.oxygen <= 0) events.emit("game:over", "CRUSHED BY THE SCAR'S GUARDIAN");
           }
+          onLungeDone(c); // the next skitter gets its turn
           c.state = "hunt";
           c.stateTime = 0;
         }
@@ -542,6 +710,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       }
 
       case "dying": {
+        if (c.kind === "brute") hideSlamRing();
         // Shatter: fly apart and shrink
         const base = ud.baseScale ?? 1;
         const p = Math.min(1, c.stateTime / DIE_TIME);
@@ -571,7 +740,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
     }
 
     // Face the player (hunt/telegraph/windup) or the lunge direction
-    if (c.state === "hunt" || c.state === "telegraph" || c.state === "windup") {
+    if (c.state === "hunt" || c.state === "telegraph" || c.state === "windup" || c.state === "retreat") {
       _upright.setFromUnitVectors(UP, _dir);
       _fwd.copy(playerPos).sub(group.position).projectOnPlane(_dir);
       if (_fwd.lengthSq() > 1e-4) {
@@ -595,6 +764,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
     // Contact drain: the storm-spawn breathes your O₂ out of the suit
     if (
       playing &&
+      c.engaged &&
       (c.state === "hunt" || c.state === "lunge" || c.state === "telegraph") &&
       distToPlayer < DRAIN_RANGE * (ud.baseScale ?? 1)
     ) {

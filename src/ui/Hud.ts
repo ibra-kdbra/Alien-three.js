@@ -32,6 +32,8 @@ const CAUSE_TAG: Record<O2Cause, string> = {
 };
 
 const _cam = new THREE.Vector3();
+const _proj = new THREE.Vector3();
+const _camSpace = new THREE.Vector3();
 const _src = new THREE.Vector3();
 const _invQ = new THREE.Quaternion();
 
@@ -57,11 +59,18 @@ class Hud {
 
   private reticle = $("reticle");
   private heatFill = $("heat-fill");
+  private chargeFill = $("charge-fill");
+  private pulseRow = $("pulse-row");
+  private pulseFill = $("pulse-fill");
+  private pulseState = $("pulse-state");
   private reticleLabel = $("reticle-label");
   private killMark = $("kill-mark");
   private damageRing = $("damage-ring");
   private arcs: HTMLElement[] = [];
   private nextArc = 0;
+
+  private threatsRoot = $("threats");
+  private threats: HTMLElement[] = [];
 
   private prompt = $("prompt");
   private hint = $("hud-hint");
@@ -113,8 +122,11 @@ class Hud {
     events.on("hud:flash", () => this.flashBanner());
 
     const paintHint = () => {
+      const pad = inputManager.lastDevice === "gamepad";
       const k = this.hint.querySelector("kbd");
-      if (k) k.textContent = inputManager.lastDevice === "gamepad" ? "START" : "ESC";
+      if (k) k.textContent = pad ? "START" : "ESC";
+      const p = this.pulseRow.querySelector("kbd");
+      if (p) p.textContent = pad ? "RB" : "Q";
     };
     inputManager.onDeviceChange(paintHint);
 
@@ -148,6 +160,7 @@ class Hud {
 
   private hideAll() {
     this.playing = false;
+    this.threats.forEach((t) => (t.style.display = "none"));
     this.root.classList.remove("visible");
     this.root.classList.add("hidden");
     this.setPrompt(null);
@@ -163,6 +176,7 @@ class Hud {
     if (!show) return;
 
     this.updateReticle();
+    this.updateThreats();
     this.frame++;
     if (this.frame % 4 === 0) this.updateVitals();
     if (this.frame % 6 === 0) this.updateObjective();
@@ -296,21 +310,81 @@ class Hud {
     }, 1500);
   }
 
+  // --- Off-screen threats ---
+
+  /**
+   * An attack winding up out of view (a lunge crouch, a spitter's flare, a
+   * slam) or a creature surfacing behind you gets a chevron at the screen
+   * edge pointing at it. On-screen ones need nothing: you can see them.
+   */
+  private updateThreats() {
+    const cam = renderer.camera;
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const rx = w * 0.4;
+    const ry = h * 0.36;
+    let used = 0;
+    for (const e of queries.creatures) {
+      const c = e.creature;
+      if (!c) continue;
+      const attack = c.state === "telegraph" || c.state === "windup";
+      const surfacing = c.state === "burrow";
+      if (!attack && !surfacing) continue;
+
+      _camSpace.copy(e.object3d.position).applyMatrix4(cam.matrixWorldInverse);
+      const behind = _camSpace.z > 0;
+      _proj.copy(e.object3d.position).project(cam);
+      const dx = _proj.x * 0.5 * w;
+      const dy = -_proj.y * 0.5 * h;
+      const onScreen = !behind && Math.abs(_proj.x) < 0.92 && Math.abs(_proj.y) < 0.9;
+      if (onScreen) continue;
+
+      // Direction on screen; behind the camera, use its side
+      const angle = behind ? (_camSpace.x >= 0 ? 0 : Math.PI) : Math.atan2(dy, dx);
+      let el = this.threats[used];
+      if (!el) {
+        el = document.createElement("div");
+        this.threatsRoot.appendChild(el);
+        this.threats.push(el);
+      }
+      el.className = `threat ${attack ? "attack" : "surfacing"}`;
+      el.style.display = "block";
+      el.style.left = `${w / 2 + Math.cos(angle) * rx}px`;
+      el.style.top = `${h / 2 + Math.sin(angle) * ry}px`;
+      el.style.transform = `rotate(${angle}rad)`;
+      used++;
+      if (used >= 8) break;
+    }
+    for (let i = used; i < this.threats.length; i++) this.threats[i].style.display = "none";
+  }
+
   // --- Reticle ---
 
   private updateReticle() {
     const pc = queries.player.first?.playerControl;
     if (!pc?.hasCutter) {
-      this.reticle.classList.remove("hot", "warm", "locked");
+      this.reticle.classList.remove("hot", "warm", "locked", "charging", "charged");
       this.reticleLabel.textContent = "";
+      this.vitals.classList.remove("armed");
       return;
     }
-    const { heat, overheated } = cutterState();
+    const { heat, overheated, charge, pulseCooldown, pulseCooldownTotal } = cutterState();
     this.reticle.classList.toggle("hot", heat > 0.5 || overheated);
     this.reticle.classList.toggle("warm", heat > 70 && !overheated);
     this.reticle.classList.toggle("locked", overheated);
+    this.reticle.classList.toggle("charging", charge > 0);
+    this.reticle.classList.toggle("charged", charge >= 1);
     this.heatFill.style.strokeDashoffset = String(100 - heat);
-    this.reticleLabel.textContent = overheated ? "VENTING" : "";
+    this.chargeFill.style.strokeDashoffset = String(100 - charge * 100);
+    this.reticleLabel.textContent = overheated ? "VENTING" : charge >= 1 ? "CHARGED · RELEASE" : "";
+    this.reticleLabel.style.color = overheated ? "" : "var(--sys)";
+
+    // Pulse readiness
+    this.vitals.classList.add("armed");
+    const ready = pulseCooldown <= 0;
+    this.pulseRow.classList.toggle("ready", ready);
+    this.pulseFill.style.width = `${(1 - pulseCooldown / pulseCooldownTotal) * 100}%`;
+    this.pulseState.textContent = ready ? "READY" : `${Math.ceil(pulseCooldown)} s`;
   }
 
   /** Light the ring segment that points at where the damage came from. */

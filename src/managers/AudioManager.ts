@@ -465,6 +465,45 @@ class AudioManager {
   }
 
   /** Snappy descending zap for the arc cutter. */
+  /** The charged cutter shot: a deep two-voice sweep with a long tail. */
+  public playChargeShot() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (const [type, from, to, level] of [
+      ["sawtooth", 1400, 90, 0.12],
+      ["square", 700, 55, 0.07],
+    ] as const) {
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(from, t);
+      osc.frequency.exponentialRampToValueAtTime(to, t + 0.35);
+      gain.gain.setValueAtTime(level, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.5);
+    }
+  }
+
+  /** The pulse: a low thump that drops away. */
+  public playPulse() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(160, t);
+    osc.frequency.exponentialRampToValueAtTime(38, t + 0.4);
+    gain.gain.setValueAtTime(0.5, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.55);
+  }
+
   public playArcFire() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

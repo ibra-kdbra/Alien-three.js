@@ -18,6 +18,7 @@ import { updateHazardVisuals } from "../ecs/factories/HazardFactory";
 import { updateParticleSystem } from "../ecs/systems/ParticleSystem";
 import { updateDropshipSystem } from "../ecs/systems/DropshipSystem";
 import { updateCreatureSystem } from "../ecs/systems/CreatureSystem";
+import { updateWaveDirector } from "../ecs/systems/WaveDirector";
 import { updateDebrisSystem } from "../ecs/systems/DebrisSystem";
 import { updateWeaponSystem, updateWeaponVisuals } from "../ecs/systems/WeaponSystem";
 import { updateMissionSystem } from "../managers/MissionManager";
@@ -88,6 +89,7 @@ export class Engine {
     updateOxygenSystem(dt);
     updatePickupSystem();
     updateDropshipSystem(dt, this.fixedElapsed);
+    updateWaveDirector(dt);
     updateCreatureSystem(dt, this.fixedElapsed);
     updateWeaponSystem(dt);
     updateMissionSystem(dt);

@@ -14,6 +14,13 @@ import {
 import { gameSettings, saveGameSettings, type GameSettingsData } from "../core/GameSettings";
 import { saves } from "../managers/SaveManager";
 import { retryFromCheckpoint, quitToTitle } from "./Navigation";
+import { CODEX } from "../campaign/codex";
+
+type Tab = "controls" | "journal" | "settings";
+
+/** Text into HTML safely (saved journal text is the player's own storage). */
+const esc = (t: string) =>
+  t.replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[ch]!);
 
 /**
  * Pause menu and settings. Esc, C, the gamepad's Start, or the pointer being
@@ -36,6 +43,11 @@ class PauseMenu {
   private mode: "game" | "title" = "game";
   private started = false;
   private openListeners: Array<() => void> = [];
+  private tab: Tab = "controls";
+  private tabButtons = new Map<Tab, HTMLButtonElement>();
+  private tabPanels = new Map<Tab, HTMLElement>();
+  private journal!: HTMLElement;
+  private foot!: HTMLElement;
 
   constructor() {
     this.root = this.build();
@@ -93,6 +105,7 @@ class PauseMenu {
     this.actions.style.display = mode === "game" ? "" : "none";
     if (mode === "game") setPaused("menu", true);
     this.refreshers.forEach((r) => r());
+    this.showTab(mode === "title" ? "settings" : this.tab);
     document.exitPointerLock?.();
     audioManager.playUIClick();
     this.openListeners.forEach((fn) => fn());
@@ -142,11 +155,36 @@ class PauseMenu {
     quit.id = "btn-quit";
     this.actions.append(resume, restart, quit);
 
+    // Tabs: controls, the journal (codex + transmissions), settings
+    const tabs = document.createElement("div");
+    tabs.className = "pause-tabs";
+    tabs.setAttribute("role", "tablist");
+    for (const [id, label] of [
+      ["controls", "CONTROLS"],
+      ["journal", "JOURNAL"],
+      ["settings", "SETTINGS"],
+    ] as [Tab, string][]) {
+      const b = this.button(label, "pause-tab", () => this.showTab(id));
+      b.id = `tab-${id}`;
+      b.setAttribute("role", "tab");
+      tabs.appendChild(b);
+      this.tabButtons.set(id, b);
+    }
+
     const body = document.createElement("div");
     body.className = "pause-body";
 
-    body.append(
-      this.section("CONTROLS", [this.controlsTable()]),
+    const controls = document.createElement("div");
+    controls.setAttribute("role", "tabpanel");
+    controls.append(this.section("CONTROLS", [this.controlsTable()]));
+
+    this.journal = document.createElement("div");
+    this.journal.id = "journal";
+    this.journal.setAttribute("role", "tabpanel");
+
+    const settings = document.createElement("div");
+    settings.setAttribute("role", "tabpanel");
+    settings.append(
       this.section("CAMERA", [
         this.slider("Mouse sensitivity", "sensitivity", CAMERA_LIMITS.sensitivity, (v) => v.toFixed(2)),
         this.toggle("Invert look up/down", () => cameraSettings.invertY, (v) => this.setCam("invertY", v)),
@@ -198,8 +236,13 @@ class PauseMenu {
         ),
       ]),
     );
+    body.append(controls, this.journal, settings);
+    this.tabPanels.set("controls", controls);
+    this.tabPanels.set("journal", this.journal);
+    this.tabPanels.set("settings", settings);
 
     const foot = document.createElement("div");
+    this.foot = foot;
     foot.className = "pause-foot";
     const reset = this.button("RESET CAMERA SETTINGS", "btn secondary small", () => {
       resetCameraSettings();
@@ -210,7 +253,7 @@ class PauseMenu {
     foot.append(reset, back);
     foot.style.gap = "8px";
 
-    panel.append(head, this.actions, body, foot);
+    panel.append(head, this.actions, tabs, body, foot);
     root.appendChild(panel);
 
     // Clicking the dimmed backdrop resumes
@@ -218,6 +261,39 @@ class PauseMenu {
       if (e.target === root) this.close();
     });
     return root;
+  }
+
+  private showTab(tab: Tab) {
+    this.tab = tab;
+    for (const [id, panel] of this.tabPanels) panel.style.display = id === tab ? "" : "none";
+    for (const [id, b] of this.tabButtons) b.setAttribute("aria-selected", String(id === tab));
+    this.foot.querySelector<HTMLElement>(".btn:not(#btn-settings-back)")!.style.display = tab === "settings" ? "" : "none";
+    if (tab === "journal") this.renderJournal();
+  }
+
+  /** The codex (found and still to find) and every transmission heard. */
+  private renderJournal() {
+    const found = new Set(saves.data.codex);
+    const codex = CODEX.map((e) =>
+      found.has(e.id)
+        ? `<article class="codex-entry"><div class="codex-meta">${esc(e.category)} · ${esc(e.source)}</div>` +
+          `<div class="codex-title">${esc(e.title)}</div><p>${esc(e.body)}</p></article>`
+        : `<article class="codex-entry locked"><div class="codex-title">UNKNOWN</div><p>${esc(e.hint)}</p></article>`,
+    ).join("");
+    const logs = [...saves.data.journal].reverse();
+    const heard = logs.length
+      ? logs
+          .map(
+            (l) =>
+              `<article class="journal-line ${l.channel === "radio" ? "radio" : ""}">` +
+              `<div class="codex-meta">${l.channel === "radio" ? "● LIVE" : "▶ REC"} · ${esc(l.header)}</div><p>${esc(l.body)}</p></article>`,
+          )
+          .join("")
+      : `<p class="journal-empty">Nothing heard yet. Relays, data pads and the cache all carry the MERIDIAN crew's words.</p>`;
+    this.journal.innerHTML =
+      `<section class="pause-section"><h3>CODEX · ${found.size} / ${CODEX.length}</h3>` +
+      `<p class="journal-note">Sonar ping (F) what you meet to learn about it.</p>${codex}</section>` +
+      `<section class="pause-section"><h3>TRANSMISSIONS · ${logs.length}</h3>${heard}</section>`;
   }
 
   private setCam<K extends BoolCamKey>(key: K, value: boolean) {
@@ -356,6 +432,8 @@ class PauseMenu {
       ["Sprint (burns O₂)", "Shift", "LT / L3"],
       ["Jump · jetpack (hold)", "Space", "A"],
       ["Fire the arc cutter", "Hold left mouse", "Hold RT"],
+      ["Charge a piercing shot", "Hold right mouse, release", "Hold LB, release"],
+      ["Pulse (stun, shove)", "Q", "RB"],
       ["Sonar ping", "F", "Select"],
       ["Camera mode", "V", "Y"],
       ["Free look", "Alt", ""],

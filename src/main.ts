@@ -15,6 +15,7 @@ import { renderer } from "./core/Renderer";
 import { initIBL } from "./core/EnvironmentIBL";
 import { createSun } from "./core/Sun";
 import { uiManager } from "./managers/UIManager";
+import { codexManager } from "./managers/CodexManager";
 import { assetManager } from "./managers/AssetManager";
 import { physicsManager } from "./managers/PhysicsManager";
 import { debugManager } from "./managers/DebugManager";
@@ -191,6 +192,7 @@ function createWorldClutter(planetRadius: number) {
 async function bootstrap() {
   // Initialize Managers
   uiManager;
+  codexManager;
   missionManager;
   debugManager;
 
@@ -366,6 +368,10 @@ async function bootstrap() {
             kind: c.creature.kind,
             state: c.creature.state,
             hp: c.creature.hp,
+            maxHp: c.creature.maxHp,
+            engaged: !!c.creature.engaged,
+            token: !!c.creature.token,
+            perch: c.creature.perch ?? null,
           };
         });
       return {
@@ -375,6 +381,96 @@ async function bootstrap() {
         positions,
         weapon: weaponDebug(),
       };
+    },
+    // Test-only: combat (M2)
+    async spawnCreatures(count: number, spitters = 0, metresAhead = 0) {
+      const { spawnWave } = await import("./ecs/systems/CreatureSystem");
+      const p = queries.player.first?.object3d?.position;
+      if (!p) return;
+      const at = p.clone();
+      if (metresAhead) {
+        const fwd = new THREE.Vector3();
+        renderer.camera.getWorldDirection(fwd);
+        fwd.projectOnPlane(p.clone().normalize()).normalize();
+        at.addScaledVector(fwd, metresAhead).normalize().multiplyScalar(PLANET_RADIUS);
+      }
+      spawnWave(count, at, spitters);
+    },
+    async spawnBrute(metresAhead = 10) {
+      const { spawnBrute } = await import("./ecs/systems/CreatureSystem");
+      const p = queries.player.first?.object3d?.position;
+      if (!p) return;
+      const fwd = new THREE.Vector3();
+      renderer.camera.getWorldDirection(fwd);
+      fwd.projectOnPlane(p.clone().normalize()).normalize();
+      spawnBrute(p.clone().addScaledVector(fwd, metresAhead).normalize().multiplyScalar(PLANET_RADIUS));
+    },
+    async damageCreature(index: number, amount: number) {
+      const { damageCreature } = await import("./ecs/systems/CreatureSystem");
+      const alive = queries.creatures.entities.filter((c) => c.creature.state !== "dying");
+      if (alive[index]) damageCreature(alive[index], amount);
+    },
+    /** Put creature `index` with its core on the camera ray, `metres` out. */
+    placeOnView(index: number, metres: number) {
+      const alive = queries.creatures.entities.filter((c) => c.creature.state !== "dying");
+      const e = alive[index];
+      if (!e) return;
+      const cam = new THREE.Vector3();
+      const dir = new THREE.Vector3();
+      renderer.camera.getWorldPosition(cam);
+      renderer.camera.getWorldDirection(dir);
+      const at = cam.addScaledVector(dir, metres);
+      // The cutter aims at the core, 0.4 m above the creature's origin
+      e.object3d.position.copy(at).addScaledVector(at.clone().normalize(), -0.4);
+      e.creature.state = "hunt";
+      e.creature.stateTime = 0;
+      e.creature.goal = undefined;
+    },
+    /** Put a creature on the ground `metres` ahead of the player, unaware. */
+    placeAhead(index: number, metres: number) {
+      const alive = queries.creatures.entities.filter((c) => c.creature.state !== "dying");
+      const e = alive[index];
+      const p = queries.player.first?.object3d?.position;
+      if (!e || !p) return;
+      const fwd = new THREE.Vector3();
+      renderer.camera.getWorldDirection(fwd);
+      fwd.projectOnPlane(p.clone().normalize()).normalize();
+      const at = p.clone().addScaledVector(fwd, metres).normalize().multiplyScalar(PLANET_RADIUS);
+      e.object3d.position.copy(at);
+      Object.assign(e.creature, {
+        state: "hunt",
+        stateTime: 0,
+        goal: undefined,
+        engaged: false,
+        unseenFor: 0,
+        lastKnown: { x: at.x, y: at.y, z: at.z },
+      });
+    },
+    creaturePos(index: number) {
+      const alive = queries.creatures.entities.filter((c) => c.creature.state !== "dying");
+      const p = alive[index]?.object3d.position;
+      return p ? { x: p.x, y: p.y, z: p.z } : null;
+    },
+    /**
+     * Fire a full-charge shot. `placements` ([creature index, metres along the
+     * camera ray]) are applied after the import, in the same frame as the shot,
+     * so no tick moves them in between.
+     */
+    /** Place creatures on the view ray and fire a charged shot in the same
+     *  frame; returns the hits and the heat straight after (it vents fast). */
+    async fireCharged(placements: [number, number][] = []) {
+      const { debugFireCharged, cutterState } = await import("./ecs/systems/WeaponSystem");
+      for (const [i, m] of placements) (window as any).__astra.placeOnView(i, m);
+      const hits = debugFireCharged();
+      return { hits, heat: cutterState().heat };
+    },
+    async pulse() {
+      const { debugPulse } = await import("./ecs/systems/WeaponSystem");
+      return debugPulse();
+    },
+    async getDirector() {
+      const { directorDebug } = await import("./ecs/systems/WaveDirector");
+      return directorDebug();
     },
     async killWave() {
       const { damageCreature } = await import("./ecs/systems/CreatureSystem");

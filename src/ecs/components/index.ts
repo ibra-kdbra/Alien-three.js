@@ -80,13 +80,35 @@ export type Entity = {
     minionsSpawned?: boolean; // brute: called reinforcements at half HP
     hp: number;
     maxHp: number;
-    state: "burrow" | "hunt" | "telegraph" | "lunge" | "windup" | "dying";
+    state: "burrow" | "hunt" | "telegraph" | "lunge" | "windup" | "retreat" | "stunned" | "dying";
     stateTime: number; // seconds in the current state
     speed: number;
     phase: number; // animation phase offset
     lungeDir?: { x: number; y: number; z: number };
     hitFlash: number; // seconds of damage flash remaining
     spitCooldown?: number; // spitter: seconds until it can wind up again
+
+    // --- Set by the wave director (WaveDirector.ts) each tick ---
+    /** Has it found the player? Unaware creatures search, they don't beeline. */
+    engaged?: boolean;
+    /** Where it last saw or heard the player (searching heads here). */
+    lastKnown?: { x: number; y: number; z: number };
+    /** Seconds since it last perceived the player. */
+    unseenFor?: number;
+    /** Where it should be heading this tick (a surface point). */
+    goal?: { x: number; y: number; z: number };
+    /** Allowed to close in and attack (at most two skitters at once). */
+    token?: boolean;
+    /** Seconds before it may take an attack token again. */
+    tokenCooldown?: number;
+    /** Retreated once already (hurt creatures fall back once). */
+    retreated?: boolean;
+    /** Spawn group, for the regroup when a wave loses half its number. */
+    wave?: number;
+    /** Spitter: the ring angle it is moving to after a shot. */
+    perch?: number;
+    /** Stunned by the pulse for this long. */
+    stunFor?: number;
   };
 
   // Hazard data

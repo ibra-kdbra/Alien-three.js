@@ -17,6 +17,8 @@ let scannerActive = false;
 let scannerCooldown = 0;
 const SCANNER_MAX_RADIUS = 80;
 const SCANNER_SPEED = 45.0;
+/** Things this ping has already reached (each reports once per ping). */
+const found = new Set<object>();
 
 export function updateScannerSystem(delta: number) {
   const player = queries.player.first;
@@ -50,6 +52,7 @@ export function updateScannerSystem(delta: number) {
     scannerMesh.scale.setScalar(0.1);
     renderer.scene.add(scannerMesh);
     events.emit("scanner:ping");
+    found.clear();
     audioManager.playScannerPing();
   }
 
@@ -61,11 +64,28 @@ export function updateScannerSystem(delta: number) {
     const op = 0.25 * (1.0 - scannerScale / SCANNER_MAX_RADIUS);
     (scannerMesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0.0, op);
 
+    // The wave also reads storm-spawn and vents (codex entries)
+    for (const e of queries.creatures) {
+      if (found.has(e) || !e.creature || e.creature.state === "dying") continue;
+      if (playerPos.distanceTo(e.object3d.position) <= scannerScale) {
+        found.add(e);
+        events.emit("scanner:found", e.creature.kind);
+      }
+    }
+    for (const h of queries.hazards) {
+      if (found.has(h) || !h.object3d) continue;
+      if (playerPos.distanceTo(h.object3d.position) <= scannerScale) {
+        found.add(h);
+        events.emit("scanner:found", "vent");
+      }
+    }
+
     for (const beacon of queries.beacons) {
       if (beacon.beacon?.collected) continue;
       const dist = playerPos.distanceTo(beacon.object3d.position);
       if (dist <= scannerScale && !(beacon as any)._pingedThisScan) {
         (beacon as any)._pingedThisScan = true;
+        events.emit("scanner:found", "relay");
         events.emit("log:message", `SONAR: RELAY AT ${Math.round(dist)}m`, "info");
 
         // Visual highlight flash

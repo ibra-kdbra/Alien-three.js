@@ -364,6 +364,7 @@ class MissionManager {
     if (pc && outcome.grantCutter) {
       pc.hasCutter = true;
       events.emit("log:message", "ARC CUTTER SALVAGED", "success");
+      events.emit("codex:unlock", "cutter");
     }
     for (const line of outcome.logs ?? []) this.log(line);
   }
@@ -416,7 +417,8 @@ class MissionManager {
       this.evacSpawnTimer = p.every;
       this.evacPackCounter++;
       if (queries.player.first?.playerControl?.hasCutter) {
-        spawnWave(p.size, playerPos, this.evacPackCounter % p.spitterEvery === 0 ? 1 : 0);
+        // The storm hunts from behind: the warning chevrons show where
+        spawnWave(p.size, playerPos, this.evacPackCounter % p.spitterEvery === 0 ? 1 : 0, { behind: true });
       }
     }
     return false;

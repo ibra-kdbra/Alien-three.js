@@ -13,7 +13,11 @@ export type InputAction =
   | "fire"
   | "pause"
   /** Gamepad A as a menu button (A also jumps in play). */
-  | "confirm";
+  | "confirm"
+  /** Hold to charge the cutter (RMB, LB). */
+  | "charge"
+  /** Short-range stun (Q, RB). */
+  | "pulse";
 
 /** What the player last touched: hints show that device's buttons. */
 export type InputDevice = "keyboard" | "gamepad";
@@ -34,6 +38,7 @@ export class InputManager {
     AltLeft: "free_look",
     KeyV: "camera_mode",
     KeyF: "scanner",
+    KeyQ: "pulse",
   };
 
   constructor() {
@@ -54,6 +59,14 @@ export class InputManager {
     });
     document.addEventListener("mouseup", (e) => {
       if (e.button === 0) this.fireHeld = false;
+      if (e.button === 2) this.chargeHeld = false;
+    });
+    // Right mouse charges the cutter; no context menu in play
+    document.addEventListener("mousedown", (e) => {
+      if (e.button === 2 && this.pointerLocked) this.chargeHeld = true;
+    });
+    document.addEventListener("contextmenu", (e) => {
+      if (this.pointerLocked) e.preventDefault();
     });
 
     // Auto lock on canvas click
@@ -109,6 +122,8 @@ export class InputManager {
   // Mouse handling
   public pointerLocked: boolean = false;
   private fireHeld = false;
+  private chargeHeld = false;
+  private gamepadCharge = false;
 
   // --- Gamepad (standard mapping): left stick move, right stick look,
   // A jump/jetpack, RT fire, LT/L3 sprint, X interact, Y camera ---
@@ -149,6 +164,7 @@ export class InputManager {
 
     const btn = (i: number) => !!pad.buttons[i]?.pressed;
     this.gamepadFire = btn(7); // RT
+    this.gamepadCharge = btn(4); // LB
     this.gamepadJumpHeld = btn(0); // A
     this.gamepadSprintHeld = btn(6) || btn(10); // LT or L3
 
@@ -160,6 +176,7 @@ export class InputManager {
       [3, "camera_mode"], // Y
       [8, "scanner"], // Select
       [9, "pause"], // Start
+      [5, "pulse"], // RB
     ];
     for (const [i, action] of edgeMap) {
       if (btn(i) && !this.gamepadPrevButtons[i]) this.pressedActions.add(action);
@@ -200,6 +217,8 @@ export class InputManager {
   public getAction(action: InputAction): number {
     if (action === "fire")
       return (this.fireHeld && this.pointerLocked) || this.gamepadFire ? 1.0 : 0.0;
+    if (action === "charge")
+      return (this.chargeHeld && this.pointerLocked) || this.gamepadCharge ? 1.0 : 0.0;
     if (action === "jump" && this.gamepadJumpHeld) return 1.0;
     if (action === "sprint" && this.gamepadSprintHeld) return 1.0;
     for (const [key, mappedAction] of Object.entries(this.keyMap)) {

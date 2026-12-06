@@ -34,6 +34,7 @@ export function updatePickupSystem() {
         events.emit("log:message", "MERIDIAN DATA PAD RECOVERED", "success");
       } else {
         events.emit("pickup:collected", pickup.amount);
+        if (entity.name?.startsWith("O2Shard")) events.emit("shard:collected");
       }
 
       renderer.scene.remove(object3d);

@@ -1,0 +1,263 @@
+import * as THREE from "three";
+import { queries } from "../World";
+import { events } from "../../utils/EventBus";
+import { missionState } from "../../managers/MissionManager";
+import type { Entity } from "../components";
+
+/**
+ * The wave director: one coordinator for every storm-spawn on the field,
+ * run each fixed tick before the creatures move. It decides where each one
+ * should be; CreatureSystem moves them there and runs their attacks.
+ *
+ *   perception  a creature sees the player within SIGHT (shorter in the
+ *               storm) and hears the cutter, a sprint or the jetpack from
+ *               further. It keeps hunting for a few seconds after losing
+ *               them, then searches where it last knew them to be.
+ *   tokens      at most MAX_ATTACKERS skitters may close in and lunge at
+ *               once; the rest hold a ring around the player in evenly
+ *               spread slots, so a crowd stays readable. Tokens rotate.
+ *   spitters    keep their firing distance and move to a new perch on the
+ *               ring after every shot, so standing still never solves them.
+ *   morale      a badly hurt creature falls back once, then re-engages; a
+ *               wave that loses half its number pulls back to regroup.
+ *
+ * Brutes ignore all of it: they walk at you and slam.
+ */
+
+const PLANET_RADIUS = 200;
+
+export const MAX_ATTACKERS = 2;
+export const HOLD_RADIUS = 6.5; // where waiting skitters circle
+export const SPITTER_RING = 13; // a spitter's firing distance
+export const RETREAT_AT = 0.35; // fraction of max HP
+export const RETREAT_TIME = 2.4;
+export const REGROUP_TIME = 1.6;
+
+const SIGHT = 24;
+const SIGHT_STORM = 15;
+const HEAR_FIRE = 32;
+const HEAR_SPRINT = 14;
+const HEAR_JET = 20;
+const LOSE_AFTER = 4; // seconds out of reach before a creature gives up
+const TOKEN_COOLDOWN = 1.4; // a skitter that just lunged waits its turn
+const SLOT_DRIFT = 0.12; // rad/s: the ring turns slowly, so it feels alive
+
+let firedAt = -Infinity;
+/** The holding ring's rotation; it turns slowly so the circle feels alive. */
+let ringAngle = 0;
+let simTime = 0;
+let nextWaveId = 1;
+const waves = new Map<number, { size: number; regrouped: boolean }>();
+
+events.on("player:fired", () => (firedAt = simTime));
+
+const _p = new THREE.Vector3();
+const _n = new THREE.Vector3();
+const _t1 = new THREE.Vector3();
+const _t2 = new THREE.Vector3();
+const _v = new THREE.Vector3();
+const _q = new THREE.Vector3();
+
+/** A new spawn group; returns its id for the creatures to carry. */
+export function registerWave(size: number): number {
+  const id = nextWaveId++;
+  waves.set(id, { size, regrouped: false });
+  return id;
+}
+
+export function resetDirector() {
+  waves.clear();
+  firedAt = -Infinity;
+}
+
+/** A tangent basis at the player: angles around them are measured in it. */
+function basisAt(pos: THREE.Vector3) {
+  _n.copy(pos).normalize();
+  _t1.set(0, 1, 0);
+  if (Math.abs(_n.dot(_t1)) > 0.9) _t1.set(1, 0, 0);
+  _t1.crossVectors(_n, _t1).normalize();
+  _t2.crossVectors(_n, _t1).normalize();
+}
+
+function angleAround(pos: THREE.Vector3, center: THREE.Vector3): number {
+  _v.copy(pos).sub(center);
+  return Math.atan2(_v.dot(_t2), _v.dot(_t1));
+}
+
+/** The surface point `radius` metres from `center` at `angle` (basis set). */
+function ringPoint(center: THREE.Vector3, angle: number, radius: number, out: { x: number; y: number; z: number }) {
+  _q.copy(center)
+    .addScaledVector(_t1, Math.cos(angle) * radius)
+    .addScaledVector(_t2, Math.sin(angle) * radius)
+    .normalize()
+    .multiplyScalar(PLANET_RADIUS);
+  out.x = _q.x;
+  out.y = _q.y;
+  out.z = _q.z;
+}
+
+function setGoal(c: NonNullable<Entity["creature"]>, x: number, y: number, z: number) {
+  c.goal ??= { x, y, z };
+  c.goal.x = x;
+  c.goal.y = y;
+  c.goal.z = z;
+}
+
+const ACTIVE = new Set(["hunt", "telegraph", "lunge", "windup"]);
+
+/** Fixed tick, before the creatures move. */
+export function updateWaveDirector(dt: number) {
+  simTime += dt;
+  const player = queries.player.first;
+  if (!player?.object3d || !player.playerControl) return;
+  const pc = player.playerControl;
+  _p.copy(player.object3d.position);
+  basisAt(_p);
+
+  const sight = missionState.evacActive ? SIGHT_STORM : SIGHT;
+  const firing = simTime - firedAt < 0.5;
+
+  const alive = queries.creatures.entities.filter((e) => e.creature && e.creature.state !== "dying");
+
+  // --- Perception ---
+  for (const e of alive) {
+    const c = e.creature!;
+    const d = e.object3d.position.distanceTo(_p);
+    const perceived =
+      d < sight ||
+      (firing && d < HEAR_FIRE) ||
+      (pc.isSprinting && d < HEAR_SPRINT) ||
+      (pc.isJetpacking && d < HEAR_JET) ||
+      c.hitFlash > 0; // shot: it knows where from
+    if (perceived) {
+      c.engaged = true;
+      c.unseenFor = 0;
+      c.lastKnown = { x: _p.x, y: _p.y, z: _p.z };
+    } else {
+      c.unseenFor = (c.unseenFor ?? 0) + dt;
+      if (c.engaged && c.unseenFor > LOSE_AFTER) c.engaged = false;
+    }
+    c.tokenCooldown = Math.max(0, (c.tokenCooldown ?? 0) - dt);
+  }
+
+  // --- Regroup: a wave that has lost half its number pulls back once ---
+  for (const [id, w] of waves) {
+    const members = alive.filter((e) => e.creature!.wave === id);
+    if (members.length === 0) {
+      waves.delete(id);
+      continue;
+    }
+    if (!w.regrouped && w.size >= 4 && members.length <= Math.floor(w.size / 2)) {
+      w.regrouped = true;
+      for (const e of members) {
+        const c = e.creature!;
+        if (c.kind === "brute" || !ACTIVE.has(c.state)) continue;
+        c.state = "retreat";
+        c.stateTime = RETREAT_TIME - REGROUP_TIME; // a shorter fall-back than a wounded one
+        c.token = false;
+      }
+      events.emit("log:message", "THEY'RE FALLING BACK — REGROUPING", "warn");
+    }
+  }
+
+  // --- Attack tokens: at most MAX_ATTACKERS skitters close in at once ---
+  const skitters = alive.filter((e) => e.creature!.kind === "skitter");
+  for (const e of skitters) {
+    const c = e.creature!;
+    if (c.token && (!c.engaged || !ACTIVE.has(c.state))) c.token = false;
+  }
+  let holders = skitters.filter((e) => e.creature!.token).length;
+  if (holders < MAX_ATTACKERS) {
+    const eligible = skitters
+      .filter((e) => {
+        const c = e.creature!;
+        return c.engaged && !c.token && c.state === "hunt" && (c.tokenCooldown ?? 0) <= 0;
+      })
+      .sort((a, b) => a.object3d.position.distanceTo(_p) - b.object3d.position.distanceTo(_p));
+    for (const e of eligible) {
+      if (holders >= MAX_ATTACKERS) break;
+      e.creature!.token = true;
+      holders++;
+    }
+  }
+
+  // --- Goals ---
+  // Waiting skitters: evenly spaced around the player, keeping their order
+  const waiting = skitters
+    .filter((e) => {
+      const c = e.creature!;
+      return c.engaged && !c.token && c.state === "hunt";
+    })
+    .map((e) => ({ e, a: angleAround(e.object3d.position, _p) }))
+    .sort((x, y) => x.a - y.a);
+  ringAngle += dt * SLOT_DRIFT;
+  if (waiting.length) {
+    const n = waiting.length;
+    const step = (Math.PI * 2) / n;
+    // Keep their order around the player and pick the rotation of the
+    // slots that moves them least
+    const gap = (a: number, b: number) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b)));
+    let bestShift = 0;
+    let bestCost = Infinity;
+    for (let shift = 0; shift < n; shift++) {
+      let cost = 0;
+      for (let i = 0; i < n; i++) cost += gap(waiting[i].a, ringAngle + ((i + shift) % n) * step);
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestShift = shift;
+      }
+    }
+    waiting.forEach(({ e }, i) =>
+      ringPoint(_p, ringAngle + ((i + bestShift) % n) * step, HOLD_RADIUS, (e.creature!.goal ??= { x: 0, y: 0, z: 0 })),
+    );
+  }
+
+  for (const e of alive) {
+    const c = e.creature!;
+    if (c.state === "retreat") {
+      // Away from the player, along the line it came in on
+      _v.copy(e.object3d.position).sub(_p).normalize().multiplyScalar(10).add(e.object3d.position);
+      _v.normalize().multiplyScalar(PLANET_RADIUS);
+      setGoal(c, _v.x, _v.y, _v.z);
+      continue;
+    }
+    if (!c.engaged) {
+      // Searching: where it last knew the player to be, or where it surfaced
+      const k = c.lastKnown;
+      if (k) setGoal(c, k.x, k.y, k.z);
+      else c.goal = undefined; // nothing to go on: hold
+      continue;
+    }
+    if (c.kind === "brute" || (c.kind === "skitter" && c.token)) {
+      setGoal(c, _p.x, _p.y, _p.z);
+    } else if (c.kind === "spitter") {
+      c.perch ??= angleAround(e.object3d.position, _p);
+      ringPoint(_p, c.perch, SPITTER_RING, (c.goal ??= { x: 0, y: 0, z: 0 }));
+    }
+    // Waiting skitters already have their slot
+  }
+}
+
+/** A spitter just fired: it moves to a new perch on the ring. */
+export function onSpitterFired(c: NonNullable<Entity["creature"]>, rand: () => number) {
+  const swing = (0.55 + rand() * 0.4) * (rand() < 0.5 ? -1 : 1);
+  c.perch = (c.perch ?? 0) + swing;
+}
+
+/** A skitter finished a lunge: it gives up its token and waits its turn. */
+export function onLungeDone(c: NonNullable<Entity["creature"]>) {
+  if (c.kind !== "skitter") return;
+  c.token = false;
+  c.tokenCooldown = TOKEN_COOLDOWN;
+}
+
+/** Diagnostics for tests: tokens held, how spread the ring is. */
+export function directorDebug() {
+  const alive = queries.creatures.entities.filter((e) => e.creature && e.creature.state !== "dying");
+  const skitters = alive.filter((e) => e.creature!.kind === "skitter");
+  return {
+    tokens: skitters.filter((e) => e.creature!.token).length,
+    attacking: skitters.filter((e) => ["telegraph", "lunge"].includes(e.creature!.state)).length,
+    waves: [...waves.values()].map((w) => ({ ...w })),
+  };
+}
