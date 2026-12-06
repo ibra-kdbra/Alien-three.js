@@ -28,7 +28,7 @@ before your oxygen runs out.
 ## What's in it
 
 - **A whole planet to walk on.** Seeded simplex terrain on a sphere, with true spherical gravity: walk all the way round and the camera never flips.
-- **Three acts.** Recover the MERIDIAN supply cache, then bring three relays back online, the last one deep in the Scar basin, guarded by a brute.
+- **A chaptered story.** Chapter 1: recover the MERIDIAN supply cache, bring three relays back online (the last one deep in the Scar, guarded by a brute) and get inside before the storm. Chapter 2: follow the trail to MERIDIAN's rim station on a basalt shelf, tether up, bring it back to life and hold it through a storm.
 - **Survival pressure.** Oxygen drains all the time and faster when you sprint; storms roll in; jetpack fuel only refills on the ground.
 - **Combat that reads.** Storm-spawn that see and hear you, surround you and take turns to attack, fall back when hurt and come up behind you. An arc cutter with a charged shot that pierces everything in line and a pulse that stuns and shoves, a ground ring under the guardian's slam, and edge arrows for wind-ups off screen.
 - **A codex and journal.** Sonar ping what you meet to unlock field notes; every transmission you hear is kept in the pause menu.
@@ -48,6 +48,7 @@ Built with **Three.js**, **Rapier 3D** (WASM physics) and **miniplex** (ECS), in
 | Left mouse | RT | Fire the arc cutter |
 | Right mouse (hold, release) | LB | Charge a shot that pierces everything in line |
 | `Q` | RB | Pulse: stun and shove everything close, swat bolts |
+| `E` | X | Tether (Chapter 2): reel up to rock or steel, or drag a creature to you |
 | `F` | Select | Sonar ping (finds relays in range) |
 | `V` | Y | Camera mode |
 | `Alt` | | Free look |
@@ -62,7 +63,7 @@ npm install
 npm run dev      # dev server
 npm run build    # typecheck + production build in dist/
 npm run preview  # serve the production build
-npm test         # headless smoke tests: win path, death and retry, saves, combat
+npm test         # headless smoke tests: both chapters, death and retry, saves, combat
                  # (set CHROME_PATH to a Chrome or Chromium)
 ```
 
@@ -73,6 +74,7 @@ src/
 ├── campaign/            # The story as data: chapters → acts → objectives
 │   ├── types.ts         # Objective kinds (reach, relay, evacuate), outcomes
 │   ├── chapter1.ts      # Chapter 1 — Lost Signal
+│   ├── chapter2.ts      # Chapter 2 — The Rim Station
 │   └── codex.ts         # Field notes unlocked by sonar and story
 ├── core/
 │   ├── Engine.ts        # Fixed-timestep loop (60Hz sim) + render interpolation
@@ -82,13 +84,14 @@ src/
 ├── ecs/
 │   ├── World.ts         # miniplex world + queries
 │   ├── components/      # Entity type definitions
-│   ├── factories/       # Planet, player, beacons, hazards, dropship
+│   ├── factories/       # Planet, player, beacons, hazards, dropship, chapter sites
 │   └── systems/
 │       ├── CharacterSystem.ts  # Spherical-gravity KCC (fixed tick)
 │       ├── PhysicsSystem.ts    # Snapshot + interpolated transform sync
 │       ├── CameraSystem.ts     # Third-person rig (render tick)
 │       ├── WaypointSystem.ts   # Screen-space navigation markers
 │       ├── WaveDirector.ts     # Perception, attack tokens, surround slots, morale
+│       ├── TetherSystem.ts     # Grapple: reel up cliffs, drag creatures
 │       └── ...                 # Oxygen, beacons, dropship, scanner, particles
 └── managers/
     ├── MissionManager.ts      # Director: runs the active chapter's objectives
@@ -110,9 +113,9 @@ src/
   the unit sphere) drives the render mesh, the physics trimesh (the same
   geometry), and all entity placement.
 
-The full history, from physics demo to three-act game, is in
-[`docs/EVOLUTION.md`](docs/EVOLUTION.md); where it goes next, a four-chapter
-campaign, is planned in [`docs/DESIGN.md`](docs/DESIGN.md). Asset sources and licences are in
+The full history, from physics demo to a chaptered campaign, is in
+[`docs/EVOLUTION.md`](docs/EVOLUTION.md); where it goes next (Chapters 3 and 4
+and both endings) is planned in [`docs/DESIGN.md`](docs/DESIGN.md). Asset sources and licences are in
 [`README_ASSETS.md`](README_ASSETS.md).
 
 ## License

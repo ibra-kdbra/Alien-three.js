@@ -1,6 +1,6 @@
 # ASTRA: LOST SIGNAL — Evolution Record
 
-How a spherical-gravity physics demo became a three-act survival-action game,
+How a spherical-gravity physics demo became a chaptered survival-action campaign,
 change by change. The companion knowledge graph — [`evolution.svg`](./evolution.svg) —
 shows the same history as seven system lanes crossing the eras; this file is the
 written record behind every node in that picture.
@@ -358,6 +358,49 @@ suite.
   the save.
 - **Relay uplink.** A relay that is booting no longer refuels the suit, so a
   defence is a real trade between air and holding ground.
+
+---
+
+## Era 11 — The Rim Station (M3)
+
+The campaign's second chapter, and the first ending rewritten to lead into
+it. Chapter 2 is new data on the same planet; the engine work it needed
+(two objective kinds, set pieces, a tool, a creature) is general.
+
+- **Chapter 1 ends sheltering.** AURA can't lift off through the storm:
+  reaching the pad seals the hatch, the ship shudders on the pad, and the
+  call goes out. Rescue is forty days out, and what answers first is a
+  MERIDIAN beacon, live, from deep inside the Scar. The debrief shows that
+  transmission, keeps it in the journal, and offers CONTINUE · CHAPTER 2.
+- **The dropship only takes you aboard during an evacuation.** It used to
+  open whenever every relay was online, which in a later chapter (relays
+  already up) would have ended the run at the pad.
+- **Chapter 2 — The Rim Station.** From AURA past the pilot's crashed
+  lander (the fourth name on the roster) to MERIDIAN's forward base on a
+  shelf of basalt columns at the Scar's rim, 22 m up: higher than the
+  jetpack climbs. Restore the generator, the scrubbers and Sol's lab, then
+  hold the station through a storm. Sol's research says what the storm-spawn
+  are; her last entry asks why she went down into the Scar.
+- **The tether.** E or X fires a line where the camera looks. On rock or
+  steel it reels the player in and pops them over the lip; on the shelf's
+  anchor posts it carries them up the cliff face and across onto the deck.
+  On a creature it drags it to the player's feet, stunned: a spitter on the
+  cliff wall comes off its perch. While the line pulls, the character
+  controller may slide up walls it would refuse on foot.
+- **The stalker.** Only in the storm. Almost invisible while still, a
+  shimmer when it moves in bursts, three clicks before it strikes for 12 O₂,
+  then it backs off into the weather. A sonar ping, a hit or a pulse shows
+  it; when the storm passes, every stalker sinks back into the rock.
+- **New objective kinds.** *Activate*: stand at a machine while it boots;
+  its hum vents a wave that climbs the columns, and it comes online once the
+  boot is done and the wave is dead. *Survive*: hold out while the storm
+  rolls in and out, with stalker packs. A restored station becomes a refuge
+  that refills the suit across its deck.
+- **Set pieces from data.** A chapter lists its sites (lander, shelf,
+  consoles); one factory builds them, with colliders, and creatures are
+  given a raised ground over a shelf so they climb it.
+- **Codex.** The lander, the tether, the station, the immune response and
+  the stalker.
 
 ---
 
