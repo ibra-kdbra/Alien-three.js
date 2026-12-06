@@ -28,7 +28,7 @@ before your oxygen runs out.
 ## What's in it
 
 - **A whole planet to walk on.** Seeded simplex terrain on a sphere, with true spherical gravity: walk all the way round and the camera never flips.
-- **A chaptered story.** Chapter 1: recover the MERIDIAN supply cache, bring three relays back online (the last one deep in the Scar, guarded by a brute) and get inside before the storm. Chapter 2: follow the trail to MERIDIAN's rim station on a basalt shelf, tether up, bring it back to life and hold it through a storm.
+- **A chaptered story.** Chapter 1: recover the MERIDIAN supply cache, bring three relays back online (the last one deep in the Scar, guarded by a brute) and get inside before the storm. Chapter 2: follow the trail to MERIDIAN's rim station on a basalt shelf, tether up, bring it back to life and hold it through a storm. Chapter 3: go down the open floor of the Scar, led by the crew's memories, to the Warden.
 - **Survival pressure.** Oxygen drains all the time and faster when you sprint; storms roll in; jetpack fuel only refills on the ground.
 - **Combat that reads.** Storm-spawn that see and hear you, surround you and take turns to attack, fall back when hurt and come up behind you. An arc cutter with a charged shot that pierces everything in line and a pulse that stuns and shoves, a ground ring under the guardian's slam, and edge arrows for wind-ups off screen.
 - **A codex and journal.** Sonar ping what you meet to unlock field notes; every transmission you hear is kept in the pause menu.
@@ -63,7 +63,7 @@ npm install
 npm run dev      # dev server
 npm run build    # typecheck + production build in dist/
 npm run preview  # serve the production build
-npm test         # headless smoke tests: both chapters, death and retry, saves, combat
+npm test         # headless smoke tests: every chapter, death and retry, saves, combat
                  # (set CHROME_PATH to a Chrome or Chromium)
 ```
 
@@ -75,6 +75,7 @@ src/
 │   ├── types.ts         # Objective kinds (reach, relay, evacuate), outcomes
 │   ├── chapter1.ts      # Chapter 1 — Lost Signal
 │   ├── chapter2.ts      # Chapter 2 — The Rim Station
+│   ├── chapter3.ts      # Chapter 3 — Into the Scar
 │   └── codex.ts         # Field notes unlocked by sonar and story
 ├── core/
 │   ├── Engine.ts        # Fixed-timestep loop (60Hz sim) + render interpolation
@@ -114,8 +115,8 @@ src/
   geometry), and all entity placement.
 
 The full history, from physics demo to a chaptered campaign, is in
-[`docs/EVOLUTION.md`](docs/EVOLUTION.md); where it goes next (Chapters 3 and 4
-and both endings) is planned in [`docs/DESIGN.md`](docs/DESIGN.md). Asset sources and licences are in
+[`docs/EVOLUTION.md`](docs/EVOLUTION.md); where it goes next (Chapter 4 and both
+endings) is planned in [`docs/DESIGN.md`](docs/DESIGN.md). Asset sources and licences are in
 [`README_ASSETS.md`](README_ASSETS.md).
 
 ## License

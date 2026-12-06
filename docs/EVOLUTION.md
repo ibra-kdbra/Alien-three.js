@@ -404,6 +404,50 @@ it. Chapter 2 is new data on the same planet; the engine work it needed
 
 ---
 
+## Era 12 — Into the Scar (M4)
+
+Chapter 3, and the first boss. The chapter is data again; what it needed
+from the engine (terrain shaped per chapter, two objective kinds, three
+creatures) is general.
+
+- **The open floor.** A chapter can now shape the terrain before the
+  planet is built: Chapter 3 opens a sinkhole 32 m deep in the Scar floor.
+  Old basalt ledges step down its wall. The run starts on the rim station
+  deck, where Chapter 2 left the player, with the station still running.
+- **Falls hurt.** Landing faster than a ~15 m free fall costs O₂ (a 30 m
+  drop costs about 28); holding the jetpack while falling brakes it, and a
+  prompt teaches that the first time. The descent is ledge by ledge, with
+  the jetpack or the tether for the gaps.
+- **Crystal echoes.** A sonar ping beside a memory crystal replays what it
+  kept: Renn's ghost stands up and walks the way he went, down to the next
+  ledge. Three echoes lead to the floor, where Renn himself stands fused
+  into a column of crystal. His last echo says what the planet is.
+- **Burrower.** Travels under the ground, seen only as a ripple. Under the
+  player it stops and the ripple quickens for a second (with a rumble),
+  then it erupts for 14 O₂ and throws the player up. Up, it can be shot;
+  then it goes back down. A pulse forces it up.
+- **Mites.** A hissing swarm, tiny and fast, draining a little on contact.
+  Close by, they jam the sonar ("SONAR JAMMED"), so a crystal can't be read
+  until they're gone. A pulse kills them outright.
+- **The Warden.** The antibody grown to full size, in three phases: slams
+  with a 6 m ring on the ground before each; at two thirds it roots and
+  raises three crystal pillars (each marked on the ground before it
+  erupts, each firing like a spitter) that hold a shield over it until
+  they break; at one third the storm pours into the Scar with stalkers
+  and mites, and it slams faster. When it dies, Vasquez speaks, live.
+- **Aiming at real cores.** The cutter and the charged shot used to aim
+  0.4 m above every creature but the brute, which missed tall bodies; they
+  now aim at each body's own core, and big bodies are wider targets.
+- **New objective kinds.** *Echo* (ping a crystal in range) and *boss*;
+  objectives can also start an ambush.
+- **Level where it should be.** The terrain mesh has ~4.6 m between
+  vertices, too coarse to keep a sinkhole's floor level: the player slid
+  across it. The pit floor and the station deck are now discs that follow
+  the planet's curve, with matching colliders, so standing still means
+  standing still (a flat plate tilts away from local up at its edge).
+
+---
+
 ## Engineering lessons the history encodes
 
 1. **Fixed timestep + seeded procgen = testable game.** Determinism was built
