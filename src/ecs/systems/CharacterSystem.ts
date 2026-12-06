@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { damageMultiplier } from "../../core/GameSettings";
+import { reportLoss } from "../../core/OxygenTelemetry";
 import { tetherVelocity } from "./TetherSystem";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { queries } from "../World";
@@ -40,6 +42,8 @@ const SLIDE_FULL = THREE.MathUtils.degToRad(60); // full slide force (KCC force-
 const JETPACK_ACCEL = 34.0; // thrust as acceleration — must beat gravity by the same margin
 const JETPACK_MAX_RISE = 6.5; // climb speed ceiling
 const LANDING_EVENT_SPEED = 5.0; // min impact speed to fire "player:land"
+const FALL_SAFE_SPEED = 26.0; // impact speed of a ~15 m free fall: anything harder hurts
+const FALL_DAMAGE = 2.5; // O₂ per m/s past it (a 32 m drop costs ~28)
 const JETPACK_DRAIN = 38.0; // fuel per second while thrusting
 const JETPACK_REGEN = 30.0; // fuel per second while grounded
 const JETPACK_MIN_ENGAGE = 10.0; // don't sputter on an empty tank
@@ -329,6 +333,17 @@ export function updateCharacterSystem(dt: number) {
   // Consumers (camera shake, dust burst, thud SFX) scale with the speed.
   if (!grounded && playerControl.grounded && vertical < -LANDING_EVENT_SPEED) {
     events.emit("player:land", -vertical);
+    // A long fall cracks the suit (about 15 m and more); the jetpack brakes it
+    if (-vertical > FALL_SAFE_SPEED && gameState.isPlaying) {
+      const before = playerControl.oxygen;
+      const loss = (-vertical - FALL_SAFE_SPEED) * FALL_DAMAGE * damageMultiplier();
+      playerControl.oxygen = Math.max(0, before - loss);
+      events.emit("player:oxygen:changed", playerControl.oxygen, playerControl.maxOxygen);
+      events.emit("o2:delta", playerControl.oxygen - before);
+      reportLoss("fall", before - playerControl.oxygen);
+      events.emit("log:message", "HARD LANDING — SUIT DAMAGED", "danger");
+      if (playerControl.oxygen <= 0) events.emit("game:over", "THE FALL CRACKED THE SUIT");
+    }
   }
 
   charDiag.ticks++;

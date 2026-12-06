@@ -64,6 +64,32 @@ interface TerrainSample {
   mesa: number;
 }
 
+/**
+ * A chapter can open a sinkhole in the terrain (Chapter 3: the Scar floor
+ * has fallen in). Set before the planet is built; it shapes the mesh, the
+ * physics trimesh and everything placed with getPlanetHeight().
+ */
+interface Pit {
+  dir: THREE.Vector3;
+  /** Radius at the rim and of the flat floor, and the depth (metres). */
+  top: number;
+  floor: number;
+  depth: number;
+}
+let pit: Pit | null = null;
+let pitCosTop = 1;
+let pitCosFloor = 1;
+export function setPit(p: Pit | null) {
+  pit = p ? { ...p, dir: p.dir.clone().normalize() } : null;
+  if (pit) {
+    pitCosTop = Math.cos(pit.top / 200);
+    pitCosFloor = Math.cos(pit.floor / 200);
+  }
+}
+export function getPit(): Pit | null {
+  return pit;
+}
+
 /** All terrain layers for a unit direction. Single source of truth. */
 function sampleTerrain(x: number, y: number, z: number): TerrainSample {
   // Plains: long-wavelength dune swells, ±0.9% of radius (±1.8m at R=200)
@@ -90,6 +116,11 @@ function sampleTerrain(x: number, y: number, z: number): TerrainSample {
   const rim = smoothstep(0.968, 0.977, scarDot) * (1.0 - smoothstep(0.977, 0.986, scarDot));
   // The basin flattens whatever terrain it cuts through.
   h = h * (1.0 - scar * 0.85) - scar * 0.045 + rim * 0.01;
+
+  if (pit) {
+    const d = x * pit.dir.x + y * pit.dir.y + z * pit.dir.z;
+    h -= (pit.depth / 200) * smoothstep(pitCosTop, pitCosFloor, d);
+  }
 
   // Polar mesa: blend everything toward a fixed gentle rise near the pole so
   // the landing pad sits on believable, flat ground.

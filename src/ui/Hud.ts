@@ -5,7 +5,7 @@ import { renderer } from "../core/Renderer";
 import { queries } from "../ecs/World";
 import { missionManager, getMissionTarget } from "../managers/MissionManager";
 import { relayBooting } from "../ecs/systems/BeaconSystem";
-import { aliveCreatureCount, bruteHealth } from "../ecs/systems/CreatureSystem";
+import { aliveCreatureCount, bruteHealth, wardenShielded } from "../ecs/systems/CreatureSystem";
 import { cutterState } from "../ecs/systems/WeaponSystem";
 import { introPlaying } from "../ecs/systems/CameraSystem";
 import { O2_CRITICAL, O2_LOW } from "../ecs/systems/OxygenSystem";
@@ -29,6 +29,8 @@ const CAUSE_TAG: Record<O2Cause, string> = {
   bolt: "HIT",
   slam: "HIT",
   stalker: "HIT",
+  fall: "FALL",
+  burrower: "HIT",
   uplink: "UPLINK",
 };
 
@@ -197,7 +199,7 @@ class Hud {
     const fightLabel = relayBooting() ? "RELAY BOOTING" : state.boot ? state.boot.label : null;
     const wave = !!fightLabel && aliveCreatureCount() > 0;
     const evac = state.evac;
-    const brute = wave ? bruteHealth() : null;
+    const brute = wave || state.boss ? bruteHealth() : null;
 
     this.objective.classList.toggle("wave", wave);
     this.objective.classList.toggle("evac", !!evac && !wave);
@@ -216,6 +218,10 @@ class Hud {
       this.objective.classList.toggle("urgent", evac.remaining <= 20);
       this.setText(state.text);
       this.objDist.textContent = this.distanceText();
+    } else if (state.boss) {
+      this.objEyebrow.textContent = "THE WARDEN";
+      this.setText(wardenShielded() ? "BREAK THE CRYSTAL PILLARS" : state.text);
+      this.objDist.textContent = "";
     } else if (state.boot) {
       this.objEyebrow.textContent = state.boot.label;
       const pct = Math.round(state.boot.progress * 100);
@@ -227,7 +233,11 @@ class Hud {
       this.objDist.textContent = this.distanceText();
     }
     this.objective.classList.toggle("done", !state.text && !wave && !evac);
-    if (brute !== null) this.objBossFill.style.width = `${brute * 100}%`;
+    if (brute !== null) {
+      this.objBossFill.style.width = `${brute * 100}%`;
+      const name = this.objective.querySelector(".obj-boss-name");
+      if (name) name.textContent = state.boss ? "THE WARDEN" : "SCAR GUARDIAN";
+    }
 
     // Relay pips
     if (this.objPips.childElementCount !== state.relays.length) {

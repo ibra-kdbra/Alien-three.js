@@ -11,10 +11,14 @@ import {
   spawnBrute,
   spawnStalkers,
   dissolveStalkers,
+  spawnBurrowers,
+  spawnMites,
+  spawnWarden,
+  wardenAlive,
   clearCreatures,
   aliveCreatureCount,
 } from "../ecs/systems/CreatureSystem";
-import { sitePosition, setConsoleState, markConsolesOnline } from "../ecs/factories/SiteFactory";
+import { sitePosition, setConsoleState, markConsolesOnline, playEcho, markEchoesRead } from "../ecs/factories/SiteFactory";
 import { restoreBeacons } from "../ecs/systems/BeaconSystem";
 import { BEACON_DIRECTIONS } from "../ecs/factories/BeaconFactory";
 import { getPlanetHeight } from "../ecs/factories/PlanetFactory";
@@ -22,6 +26,7 @@ import { snapTransform } from "../ecs/systems/PhysicsSystem";
 import { activeChapter, chapterById, describeProgress, fillCounts, flattenObjectives } from "../campaign";
 import type {
   ActivateObjective,
+  BossObjective,
   EvacuateObjective,
   SurviveObjective,
   LogLine,
@@ -102,6 +107,8 @@ export interface HudObjective {
   evac: { remaining: number; total: number; label: string } | null;
   /** A machine booting: the banner's eyebrow during its fight. */
   boot: { label: string; progress: number } | null;
+  /** A boss fight is on. */
+  boss: boolean;
 }
 
 /** The end of a won chapter, for the debrief. */
@@ -198,6 +205,7 @@ class MissionManager {
   private evacPackCounter = 0;
   private bootStarted = false;
   private bootTime = 0;
+  private bossSpawned = false;
 
   constructor() {
     this.buildDOM();
@@ -206,6 +214,13 @@ class MissionManager {
       const resume = !!opts?.resume && saves.hasProgress(chapter.id);
       if (!resume) saves.clearCheckpoint(); // a new run is a fresh story
       if (chapter.world.relaysOnline) restoreBeacons(BEACON_DIRECTIONS.map((_, i) => i));
+      // What earlier chapters left standing
+      if (chapter.world.restored) markConsolesOnline(chapter.world.restored);
+      if (chapter.world.refuge) missionState.refuge = sitePosition(chapter.world.refuge)?.clone() ?? null;
+      if (!resume && chapter.world.start) {
+        const at = sitePosition(chapter.world.start);
+        if (at) placePlayer(at);
+      }
       window.setTimeout(() => {
         if (resume) this.restoreFromCheckpoint();
         else this.startAct(0);
@@ -213,6 +228,25 @@ class MissionManager {
     });
 
     events.on("beacon:collected", (_count, _total, relay) => this.onRelayOnline(relay));
+
+    // A sonar ping reads a memory crystal in range
+    events.on("scanner:ping", () => {
+      const objective = this.current;
+      if (objective?.kind !== "echo" || this.status[objective.id] || this.ended) return;
+      const me = queries.player.first?.object3d?.position;
+      const at = resolveTarget(objective.target, _reach);
+      if (!me || !at || me.distanceTo(at) > objective.radius) return;
+      if (objective.target.kind === "site") playEcho(objective.target.id, objective.ghostTo);
+      this.complete(this.active);
+    });
+
+    // The Warden's last phase brings the storm down into the Scar
+    events.on("warden:phase", (phase: number) => {
+      if (phase !== 3 || this.current?.kind !== "boss") return;
+      missionState.stormActive = true;
+      this.evacSpawnTimer = 4;
+      this.log(["THE STORM POURS INTO THE SCAR", "danger"]);
+    });
 
     events.on("datapad:collected", (loreIndex: number) => {
       this.stats.padsFound++;
@@ -292,6 +326,7 @@ class MissionManager {
     }
     if (objective?.kind === "activate" && !this.status[objective.id]) this.updateActivate(objective, dt, playerPos);
     if (objective?.kind === "survive" && missionState.stormActive) this.updateSurvive(objective, dt, playerPos);
+    if (objective?.kind === "boss" && !this.status[objective.id]) this.updateBoss(objective, dt, playerPos);
 
   }
 
@@ -389,6 +424,22 @@ class MissionManager {
     missionState.boot = null;
     this.bootStarted = false;
     this.bootTime = 0;
+    this.bossSpawned = false;
+    const me = queries.player.first?.object3d?.position;
+    const a = objective.ambush;
+    if (a && me) {
+      // They come out of the ground around the player
+      if (a.burrowers) spawnBurrowers(a.burrowers, me);
+      if (a.mites) spawnMites(a.mites, me);
+      if (a.skitters || a.spitters) spawnWave((a.skitters ?? 0) + (a.spitters ?? 0), me, a.spitters ?? 0, { behind: true });
+    }
+    if (objective.kind === "boss") {
+      const at = resolveTarget(objective.target, _reach);
+      if (at) {
+        spawnWarden(at.clone());
+        this.bossSpawned = true;
+      }
+    }
     if (objective.kind === "survive") {
       missionState.stormActive = true;
       missionState.evacTotal = gameSettings.assist ? Math.max(30, objective.seconds - 20) : objective.seconds;
@@ -541,6 +592,28 @@ class MissionManager {
     }
   }
 
+  /** The boss is up: done when it dies; its storm phase sends stalkers. */
+  private updateBoss(objective: BossObjective, dt: number, playerPos: THREE.Vector3) {
+    if (this.bossSpawned && !wardenAlive()) {
+      if (missionState.stormActive) {
+        missionState.stormActive = false;
+        dissolveStalkers();
+        stormFog(0);
+      }
+      this.complete(this.active);
+      return;
+    }
+    if (!missionState.stormActive) return;
+    stormFog(0.85);
+    this.evacSpawnTimer -= dt;
+    if (this.evacSpawnTimer <= 0) {
+      this.evacSpawnTimer = 14;
+      spawnStalkers(1, playerPos);
+      spawnMites(3, playerPos);
+    }
+    void objective;
+  }
+
   // --- Checkpoints ---
 
   private restoreFromCheckpoint() {
@@ -569,7 +642,13 @@ class MissionManager {
       last = objective;
     }
     restoreBeacons(relays);
-    markConsolesOnline(machines);
+    markConsolesOnline([...machines, ...(chapter.world.restored ?? [])]);
+    markEchoesRead(
+      steps
+        .map((s) => s.objective)
+        .filter((o) => o.kind === "echo" && this.status[o.id] === "done" && o.target.kind === "site")
+        .map((o) => (o.kind === "echo" && o.target.kind === "site" ? o.target.id : "")),
+    );
     this.syncState();
 
     const player = queries.player.first;
@@ -582,9 +661,14 @@ class MissionManager {
     }
 
     // Stand where the last finished objective was
-    const dir = last ? targetDirection(last) : null;
     // A site stands where it stands (a deck is not the ground under it)
-    const siteAt = last && last.kind !== "relay" && last.target.kind === "site" ? sitePosition(last.target.id) : null;
+    const siteAt =
+      last && last.kind !== "relay" && last.target.kind === "site"
+        ? sitePosition(last.target.id)
+        : !last && chapter.world.start
+          ? sitePosition(chapter.world.start)
+          : null;
+    const dir = last ? targetDirection(last) : siteAt ? siteAt.clone().normalize() : null;
     if (dir && player?.rigidBody && player.playerControl) {
       const pos = siteAt ? siteAt.clone() : dir.multiplyScalar(getPlanetHeight(dir, PLANET_RADIUS) + 1.5);
       player.rigidBody.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
@@ -649,6 +733,7 @@ class MissionManager {
           }
         : null,
       boot: missionState.boot,
+      boss: objective?.kind === "boss" && this.bossSpawned,
     };
   }
 
@@ -678,6 +763,15 @@ class MissionManager {
 }
 
 const _reach = new THREE.Vector3();
+
+/** Put the player at a world position (a deck, a ledge). */
+function placePlayer(at: THREE.Vector3) {
+  const player = queries.player.first;
+  if (!player?.rigidBody) return;
+  player.rigidBody.setTranslation({ x: at.x, y: at.y, z: at.z }, true);
+  if (player.playerControl) player.playerControl.velocity = { x: 0, y: 0, z: 0 };
+  snapTransform(player);
+}
 
 /** Storm weather at strength 0–1: fog closes in and goes cold. */
 function stormFog(strength: number) {

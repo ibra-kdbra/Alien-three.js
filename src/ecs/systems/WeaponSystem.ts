@@ -88,16 +88,15 @@ function fire(playerUpDir: THREE.Vector3) {
   let bestT = Infinity;
   for (const entity of queries.creatures) {
     if (entity.creature.state === "dying") continue;
-    // Aim at the core: brutes are 2.6x tall and wide, so their aim point
-    // sits higher and their hit cone is proportionally fatter
-    const isBrute = entity.creature.kind === "brute";
-    const coreOffset = isBrute ? 1.3 : 0.4;
-    _toTarget.copy(entity.object3d.position).addScaledVector(playerUpDir, coreOffset).sub(_origin);
+    // Aim at the core, wherever the body carries it; big bodies are wider
+    if (!entity.object3d.visible) continue; // a burrower underground
+    const wide = aimPoint(entity, playerUpDir, _toTarget);
+    _toTarget.sub(_origin);
     const t = _toTarget.dot(_dirV);
     if (t < 0.5 || t > RANGE) continue;
     const perpSq = _toTarget.lengthSq() - t * t;
     let allowed = Math.min(HIT_RADIUS_BASE + t * HIT_RADIUS_PER_M, HIT_RADIUS_MAX);
-    if (isBrute) allowed += 0.6; // brutes are physically 2.6x wider, not magnetic
+    allowed += wide; // physically wider, not magnetic
     if (perpSq < allowed * allowed && t < bestT) {
       best = entity;
       bestT = t;
@@ -153,12 +152,13 @@ function fireCharged(playerUpDir: THREE.Vector3) {
   let hits = 0;
   for (const entity of [...queries.creatures.entities]) {
     if (entity.creature.state === "dying") continue;
-    const isBrute = entity.creature.kind === "brute";
-    _toTarget.copy(entity.object3d.position).addScaledVector(playerUpDir, isBrute ? 1.3 : 0.4).sub(_origin);
+    if (!entity.object3d.visible) continue;
+    const wide = aimPoint(entity, playerUpDir, _toTarget);
+    _toTarget.sub(_origin);
     const t = _toTarget.dot(_dirV);
     if (t < 0.5 || t > RANGE) continue;
     const perpSq = _toTarget.lengthSq() - t * t;
-    const allowed = CHARGE_HIT_RADIUS + (isBrute ? 0.6 : 0);
+    const allowed = CHARGE_HIT_RADIUS + wide;
     if (perpSq < allowed * allowed) {
       damageCreature(entity, CHARGE_DAMAGE);
       hits++;
@@ -233,6 +233,21 @@ function firePulse(at: THREE.Vector3) {
   pulseFx.life = 1;
   renderer.scene.add(pulseFx.mesh);
   return stunned;
+}
+
+/**
+ * Where a shot connects with a creature: its core, wherever its body
+ * carries it (high on a stalker or a pillar, chest-high on a brute).
+ * Writes the point to `out` and returns how much wider than a skitter it is.
+ */
+function aimPoint(entity: { object3d: THREE.Object3D }, up: THREE.Vector3, out: THREE.Vector3): number {
+  const ud = entity.object3d.userData;
+  const core = ud.core as THREE.Object3D | undefined;
+  if (core) {
+    entity.object3d.updateMatrixWorld(true);
+    core.getWorldPosition(out);
+  } else out.copy(entity.object3d.position).addScaledVector(up, 0.4);
+  return Math.max(0, ((ud.baseScale ?? 1) - 1) * 0.38) + (ud.extraWidth ?? 0);
 }
 
 /** Fixed tick: trigger, heat, hitscan. */

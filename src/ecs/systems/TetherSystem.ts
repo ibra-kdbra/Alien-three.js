@@ -115,7 +115,8 @@ function fire(origin: THREE.Vector3, dir: THREE.Vector3): "creature" | "anchor" 
   let creatureT = Infinity;
   for (const e of queries.creatures.entities) {
     const c = e.creature;
-    if (!c || c.kind === "brute" || c.state === "dying" || c.state === "burrow") continue;
+    if (!c || c.kind === "brute" || c.kind === "warden" || c.kind === "pillar") continue; // too heavy, or rooted
+    if (c.state === "dying" || c.state === "burrow" || c.state === "tunnel") continue;
     coreOf(e, _core);
     const t = _core.clone().sub(origin).dot(dir);
     if (t <= 0) continue;

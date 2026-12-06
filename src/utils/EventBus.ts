@@ -31,6 +31,10 @@ export interface GameEvents {
   /** A one-off O₂ change worth showing as a chip (+25 relay, −8 bolt). */
   "o2:delta": (amount: number) => void;
   "scanner:ping": () => void;
+  /** The Warden enters a phase (2: pillars, 3: storm). */
+  "warden:phase": (phase: number) => void;
+  /** The sonar was jammed (mites in range). */
+  "scanner:jammed": () => void;
   /** The sonar wave reached something worth a codex entry. */
   "scanner:found": (kind: string) => void;
   "shard:collected": () => void;

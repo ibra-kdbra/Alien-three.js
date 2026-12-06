@@ -77,11 +77,24 @@ export type Entity = {
   // Storm-spawn: crystalline creatures that drain O₂ on contact (skitter),
   // lob corrosive bolts from range (spitter), or slam in close (brute)
   creature?: {
-    kind: "skitter" | "spitter" | "brute" | "stalker";
+    kind: "skitter" | "spitter" | "brute" | "stalker" | "burrower" | "mite" | "warden" | "pillar";
     minionsSpawned?: boolean; // brute: called reinforcements at half HP
     hp: number;
     maxHp: number;
-    state: "burrow" | "hunt" | "telegraph" | "lunge" | "windup" | "retreat" | "stunned" | "dying";
+    state:
+      | "burrow"
+      | "hunt"
+      | "telegraph"
+      | "lunge"
+      | "windup"
+      | "retreat"
+      | "stunned"
+      | "dying"
+      /** Burrower: moving under the ground; exposed: up after it erupts. */
+      | "tunnel"
+      | "exposed"
+      /** Warden: rooted behind its pillars' shield. */
+      | "shielded";
     stateTime: number; // seconds in the current state
     speed: number;
     phase: number; // animation phase offset
@@ -117,6 +130,11 @@ export type Entity = {
     stalkTimer?: number;
     /** Sinks back into the rock without dropping anything (storm's end). */
     vanish?: boolean;
+    /** Burrower: where the eruption will come up. */
+    tellAt?: { x: number; y: number; z: number };
+    /** Warden: the furthest phase reached (1–3), and whether it is shielded. */
+    phaseReached?: number;
+    shielded?: boolean;
   };
 
   // Hazard data

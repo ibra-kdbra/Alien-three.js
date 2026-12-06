@@ -1,0 +1,245 @@
+import * as THREE from "three";
+import type { Chapter } from "./types";
+
+/**
+ * Chapter 3 — Into the Scar.
+ *
+ * The Scar floor has fallen in. MERIDIAN's beacon is transmitting from the
+ * bottom of the sinkhole, and Renn went down it first: his echoes, kept in
+ * the memory crystals, show the way down ledge by ledge. At the bottom,
+ * in a forest of crystal, is Renn himself, fused into a column, and
+ * Vasquez's beacon, set up by someone who walked away from it. Then the
+ * planet sends its antibody grown to full size: the Warden.
+ *
+ * Answers: what the planet is. Asks: who is still alive down here.
+ */
+const STATION = new THREE.Vector3(0.623, 0.119, 0.773).normalize();
+const PIT = new THREE.Vector3(0.6686, -0.0955, 0.7374).normalize();
+
+/** [east, north] metres from the pit's centre at a bearing (degrees). */
+const at = (r: number, bearing: number): [number, number] => [
+  r * Math.cos((bearing * Math.PI) / 180),
+  r * Math.sin((bearing * Math.PI) / 180),
+];
+
+export const CHAPTER_3: Chapter = {
+  id: "into-the-scar",
+  number: 3,
+  title: "INTO THE SCAR",
+  tagline: "Follow Renn's echoes down the open floor of the Scar to MERIDIAN's beacon.",
+
+  world: {
+    relaysOnline: true,
+    pit: { dir: PIT, top: 20, floor: 11, depth: 32 },
+    start: "station",
+    restored: ["generator", "scrubbers", "lab"],
+    refuge: "station",
+    sites: [
+      // The rim station, as Chapter 2 left it
+      { id: "station", kind: "shelf", dir: STATION },
+      { id: "generator", kind: "console", dir: STATION, on: "station", offset: [-4.5, 3.2], label: "GENERATOR" },
+      { id: "scrubbers", kind: "console", dir: STATION, on: "station", offset: [4.5, 3.2], label: "SCRUBBERS" },
+      { id: "lab", kind: "console", dir: STATION, on: "station", offset: [-1.5, -5.3], label: "LAB" },
+      // The way down: the rim, two ledges, the floor (the station is at bearing 105°)
+      { id: "echo-1", kind: "echo", dir: PIT, offset: at(25.5, 105) }, // back from the crumbling edge
+      { id: "ledge-1", kind: "ledge", dir: PIT, offset: at(15.5, 105), depth: 10 },
+      { id: "echo-2", kind: "echo", dir: PIT, on: "ledge-1" },
+      { id: "ledge-2", kind: "ledge", dir: PIT, offset: at(13.5, 150), depth: 21 },
+      { id: "echo-3", kind: "echo", dir: PIT, on: "ledge-2" },
+      { id: "floor", kind: "forest", dir: PIT, count: 36, radius: 10 },
+      { id: "renn", kind: "echo", dir: PIT, offset: at(7.5, 265), fused: true },
+      { id: "beacon", kind: "beacon", dir: PIT, offset: at(4, 30) },
+    ],
+    dataPads: [
+      {
+        // On the Scar floor, short of the sinkhole
+        dir: new THREE.Vector3(0.645, -0.05, 0.762).normalize(),
+        header: "DR. SOL — FIELD NOTE",
+        body: "“The floor here rings when you walk on it. Hollow. Renn says the Scar isn't a crater, it's a scar: something healed over. I say healed things can open.”",
+      },
+    ],
+  },
+
+  acts: [
+    {
+      card: { num: "ACT I", title: "THE OPEN FLOOR", sub: "The Scar has fallen in. The beacon is below." },
+      tone: 1,
+      enterDelayMs: 1600,
+      objectives: [
+        {
+          kind: "reach",
+          id: "rim",
+          target: { kind: "site", id: "echo-1" },
+          radius: 6,
+          text: "GO DOWN INTO THE SCAR",
+          marker: { label: "THE OPENING", className: "waypoint-beacon" },
+          onComplete: {
+            transmissions: [
+              {
+                header: "AURA — SURVEY",
+                body: "“Vega, the beacon is directly below you, thirty metres under the floor. The floor has collapsed since MERIDIAN's last survey. Falls past fifteen metres will crack the suit: brake with the jetpack.”",
+                channel: "radio",
+              },
+            ],
+            codex: ["wound"],
+          },
+        },
+        {
+          kind: "echo",
+          id: "echo-1",
+          target: { kind: "site", id: "echo-1" },
+          radius: 14,
+          ghostTo: "ledge-1",
+          text: "SONAR THE MEMORY CRYSTAL",
+          marker: { label: "CRYSTAL", className: "waypoint-cache" },
+          announce: ["A CRYSTAL IS GLOWING AT THE EDGE — PING IT (F)", "info"],
+          onComplete: {
+            transmissions: [
+              {
+                header: "RENN — ECHO",
+                body: "“Day three. The floor gave way under the rover. There are ledges, old basalt, going down like stairs. Something is calling. Not a sound, Sol. A pull.”",
+              },
+            ],
+            codex: ["echoes"],
+          },
+        },
+        {
+          kind: "reach",
+          id: "ledge-1",
+          target: { kind: "site", id: "ledge-1" },
+          radius: 3.5,
+          text: "FOLLOW RENN DOWN",
+          marker: { label: "LEDGE", className: "waypoint-beacon" },
+        },
+        {
+          kind: "echo",
+          id: "echo-2",
+          target: { kind: "site", id: "echo-2" },
+          radius: 14,
+          ghostTo: "ledge-2",
+          text: "SONAR THE MEMORY CRYSTAL",
+          marker: { label: "CRYSTAL", className: "waypoint-cache" },
+          onComplete: {
+            transmissions: [
+              {
+                header: "RENN — ECHO",
+                body: "“The crystal down here remembers. I touched one and saw Vasquez walking, a year from now. How can it remember something that hasn't happened yet?”",
+              },
+            ],
+          },
+        },
+        {
+          kind: "reach",
+          id: "ledge-2",
+          target: { kind: "site", id: "ledge-2" },
+          radius: 3.5,
+          text: "FOLLOW RENN DOWN",
+          marker: { label: "LEDGE", className: "waypoint-beacon" },
+          announce: ["TOO FAR TO JUMP — JETPACK ACROSS OR TETHER (E)", "info"],
+        },
+        {
+          kind: "echo",
+          id: "echo-3",
+          target: { kind: "site", id: "echo-3" },
+          radius: 14,
+          ghostTo: "renn",
+          text: "SONAR THE MEMORY CRYSTAL",
+          marker: { label: "CRYSTAL", className: "waypoint-cache" },
+          onComplete: {
+            transmissions: [
+              {
+                header: "RENN — ECHO",
+                body: "“Something big moves under the floor. The small ones come in clouds and the scanner goes blind. When the ground shivers, move.”",
+              },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      card: { num: "ACT II", title: "THE CRYSTAL FOREST", sub: "He came this far." },
+      tone: 1,
+      enterDelayMs: 2600,
+      objectives: [
+        {
+          kind: "reach",
+          id: "forest",
+          target: { kind: "site", id: "renn" },
+          radius: 5,
+          text: "FIND RENN",
+          marker: { label: "RENN", className: "waypoint-cache" },
+          ambush: { burrowers: 1, mites: 6 },
+          announce: ["THE FLOOR IS MOVING", "danger"],
+        },
+        {
+          kind: "echo",
+          id: "renn",
+          target: { kind: "site", id: "renn" },
+          radius: 14,
+          text: "SONAR RENN",
+          marker: { label: "RENN", className: "waypoint-cache" },
+          onComplete: {
+            transmissions: [
+              {
+                header: "I. RENN — LAST ECHO",
+                body: "“It isn't a planet with a sickness. It's a body. The crust is skin, the storms are its breath, and the crystal is memory: it keeps everything it takes. It kept me. It's warm in here, Vega. Tell Sol I was right.”",
+              },
+            ],
+            codex: ["renn"],
+          },
+        },
+        {
+          kind: "reach",
+          id: "beacon",
+          target: { kind: "site", id: "beacon" },
+          radius: 4,
+          text: "REACH THE MERIDIAN BEACON",
+          marker: { label: "BEACON", className: "waypoint-extract" },
+          ambush: { burrowers: 1, mites: 4 },
+          onComplete: {
+            transmissions: [
+              {
+                header: "SUIT BEACON — CMDR. E. VASQUEZ",
+                body: "Not dropped: set up, on its stand, and switched on by hand. Footprints in the crystal dust lead away from it, further down. They are fresh.",
+              },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      card: { num: "ACT III", title: "THE WARDEN", sub: "The planet sends its antibody." },
+      tone: 2,
+      enterDelayMs: 2400,
+      objectives: [
+        {
+          kind: "boss",
+          id: "warden",
+          boss: "warden",
+          target: { kind: "site", id: "floor" },
+          text: "SURVIVE THE WARDEN",
+          marker: { label: "THE WARDEN", className: "waypoint-extract" },
+          announce: ["THE FLOOR IS RISING — SOMETHING HUGE", "danger"],
+          alarm: true,
+          onComplete: {
+            codex: ["warden"],
+            logs: [["THE WARDEN SHATTERS — THE FLOOR GOES STILL", "success"]],
+          },
+        },
+      ],
+    },
+  ],
+
+  ending: {
+    launch: false,
+    title: "THE WARDEN FALLS",
+    band: { eyebrow: "THE SCAR · FORTY METRES DOWN", title: "SOMEONE IS ALIVE" },
+    headline: "Renn is in the crystal. The Warden is dead. Vasquez is alive, somewhere below.",
+    epitaph: "The planet is a body, and it is awake. Its storms are breath; its crystal remembers everything it takes.",
+    transmission: {
+      header: "CMDR. E. VASQUEZ — LIVE",
+      body: "“You killed its Warden. It'll grow another; it always does. I'm below you, Vega. Keep walking. And don't broadcast. Not yet.”",
+      channel: "radio",
+    },
+  },
+};

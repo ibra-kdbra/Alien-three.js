@@ -104,6 +104,8 @@ function setGoal(c: NonNullable<Entity["creature"]>, x: number, y: number, z: nu
 }
 
 const ACTIVE = new Set(["hunt", "telegraph", "lunge", "windup"]);
+/** The kinds that pull back when hurt or when their wave breaks. */
+const FALLS_BACK = new Set(["skitter", "spitter", "stalker"]);
 
 /** Fixed tick, before the creatures move. */
 export function updateWaveDirector(dt: number) {
@@ -151,7 +153,7 @@ export function updateWaveDirector(dt: number) {
       w.regrouped = true;
       for (const e of members) {
         const c = e.creature!;
-        if (c.kind === "brute" || !ACTIVE.has(c.state)) continue;
+        if (!FALLS_BACK.has(c.kind) || !ACTIVE.has(c.state)) continue;
         c.state = "retreat";
         c.stateTime = RETREAT_TIME - REGROUP_TIME; // a shorter fall-back than a wounded one
         c.token = false;
@@ -228,7 +230,7 @@ export function updateWaveDirector(dt: number) {
       else c.goal = undefined; // nothing to go on: hold
       continue;
     }
-    if (c.kind === "brute" || (c.kind === "skitter" && c.token)) {
+    if (c.kind === "brute" || c.kind === "warden" || (c.kind === "skitter" && c.token)) {
       setGoal(c, _p.x, _p.y, _p.z);
     } else if (c.kind === "spitter") {
       c.perch ??= angleAround(e.object3d.position, _p);

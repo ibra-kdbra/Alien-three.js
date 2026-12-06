@@ -7,6 +7,7 @@ import { createLandingZone } from "./ecs/factories/DropshipFactory";
 import { createPickups, createDataPads } from "./ecs/factories/PickupFactory";
 import { createSupplyCache } from "./ecs/factories/CacheFactory";
 import { createSites } from "./ecs/factories/SiteFactory";
+import { setPit } from "./ecs/factories/PlanetFactory";
 import { activeChapter } from "./campaign";
 import { missionManager, missionState } from "./managers/MissionManager";
 import { initParticleSystem } from "./ecs/systems/ParticleSystem";
@@ -253,6 +254,8 @@ async function bootstrap() {
   initIBL();
 
   // --- World Generation (Spherical Planet) ---
+  const pit = activeChapter().world.pit;
+  if (pit) setPit(pit); // shapes the terrain: before the planet is built
   createPlanet({ x: 0, y: 0, z: 0 }, PLANET_RADIUS);
   createLandingZone(PLANET_RADIUS);
   createWorldClutter(PLANET_RADIUS);
@@ -367,6 +370,44 @@ async function bootstrap() {
     giveTether() {
       const pc = queries.player.first?.playerControl;
       if (pc) pc.hasTether = true;
+    },
+    async spawnBurrowers(count: number) {
+      const { spawnBurrowers } = await import("./ecs/systems/CreatureSystem");
+      const p = queries.player.first?.object3d?.position;
+      if (p) spawnBurrowers(count, p);
+    },
+    async spawnMites(count: number) {
+      const { spawnMites } = await import("./ecs/systems/CreatureSystem");
+      const p = queries.player.first?.object3d?.position;
+      if (p) spawnMites(count, p);
+    },
+    async scannerJams() {
+      return (await import("./ecs/systems/ScannerSystem")).jamCount;
+    },
+    async scannerPings() {
+      return (await import("./ecs/systems/ScannerSystem")).pingCount;
+    },
+    async echoState(id: string) {
+      const { echoRead, ghostCount } = await import("./ecs/factories/SiteFactory");
+      return { read: echoRead(id), ghosts: ghostCount() };
+    },
+    /** The Warden's health (0–1), phase and shield. */
+    warden() {
+      const w = queries.creatures.entities.find((e) => e.creature?.kind === "warden" && e.creature.state !== "dying");
+      const c = w?.creature;
+      return c ? { hp: c.hp / c.maxHp, phase: c.phaseReached ?? 1, shielded: !!c.shielded, state: c.state } : null;
+    },
+    /** Hurt the Warden to a fraction of its health (through its phases). */
+    async hurtWarden(fraction: number) {
+      const { damageCreature } = await import("./ecs/systems/CreatureSystem");
+      const w = queries.creatures.entities.find((e) => e.creature?.kind === "warden" && e.creature.state !== "dying");
+      const c = w?.creature;
+      if (!w || !c) return;
+      damageCreature(w, Math.max(0, c.hp - fraction * c.maxHp));
+    },
+    async killKind(kind: string) {
+      const { damageCreature } = await import("./ecs/systems/CreatureSystem");
+      for (const e of [...queries.creatures.entities]) if (e.creature?.kind === kind) damageCreature(e, 99999, true);
     },
     async spawnStalkers(count: number) {
       const { spawnStalkers } = await import("./ecs/systems/CreatureSystem");
@@ -517,7 +558,7 @@ async function bootstrap() {
     async killWave() {
       const { damageCreature } = await import("./ecs/systems/CreatureSystem");
       const { queries: q } = await import("./ecs/World");
-      for (const c of [...q.creatures.entities]) damageCreature(c, 9999);
+      for (const c of [...q.creatures.entities]) damageCreature(c, 9999, true);
     },
     // Test-only: dropship altitude above its pad (verifies the launch anim).
     getShipY() {

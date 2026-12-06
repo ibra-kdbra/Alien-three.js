@@ -55,6 +55,9 @@ interface Ctx {
   climb: boolean;
   /** A spitter is engaged. */
   spitter: boolean;
+  /** Seconds spent falling fast, and whether the jetpack ever braked a fall. */
+  falling: number;
+  braked: boolean;
 }
 
 interface Hint {
@@ -86,6 +89,13 @@ const HINTS: Hint[] = [
     ready: (c) => c.hasCutter > 0 && c.crowd >= 3,
     done: (c) => c.pulsed,
     timeout: 12,
+  },
+  {
+    id: "brake",
+    text: (d) => `Hold ${d === "gamepad" ? key("A") : key("SPACE")} while falling <span class="note">· the jetpack brakes the drop</span>`,
+    ready: (c) => c.falling > 0.3,
+    done: (c) => c.braked,
+    timeout: 6,
   },
   {
     id: "tether",
@@ -165,7 +175,7 @@ class Hints {
     fired: false, heat: 0, overheated: false, wave: false, killed: false,
     collected: false, pinged: false, paused: false,
     crowd: 0, pulsed: false, charged: false, waveSize: 0,
-    hasTether: 0, tethered: false, yanked: false, climb: false, spitter: false,
+    hasTether: 0, tethered: false, yanked: false, climb: false, spitter: false, falling: 0, braked: false,
   };
   private current: Hint | null = null;
   private shownFor = 0;
@@ -234,6 +244,13 @@ class Hints {
       if (pc.isJetpacking) c.jetpacking += dt;
       if (pc.hasCutter) c.hasCutter += dt;
       if (pc.hasTether) c.hasTether += dt;
+      const here = queries.player.first?.object3d?.position;
+      if (here) {
+        const n = here.clone().normalize();
+        const vertical = pc.velocity.x * n.x + pc.velocity.y * n.y + pc.velocity.z * n.z;
+        if (!pc.grounded && vertical < -12 && !pc.isJetpacking) c.falling += dt;
+        if (pc.isJetpacking && vertical < -3) c.braked = true;
+      }
     }
     const cutter = cutterState();
     c.heat = cutter.heat;

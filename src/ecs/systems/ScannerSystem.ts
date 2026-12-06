@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { mitesNear, MITE_JAM_RANGE } from "./CreatureSystem";
 import { queries } from "../World";
 import { inputManager } from "../../managers/InputManager";
 import { renderer } from "../../core/Renderer";
@@ -20,6 +21,19 @@ const SCANNER_SPEED = 45.0;
 /** Things this ping has already reached (each reports once per ping). */
 const found = new Set<object>();
 
+/** Mites in the array: the ping won't go out. Says so, once per press. */
+export let jamCount = 0;
+export let pingCount = 0;
+function jammed(at: THREE.Vector3): boolean {
+  if (mitesNear(at, MITE_JAM_RANGE) === 0) return false;
+  scannerCooldown = 1;
+  jamCount++;
+  events.emit("log:message", "SONAR JAMMED — MITES IN THE ARRAY", "warn");
+  events.emit("scanner:jammed");
+  audioManager.playMiteHiss();
+  return true;
+}
+
 export function updateScannerSystem(delta: number) {
   const player = queries.player.first;
   if (!player || !player.object3d) return;
@@ -31,7 +45,8 @@ export function updateScannerSystem(delta: number) {
     gameState.isPlaying &&
     inputManager.consumePressed("scanner") &&
     scannerCooldown <= 0 &&
-    !scannerActive
+    !scannerActive &&
+    !jammed(playerPos)
   ) {
     scannerActive = true;
     scannerScale = 0.1;
@@ -51,6 +66,7 @@ export function updateScannerSystem(delta: number) {
     scannerMesh.position.copy(playerPos);
     scannerMesh.scale.setScalar(0.1);
     renderer.scene.add(scannerMesh);
+    pingCount++;
     events.emit("scanner:ping");
     found.clear();
     audioManager.playScannerPing();

@@ -524,6 +524,45 @@ class AudioManager {
     }
   }
 
+  /** A burrower about to come up: a low rumble under the feet. */
+  public playBurrowerRumble() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(48, t);
+    osc.frequency.linearRampToValueAtTime(70, t + 1.0);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.linearRampToValueAtTime(0.28, t + 0.6);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 1.15);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 1.2);
+  }
+
+  /** Mites: a dry hiss of many small things. */
+  public playMiteHiss() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const len = Math.floor(this.ctx.sampleRate * 0.9);
+    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len);
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "highpass";
+    filter.frequency.value = 3500;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.18, t);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(t);
+  }
+
   /** The tether firing: a fast rising zip. */
   public playTether() {
     if (!this.ctx) return;

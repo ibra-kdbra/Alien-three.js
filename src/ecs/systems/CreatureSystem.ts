@@ -77,6 +77,36 @@ const STALKER_CLICK = 0.6; // the tell: clicks, then it comes
 const STALKER_STRIKE = 12; // O₂ if the strike lands
 const STALKER_HIT_RADIUS = 2.4;
 
+// Burrower (Chapter 3): moves under the ground; a ripple on the surface is
+// all you see. Under the player it stops, the ripple quickens for a second,
+// then it erupts. Up, it can be shot; then it goes back down.
+const BURROWER_HP = 140;
+const BURROWER_SPEED = 6.0;
+const BURROWER_TELL = 1.1; // the ripple quickens: move
+const BURROWER_EXPOSED = 3.5;
+const BURROWER_HIT_RADIUS = 2.3;
+const BURROWER_DAMAGE = 14;
+const BURROWER_THROW = 9; // the eruption throws the player up
+
+// Mites: a swarm. Tiny, fast, fragile; they jam the sonar when close.
+const MITE_HP = 8;
+const MITE_SPEED = 8.5;
+const MITE_DRAIN = 2.2; // O₂ per second each, on contact
+export const MITE_JAM_RANGE = 12;
+
+// The Warden (Chapter 3 boss): the antibody grown to full size.
+const WARDEN_HP = 1500;
+const WARDEN_SCALE = 3.8;
+const WARDEN_SPEED = 3.6;
+const WARDEN_SLAM_RANGE = 7.5;
+const WARDEN_TELEGRAPH = 1.0;
+const WARDEN_TELEGRAPH_FAST = 0.7; // phase 3
+const WARDEN_SLAM_RADIUS = 6.0;
+const WARDEN_SLAM_DAMAGE = 20;
+const PILLAR_HP = 150;
+const PILLAR_COOLDOWN = 3.4;
+const PILLAR_RISE = 1.6; // the ground marker shows this long before it erupts
+
 // Deterministic spawn placement (combat stays reproducible run-to-run)
 let seed = 4242;
 function rand() {
@@ -94,6 +124,7 @@ let coreGeo: THREE.OctahedronGeometry | null = null;
 const _dir = new THREE.Vector3();
 const _playerDir = new THREE.Vector3();
 const _axis = new THREE.Vector3();
+const _v2 = new THREE.Vector3();
 const _quat = new THREE.Quaternion();
 const _upright = new THREE.Quaternion();
 const _fwd = new THREE.Vector3();
@@ -125,7 +156,9 @@ function addShardRing(
   }
 }
 
-function buildBody(kind: "skitter" | "spitter" | "brute" | "stalker"): THREE.Group {
+type Kind = "skitter" | "spitter" | "brute" | "stalker" | "burrower" | "mite" | "warden" | "pillar";
+
+function buildBody(kind: Kind): THREE.Group {
   if (!shardGeo) shardGeo = new THREE.ConeGeometry(0.16, 0.85, 5);
   if (!coreGeo) coreGeo = new THREE.OctahedronGeometry(0.22, 0);
   if (!rootGeo) rootGeo = new THREE.TetrahedronGeometry(0.16, 0);
@@ -133,9 +166,25 @@ function buildBody(kind: "skitter" | "spitter" | "brute" | "stalker"): THREE.Gro
 
   const group = new THREE.Group();
   const spitter = kind === "spitter";
-  const brute = kind === "brute";
+  const warden = kind === "warden";
+  const brute = kind === "brute" || warden;
   const stalker = kind === "stalker";
-  const emissive = brute ? 0xdd2255 : spitter ? 0xcc7722 : stalker ? 0x88ccff : 0x7733cc;
+  const burrower = kind === "burrower";
+  const mite = kind === "mite";
+  const pillar = kind === "pillar";
+  const emissive = warden
+    ? 0xff2a4a
+    : brute || pillar
+      ? 0xdd2255
+      : spitter
+        ? 0xcc7722
+        : stalker
+          ? 0x88ccff
+          : burrower
+            ? 0xff7a22
+            : mite
+              ? 0xc8ff44
+              : 0x7733cc;
 
   // Skitter: violet crown. Spitter: amber, taller. Brute: blood-red, huge.
   const shardMat = new THREE.MeshStandardMaterial({
@@ -193,14 +242,50 @@ function buildBody(kind: "skitter" | "spitter" | "brute" | "stalker"): THREE.Gro
     group.userData.core = core;
   };
 
-  if (brute) {
+  if (pillar) {
+    // A column of red crystal with a bright core at the top: the Warden's
+    // shield draws on it, and it fires like a spitter
+    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.7, 4.2, 6), shardMat);
+    column.position.y = 2.1;
+    group.add(column);
+    addRoots(0.6, 7, 1.1);
+    addCore(4.3, 1.3);
+    group.userData.muzzle = 4.3;
+  } else if (burrower) {
+    // Low and wide: a ring of blades around a mouth, built for coming up
+    addShardRing(group, shardMat, 7, 0.45, 0.25, { x: 1.2, y: 1.1, z: 1.2 }, 0.9);
+    addRoots(0.5, 8, 1.2);
+    addCore(0.35, 1.2);
+    group.userData.extraWidth = 0.6;
+  } else if (mite) {
+    addShardRing(group, shardMat, 4, 0.12, 0.3, { x: 0.6, y: 0.6, z: 0.6 }, 0.4);
+    addCore(0.18, 0.55);
+    group.scale.setScalar(0.45);
+  } else if (brute) {
     // The skitter crown, monstrous: two staggered rings of thick shards over
     // a heavy root collar, towering over the player.
     addShardRing(group, shardMat, 8, 0.32, 0.4, { x: 1.6, y: 1.7, z: 1.6 }, 0.5);
     addShardRing(group, shardMat, 6, 0.52, 0.22, { x: 0.9, y: 0.8, z: 0.9 }, 0.85, 0.4);
     addRoots(0.55, 9, 1.5);
     addCore(0.5, 1.8);
-    group.scale.setScalar(BRUTE_SCALE);
+    group.scale.setScalar(warden ? WARDEN_SCALE : BRUTE_SCALE);
+    if (warden) {
+      // Its shield while the pillars stand
+      const shield = new THREE.Mesh(
+        new THREE.SphereGeometry(1.25, 24, 16),
+        new THREE.MeshBasicMaterial({
+          color: 0xff8899,
+          transparent: true,
+          opacity: 0.25,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        }),
+      );
+      shield.position.y = 0.6;
+      shield.visible = false;
+      group.add(shield);
+      group.userData.shield = shield;
+    }
   } else if (stalker) {
     // Tall and thin, made of glass: long needles over a narrow core,
     // standing higher than a skitter. Mostly unseen; drawn translucent.
@@ -232,7 +317,7 @@ function buildBody(kind: "skitter" | "spitter" | "brute" | "stalker"): THREE.Gro
   group.userData.shardMat = shardMat;
   group.userData.emissive = emissive;
   // The state machine animates scale relative to this (brutes are 2.6x)
-  group.userData.baseScale = brute ? BRUTE_SCALE : 1;
+  group.userData.baseScale = warden ? WARDEN_SCALE : brute ? BRUTE_SCALE : mite ? 0.45 : 1;
 
   return group;
 }
@@ -308,7 +393,7 @@ function removeBolt(i: number) {
 export function bruteHealth(): number | null {
   for (const e of queries.creatures.entities) {
     const c = e.creature;
-    if (c?.kind === "brute" && c.state !== "dying") return Math.max(0, c.hp / c.maxHp);
+    if ((c?.kind === "brute" || c?.kind === "warden") && c.state !== "dying") return Math.max(0, c.hp / c.maxHp);
   }
   return null;
 }
@@ -332,7 +417,7 @@ let slamRing: THREE.Mesh | null = null;
 const SLAM_LUNGE_DIST = LUNGE_SPEED * 0.7 * LUNGE_TIME; // how far the brute travels before it lands
 const _slamCenter = new THREE.Vector3();
 
-function showSlamRing(center: THREE.Vector3, progress: number) {
+function showSlamRing(center: THREE.Vector3, progress: number, radius = BRUTE_SLAM_RADIUS) {
   if (!slamRing) {
     slamRing = new THREE.Mesh(
       new THREE.RingGeometry(BRUTE_SLAM_RADIUS - 0.35, BRUTE_SLAM_RADIUS, 64),
@@ -352,6 +437,7 @@ function showSlamRing(center: THREE.Vector3, progress: number) {
   const h = getPlanetHeight(up, PLANET_RADIUS);
   slamRing.position.copy(up).multiplyScalar(h + 0.08);
   slamRing.quaternion.setFromUnitVectors(_zAxis, up);
+  slamRing.scale.setScalar(radius / BRUTE_SLAM_RADIUS);
   (slamRing.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.6 * progress;
   if (!slamRing.parent) renderer.scene.add(slamRing);
 }
@@ -470,8 +556,18 @@ export function spawnWave(
 }
 
 /** Damage from the arc cutter. Returns true if this hit killed it. */
-function telegraphFor(kind: string): number {
+function telegraphFor(kind: string, fast = false): number {
+  if (kind === "warden") return fast ? WARDEN_TELEGRAPH_FAST : WARDEN_TELEGRAPH;
   return kind === "brute" ? BRUTE_TELEGRAPH : kind === "stalker" ? STALKER_CLICK : TELEGRAPH_TIME;
+}
+
+/** The big ones: slams, rings, no shove, no fall-back. */
+function heavy(kind: string): boolean {
+  return kind === "brute" || kind === "warden";
+}
+
+function slamRadius(kind: string): number {
+  return kind === "warden" ? WARDEN_SLAM_RADIUS : BRUTE_SLAM_RADIUS;
 }
 
 /**
@@ -515,6 +611,248 @@ function stalkerVisibility(c: NonNullable<Entity["creature"]>, ud: Record<string
   if (ud.shardMat) ud.shardMat.opacity = a;
   if (ud.coreMat) ud.coreMat.opacity = Math.min(1, a * 1.1);
   if (ud.haloMat) ud.haloMat.opacity = a * 0.2;
+}
+
+/** A creature of `kind` coming up at `dir` (spawn helpers share this). */
+function addCreature(kind: Kind, dir: THREE.Vector3, hp: number, speed: number, extra: Partial<NonNullable<Entity["creature"]>> = {}) {
+  const group = buildBody(kind);
+  surfacePlace(group, dir, kind === "burrower" ? 0 : 0.9 * (group.userData.baseScale ?? 1));
+  group.quaternion.setFromUnitVectors(UP, dir);
+  renderer.scene.add(group);
+  return world.add({
+    name: kind,
+    isCreature: true,
+    object3d: group,
+    creature: {
+      kind,
+      hp,
+      maxHp: hp,
+      state: "burrow",
+      stateTime: 0,
+      speed,
+      phase: rand() * Math.PI * 2,
+      hitFlash: 0,
+      ...extra,
+    },
+  });
+}
+
+/** A direction `metres` from `center` at a random bearing. */
+function scatter(center: THREE.Vector3, metres: number): THREE.Vector3 {
+  const c = center.clone().normalize();
+  _axis.set(0, 1, 0);
+  if (Math.abs(c.dot(_axis)) > 0.9) _axis.set(1, 0, 0);
+  const t1 = new THREE.Vector3().crossVectors(c, _axis).normalize();
+  const t2 = new THREE.Vector3().crossVectors(c, t1).normalize();
+  const a = rand() * Math.PI * 2;
+  const arc = metres / PLANET_RADIUS;
+  return c
+    .multiplyScalar(Math.cos(arc))
+    .addScaledVector(t1, Math.sin(arc) * Math.cos(a))
+    .addScaledVector(t2, Math.sin(arc) * Math.sin(a))
+    .normalize();
+}
+
+/** Burrowers start under the ground some way off and come for the player. */
+export function spawnBurrowers(count: number, around: THREE.Vector3) {
+  const n = Math.min(count, Math.max(0, MAX_ALIVE - aliveCreatureCount()));
+  if (n <= 0) return;
+  const waveId = registerWave(n);
+  for (let i = 0; i < n; i++) {
+    const e = addCreature("burrower", scatter(around, 16 + rand() * 6), BURROWER_HP, BURROWER_SPEED, {
+      wave: waveId,
+      engaged: true,
+      lastKnown: { x: around.x, y: around.y, z: around.z },
+    });
+    e.creature!.state = "tunnel";
+    e.object3d!.visible = false;
+  }
+}
+
+/** A cloud of mites: they hiss in from close by and jam the sonar. */
+export function spawnMites(count: number, around: THREE.Vector3) {
+  const n = Math.min(count, Math.max(0, MAX_ALIVE + 6 - aliveCreatureCount()));
+  if (n <= 0) return;
+  const waveId = registerWave(n);
+  const center = scatter(around, 12);
+  for (let i = 0; i < n; i++) {
+    addCreature("mite", scatter(center.clone().multiplyScalar(PLANET_RADIUS), 2 + rand() * 2.5), MITE_HP, MITE_SPEED, {
+      wave: waveId,
+      engaged: true,
+    });
+  }
+  audioManager.playMiteHiss();
+  events.emit("log:message", "MITES — THE SONAR WILL JAM. PULSE THEM (Q)", "danger");
+}
+
+/** The Warden rises at `at`, slowly. */
+export function spawnWarden(at: THREE.Vector3) {
+  addCreature("warden", at.clone().normalize(), WARDEN_HP, WARDEN_SPEED, { engaged: true, phaseReached: 1 });
+  events.emit("log:message", "THE WARDEN", "danger");
+}
+
+/** Three pillars erupt around `center`, each marked on the ground first. */
+function spawnPillars(center: THREE.Vector3) {
+  for (let k = 0; k < 3; k++) {
+    const c = center.clone().normalize();
+    const dir = scatter(c.clone().multiplyScalar(PLANET_RADIUS), 7 + k * 0.4);
+    // Spread them around the arena rather than at random bearings
+    _axis.set(0, 1, 0);
+    const t1 = new THREE.Vector3().crossVectors(c, _axis).normalize();
+    const t2 = new THREE.Vector3().crossVectors(c, t1).normalize();
+    const a = (k / 3) * Math.PI * 2 + rand() * 0.4;
+    dir.copy(c).multiplyScalar(Math.cos(7.5 / PLANET_RADIUS))
+      .addScaledVector(t1, Math.sin(7.5 / PLANET_RADIUS) * Math.cos(a))
+      .addScaledVector(t2, Math.sin(7.5 / PLANET_RADIUS) * Math.sin(a))
+      .normalize();
+    addCreature("pillar", dir, PILLAR_HP, 0, { engaged: true, spitCooldown: 1.5 + k });
+  }
+}
+
+export function wardenAlive(): boolean {
+  return queries.creatures.entities.some((e) => e.creature?.kind === "warden" && e.creature.state !== "dying");
+}
+
+export function wardenShielded(): boolean {
+  return queries.creatures.entities.some((e) => e.creature?.kind === "warden" && !!e.creature.shielded);
+}
+
+/** Mites within `radius` of `at` (they jam the sonar). */
+export function mitesNear(at: THREE.Vector3, radius: number): number {
+  let n = 0;
+  for (const e of queries.creatures.entities) {
+    if (e.creature?.kind === "mite" && e.creature.state !== "dying" && e.object3d!.position.distanceTo(at) < radius) n++;
+  }
+  return n;
+}
+
+/** The Warden's phases: pillars and a shield at two thirds, the storm at one third. */
+function wardenPhases(c: NonNullable<Entity["creature"]>, group: THREE.Group) {
+  const f = c.hp / c.maxHp;
+  if ((c.phaseReached ?? 1) < 2 && f < 0.66) {
+    c.phaseReached = 2;
+    c.shielded = true;
+    c.state = "shielded";
+    c.stateTime = 0;
+    hideSlamRing();
+    spawnPillars(group.position);
+    events.emit("warden:phase", 2);
+    events.emit("log:message", "IT RAISES CRYSTAL PILLARS — BREAK THEM TO DROP ITS SHIELD", "danger");
+    audioManager.playLowOxygenWarning();
+  } else if ((c.phaseReached ?? 1) < 3 && f < 0.33) {
+    c.phaseReached = 3;
+    c.speed = WARDEN_SPEED * 1.3;
+    events.emit("warden:phase", 3);
+  }
+}
+
+// --- Ripples: the ground marker for burrowers and rising pillars ---
+
+let rippleGeo: THREE.RingGeometry | null = null;
+function showRipple(group: THREE.Group, dir: THREE.Vector3, radius: number, speed: number, strength: number) {
+  let ring = group.userData.ripple as THREE.Mesh | undefined;
+  if (!ring) {
+    rippleGeo ??= new THREE.RingGeometry(0.75, 1, 32);
+    ring = new THREE.Mesh(
+      rippleGeo,
+      new THREE.MeshBasicMaterial({
+        color: 0xffb070,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+        fog: false,
+      }),
+    );
+    ring.renderOrder = 5;
+    group.userData.ripple = ring;
+  }
+  if (!ring.parent) renderer.scene.add(ring);
+  const g = getPlanetHeight(dir, PLANET_RADIUS);
+  ring.position.copy(dir).multiplyScalar(g + shelfLift(dir, g) + 0.08);
+  ring.quaternion.setFromUnitVectors(_zAxis, dir);
+  const pulse = 0.5 + 0.5 * Math.sin(speed);
+  ring.scale.setScalar(radius * (0.7 + pulse * 0.5));
+  (ring.material as THREE.MeshBasicMaterial).opacity = Math.min(1, 0.25 + strength * 0.6) * (0.5 + pulse * 0.5);
+}
+
+function hideRipple(group: THREE.Group) {
+  const ring = group.userData.ripple as THREE.Mesh | undefined;
+  if (ring?.parent) renderer.scene.remove(ring);
+}
+
+/** Burrower: tunnel toward the player, tell, erupt, stay up a while, go down. */
+function updateBurrower(
+  c: NonNullable<Entity["creature"]>,
+  group: THREE.Group,
+  dt: number,
+  elapsed: number,
+  playerPos: THREE.Vector3,
+  pc: NonNullable<Entity["playerControl"]>,
+  playing: boolean,
+) {
+  if (c.state === "tunnel") {
+    group.visible = false;
+    if (!playing) return;
+    const target = c.engaged ? playerPos : c.lastKnown;
+    if (target) {
+      _goalDir.set(target.x, target.y, target.z).normalize();
+      stepToward(_dir, _goalDir, (BURROWER_SPEED * dt) / PLANET_RADIUS, 0.3 / PLANET_RADIUS);
+    }
+    surfacePlace(group, _dir);
+    showRipple(group, _dir, 1.3, elapsed * 4, 0.2);
+    // Under the player: lock on and tell
+    if (c.engaged && group.position.distanceTo(playerPos) < 2.2 && c.stateTime > 1.5) {
+      c.state = "telegraph";
+      c.stateTime = 0;
+      const p = group.position;
+      c.tellAt = { x: p.x, y: p.y, z: p.z };
+      audioManager.playBurrowerRumble();
+    }
+    return;
+  }
+  // exposed: up and vulnerable, then back down
+  group.visible = true;
+  surfacePlace(group, _dir);
+  hideRipple(group);
+  const rise = Math.min(1, c.stateTime / 0.25);
+  group.scale.setScalar(rise);
+  if (c.stateTime >= BURROWER_EXPOSED) {
+    c.state = "tunnel";
+    c.stateTime = 0;
+    group.scale.setScalar(1);
+  }
+  void pc;
+}
+
+/** The burrower's tell: the ripple quickens where it will come up. */
+function burrowerTell(c: NonNullable<Entity["creature"]>, group: THREE.Group, elapsed: number, playerPos: THREE.Vector3, pc: NonNullable<Entity["playerControl"]>, playing: boolean) {
+  const t = c.tellAt!;
+  _v2.set(t.x, t.y, t.z);
+  const dir = _v2.clone().normalize();
+  showRipple(group, dir, 1.6 + c.stateTime, elapsed * 22, 1);
+  if (c.stateTime < BURROWER_TELL) return;
+  // Erupt
+  group.position.copy(_v2);
+  group.visible = true;
+  hideRipple(group);
+  events.emit("brute:slam", { x: t.x, y: t.y, z: t.z });
+  if (playing && playerPos.distanceTo(_v2) < BURROWER_HIT_RADIUS) {
+    const before = pc.oxygen;
+    pc.oxygen = Math.max(0, pc.oxygen - BURROWER_DAMAGE * damageMultiplier());
+    events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
+    reportLoss("burrower", before - pc.oxygen);
+    events.emit("o2:delta", pc.oxygen - before);
+    damageFeedback(BURROWER_DAMAGE, _v2, true);
+    // Thrown up into the air
+    const up = playerPos.clone().normalize().multiplyScalar(BURROWER_THROW);
+    pc.velocity = { x: pc.velocity.x + up.x, y: pc.velocity.y + up.y, z: pc.velocity.z + up.z };
+    pc.grounded = false;
+    if (pc.oxygen <= 0) events.emit("game:over", "TAKEN FROM BELOW");
+  }
+  c.state = "exposed";
+  c.stateTime = 0;
 }
 
 /** The storm brings stalkers: they come out of the weather around the player. */
@@ -583,15 +921,17 @@ events.on("scanner:ping", () => {
   }
 });
 
-export function damageCreature(entity: Entity, amount: number): boolean {
+export function damageCreature(entity: Entity, amount: number, force = false): boolean {
   const c = entity.creature;
   if (!c || c.state === "dying") return false;
-  c.hp -= amount;
   c.hitFlash = 0.12;
   c.engaged = true;
+  if (c.shielded && !force) return false; // the pillars hold its shield up
+  if (c.state === "tunnel" && !force) return false; // under the ground
+  c.hp -= amount;
   if (
     c.hp > 0 &&
-    c.kind !== "brute" &&
+    (c.kind === "skitter" || c.kind === "spitter" || c.kind === "stalker") &&
     !c.retreated &&
     c.hp < c.maxHp * RETREAT_AT &&
     (c.state === "hunt" || c.state === "telegraph" || c.state === "windup")
@@ -623,7 +963,8 @@ export function stunCreature(entity: Entity, seconds: number, from: THREE.Vector
   const c = entity.creature;
   const body = entity.object3d;
   if (!c || !body || c.state === "dying" || c.state === "burrow") return false;
-  const brute = c.kind === "brute";
+  if (c.shielded || c.kind === "pillar") return false; // rooted
+  const brute = heavy(c.kind);
   c.state = "stunned";
   c.stateTime = 0;
   c.stunFor = brute ? seconds * 0.5 : seconds;
@@ -697,13 +1038,40 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
     switch (c.state) {
       case "burrow": {
         // Rise out of the ground (the brute takes its time — let it loom)
-        const burrowTime = c.kind === "brute" ? 2.4 : BURROW_TIME;
+        const burrowTime = heavy(c.kind) ? 2.4 : c.kind === "pillar" ? PILLAR_RISE : BURROW_TIME;
+        if (c.kind === "pillar") showRipple(group as THREE.Group, _dir, 1.6, c.stateTime * 10, 0.5 + c.stateTime);
         const depth = 0.9 * (ud.baseScale ?? 1);
         const p = Math.min(1, c.stateTime / burrowTime);
         surfacePlace(group as THREE.Group, _dir, depth * (1 - p));
         if (p >= 1) {
           c.state = "hunt";
           c.stateTime = 0;
+          hideRipple(group as THREE.Group);
+          if (c.kind === "pillar") events.emit("brute:slam", { x: group.position.x, y: group.position.y, z: group.position.z });
+        }
+        break;
+      }
+
+      case "tunnel":
+      case "exposed": {
+        updateBurrower(c, group as THREE.Group, dt, elapsed, playerPos, player.playerControl, playing);
+        break;
+      }
+
+      case "shielded": {
+        // Rooted behind its pillars; the shield drops when the last one breaks
+        surfacePlace(group as THREE.Group, _dir);
+        const shield = ud.shield as THREE.Mesh | undefined;
+        if (shield) {
+          shield.visible = true;
+          (shield.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.abs(Math.sin(elapsed * 3)) * 0.15;
+        }
+        if (!queries.creatures.entities.some((e) => e.creature?.kind === "pillar" && e.creature.state !== "dying")) {
+          c.shielded = false;
+          if (shield) shield.visible = false;
+          c.state = "hunt";
+          c.stateTime = 0;
+          events.emit("log:message", "THE SHIELD BREAKS — CUT INTO IT", "success");
         }
         break;
       }
@@ -714,28 +1082,47 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           stalk(c, group as THREE.Group, dt, playerPos, distToPlayer);
           break;
         }
+        if (c.kind === "burrower") {
+          // Back under (after a stun or a fall-back)
+          c.state = "tunnel";
+          c.stateTime = 0;
+          break;
+        }
+        if (c.kind === "mite") {
+          // Straight at the player, jittering: a cloud, not a formation
+          _goalDir.copy(playerPos).normalize();
+          stepToward(_dir, _goalDir, (MITE_SPEED * dt) / PLANET_RADIUS, 0.5 / PLANET_RADIUS);
+          _dir.x += Math.sin(elapsed * 11 + c.phase) * 0.00012;
+          _dir.z += Math.cos(elapsed * 13 + c.phase) * 0.00012;
+          _dir.normalize();
+          surfacePlace(group as THREE.Group, _dir);
+          group.position.addScaledVector(_dir, Math.abs(Math.sin(elapsed * 17 + c.phase)) * 0.1);
+          break;
+        }
+        if (c.kind === "warden") wardenPhases(c, group as THREE.Group);
+        if (c.state !== "hunt") break;
         c.spitCooldown = Math.max(0, (c.spitCooldown ?? 0) - dt);
 
         // Head for the wave director's goal (a ring slot, a perch, the
         // player for an attacker, or where it last knew the player to be)
         // along the great circle — surface-locked movement.
-        if (c.goal) {
+        if (c.goal && c.kind !== "pillar") {
           _goalDir.set(c.goal.x, c.goal.y, c.goal.z).normalize();
           stepToward(_dir, _goalDir, (c.speed * dt) / PLANET_RADIUS);
         }
         surfacePlace(group as THREE.Group, _dir);
-        // Skitter bob
-        group.position.addScaledVector(_dir, Math.abs(Math.sin(elapsed * 9 + c.phase)) * 0.16);
+        // Skitter bob (pillars stand still)
+        if (c.kind !== "pillar") group.position.addScaledVector(_dir, Math.abs(Math.sin(elapsed * 9 + c.phase)) * 0.16);
 
         if (!c.engaged) break;
-        if (c.kind === "spitter") {
-          if (distToPlayer < SPITTER_RANGE + 8 && c.spitCooldown <= 0) {
+        if (c.kind === "spitter" || c.kind === "pillar") {
+          if (distToPlayer < SPITTER_RANGE + (c.kind === "pillar" ? 16 : 8) && c.spitCooldown <= 0) {
             c.state = "windup";
             c.stateTime = 0;
           }
         } else if (
-          (c.kind === "brute" || c.token) &&
-          distToPlayer < (c.kind === "brute" ? BRUTE_SLAM_RANGE : LUNGE_RANGE)
+          (heavy(c.kind) || c.token) &&
+          distToPlayer < (c.kind === "warden" ? WARDEN_SLAM_RANGE : c.kind === "brute" ? BRUTE_SLAM_RANGE : LUNGE_RANGE)
         ) {
           c.state = "telegraph";
           c.stateTime = 0;
@@ -756,11 +1143,11 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           ud.coreMat.emissiveIntensity = 2.4 + (c.stateTime / SPITTER_WINDUP) * 5;
         }
         if (c.stateTime >= SPITTER_WINDUP) {
-          const from = group.position.clone().addScaledVector(_dir, 0.9);
+          const from = group.position.clone().addScaledVector(_dir, ud.muzzle ?? 0.9);
           const target = playerPos.clone().addScaledVector(_playerDir, 1.2);
           if (playing) fireBolt(from, target);
-          c.spitCooldown = SPITTER_COOLDOWN;
-          onSpitterFired(c, rand); // move to a new perch before the next shot
+          c.spitCooldown = c.kind === "pillar" ? PILLAR_COOLDOWN : SPITTER_COOLDOWN;
+          if (c.kind === "spitter") onSpitterFired(c, rand); // move to a new perch before the next shot
           c.state = "hunt";
           c.stateTime = 0;
         }
@@ -786,7 +1173,9 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         // Dazed by the pulse: core gutters, no attacks
         if (ud.coreMat) ud.coreMat.emissiveIntensity = 0.5 + Math.abs(Math.sin(elapsed * 23)) * 0.8;
         surfacePlace(group as THREE.Group, _dir);
-        if (c.kind === "brute") hideSlamRing();
+        if (heavy(c.kind)) hideSlamRing();
+        group.visible = true; // a stunned burrower is forced up
+        hideRipple(group as THREE.Group);
         if (c.stateTime >= (c.stunFor ?? 1.5)) {
           c.state = "hunt";
           c.stateTime = 0;
@@ -795,13 +1184,17 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       }
 
       case "telegraph": {
+        if (c.kind === "burrower") {
+          burrowerTell(c, group as THREE.Group, elapsed, playerPos, player.playerControl, playing);
+          break;
+        }
         // Wind up: crouch and flare. This is the dodge window.
-        const telegraphTime = telegraphFor(c.kind);
-        if (c.kind === "brute") {
+        const telegraphTime = telegraphFor(c.kind, (c.phaseReached ?? 1) >= 3);
+        if (heavy(c.kind)) {
           // Mark where the slam will land: a lunge's length toward the player
           const toPlayer = playerPos.clone().sub(group.position);
           const reach = Math.min(SLAM_LUNGE_DIST, toPlayer.length());
-          showSlamRing(group.position.clone().addScaledVector(toPlayer.normalize(), reach), c.stateTime / telegraphTime);
+          showSlamRing(group.position.clone().addScaledVector(toPlayer.normalize(), reach), c.stateTime / telegraphTime, slamRadius(c.kind));
         }
         if (c.stateTime >= telegraphTime) {
           c.state = "lunge";
@@ -813,11 +1206,11 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       }
 
       case "lunge": {
-        const lungeSpeed = c.kind === "brute" ? LUNGE_SPEED * 0.7 : LUNGE_SPEED;
-        if (c.kind === "brute" && c.lungeDir && c.stateTime <= dt * 1.5) {
+        const lungeSpeed = heavy(c.kind) ? LUNGE_SPEED * 0.7 : LUNGE_SPEED;
+        if (heavy(c.kind) && c.lungeDir && c.stateTime <= dt * 1.5) {
           // Committed: the ring locks where it will land
           _fwd.set(c.lungeDir.x, c.lungeDir.y, c.lungeDir.z);
-          showSlamRing(group.position.clone().addScaledVector(_fwd, SLAM_LUNGE_DIST), 1);
+          showSlamRing(group.position.clone().addScaledVector(_fwd, SLAM_LUNGE_DIST), 1, slamRadius(c.kind));
         }
         if (c.lungeDir) {
           group.position.addScaledVector(
@@ -831,20 +1224,22 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         if (c.stateTime >= LUNGE_TIME) {
           // Brute slam lands as an AoE — being inside the radius when it
           // hits the ground is the mistake the telegraph warned about
-          if (c.kind === "brute") {
+          if (heavy(c.kind)) {
             const p = group.position;
             events.emit("brute:slam", { x: p.x, y: p.y, z: p.z });
             hideSlamRing();
           }
-          if (c.kind === "brute" && playing && distToPlayer < BRUTE_SLAM_RADIUS) {
+          if (heavy(c.kind) && playing && distToPlayer < slamRadius(c.kind)) {
+            const slamDamage = c.kind === "warden" ? WARDEN_SLAM_DAMAGE : BRUTE_SLAM_DAMAGE;
             const pc = player.playerControl;
             const before = pc.oxygen;
-            pc.oxygen = Math.max(0, pc.oxygen - BRUTE_SLAM_DAMAGE * damageMultiplier());
+            pc.oxygen = Math.max(0, pc.oxygen - slamDamage * damageMultiplier());
             events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
             reportLoss("slam", before - pc.oxygen);
             events.emit("o2:delta", pc.oxygen - before);
-            damageFeedback(BRUTE_SLAM_DAMAGE, group.position, true);
-            if (pc.oxygen <= 0) events.emit("game:over", "CRUSHED BY THE SCAR'S GUARDIAN");
+            damageFeedback(slamDamage, group.position, true);
+            if (pc.oxygen <= 0)
+              events.emit("game:over", c.kind === "warden" ? "THE WARDEN CRUSHED YOU" : "CRUSHED BY THE SCAR'S GUARDIAN");
           }
           if (c.kind === "stalker") {
             if (playing && distToPlayer < STALKER_HIT_RADIUS) {
@@ -870,7 +1265,9 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       }
 
       case "dying": {
-        if (c.kind === "brute") hideSlamRing();
+        if (heavy(c.kind)) hideSlamRing();
+        hideRipple(group as THREE.Group);
+        group.visible = true;
         // Shatter: fly apart and shrink
         const base = ud.baseScale ?? 1;
         const p = Math.min(1, c.stateTime / DIE_TIME);
@@ -883,7 +1280,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         if (p >= 1) {
           // Death pays out: O₂ shards where it fell (a brute pays triple);
           // one that sinks back into the rock at the storm's end does not
-          const drops = c.vanish ? 0 : c.kind === "brute" ? 3 : 1;
+          const drops = c.vanish || c.kind === "mite" ? 0 : c.kind === "warden" ? 6 : heavy(c.kind) ? 3 : 1;
           for (let k = 0; k < drops; k++) {
             const off = new THREE.Vector3(
               Math.sin(k * 2.1) * 1.2,
@@ -914,7 +1311,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       // Telegraph crouch (relative to the kind's base scale)
       const base = ud.baseScale ?? 1;
       if (c.state === "telegraph") {
-        const telegraphTime = telegraphFor(c.kind);
+        const telegraphTime = telegraphFor(c.kind, (c.phaseReached ?? 1) >= 3);
         const s = 1 - 0.25 * Math.sin((c.stateTime / telegraphTime) * Math.PI);
         group.scale.set(1.15 * base, s * base, 1.15 * base);
       } else {
@@ -929,16 +1326,19 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       playing &&
       c.engaged &&
       c.kind !== "stalker" &&
+      c.kind !== "burrower" &&
+      c.kind !== "pillar" &&
       (c.state === "hunt" || c.state === "lunge" || c.state === "telegraph") &&
       distToPlayer < DRAIN_RANGE * (ud.baseScale ?? 1)
     ) {
       const pc = player.playerControl;
       const before = pc.oxygen;
-      pc.oxygen = Math.max(0, pc.oxygen - DRAIN_RATE * damageMultiplier() * dt);
+      const rate = c.kind === "mite" ? MITE_DRAIN : DRAIN_RATE;
+      pc.oxygen = Math.max(0, pc.oxygen - rate * damageMultiplier() * dt);
       events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
-      reportRate("contact", DRAIN_RATE * damageMultiplier());
+      reportRate("contact", rate * damageMultiplier());
       reportLoss("contact", before - pc.oxygen);
-      damageFeedback(DRAIN_RATE * dt, group.position);
+      damageFeedback(rate * dt, group.position);
       if (pc.oxygen <= 0) {
         events.emit("game:over", "SUIT BREACHED BY STORM-SPAWN");
       }

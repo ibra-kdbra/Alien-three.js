@@ -83,7 +83,7 @@ export const CHAPTER_2: Chapter = {
           kind: "reach",
           id: "station",
           target: { kind: "site", id: "station" },
-          radius: 9,
+          radius: 10, // anywhere on the deck
           text: "CLIMB TO THE RIM STATION",
           marker: { label: "RIM STATION", className: "waypoint-beacon" },
           announce: ["THE STATION IS ON THE SHELF — TETHER UP", "info"],
@@ -195,6 +195,7 @@ export const CHAPTER_2: Chapter = {
     launch: false,
     band: { eyebrow: "RIM STATION · ONLINE", title: "THE STORM PASSES" },
     title: "STATION RESTORED",
+    next: "into-the-scar",
     headline: "The rim station is alive again: power, air, and a lab full of Sol's answers.",
     epitaph: "Her last entry ends at the lab door. The beacon in the Scar is still transmitting.",
     transmission: {

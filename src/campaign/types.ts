@@ -79,6 +79,8 @@ interface ObjectiveBase {
   announce?: LogLine;
   /** Sound the suit alarm with the announcement. */
   alarm?: boolean;
+  /** Creatures that come for the player when the objective starts. */
+  ambush?: { burrowers?: number; mites?: number; skitters?: number; spitters?: number };
   onComplete?: Outcome;
 }
 
@@ -157,12 +159,33 @@ export interface SurviveObjective extends ObjectiveBase {
   };
 }
 
+/**
+ * Read a memory crystal: a sonar ping within `radius` of it replays the
+ * crew's last moments there, as a ghost that walks to `ghostTo`.
+ */
+export interface EchoObjective extends ObjectiveBase {
+  kind: "echo";
+  target: TargetRef;
+  radius: number;
+  /** Where the ghost goes: a site id (the way on). */
+  ghostTo?: string;
+}
+
+/** A boss fight: it rises at the target and the objective ends when it dies. */
+export interface BossObjective extends ObjectiveBase {
+  kind: "boss";
+  target: TargetRef;
+  boss: "warden";
+}
+
 export type Objective =
   | ReachObjective
   | RelayObjective
   | EvacuateObjective
   | ActivateObjective
-  | SurviveObjective;
+  | SurviveObjective
+  | EchoObjective
+  | BossObjective;
 
 export interface Act {
   card: ActCard;
@@ -183,15 +206,22 @@ export interface DataPad {
 /** A chapter set piece placed in the world (src/ecs/factories/SiteFactory.ts). */
 export interface Site {
   id: string;
-  kind: "lander" | "shelf" | "console";
+  kind: "lander" | "shelf" | "console" | "ledge" | "echo" | "beacon" | "forest";
   /** Surface direction. Consoles sit on their shelf's deck. */
   dir: THREE.Vector3;
   /** Consoles: what the machine is ("GENERATOR"). */
   label?: string;
   /** Consoles: the shelf they stand on. */
   on?: string;
-  /** Consoles: metres from the shelf's centre, along its local east/north. */
+  /** Metres from `dir` (or a console's shelf centre) along local east/north. */
   offset?: [number, number];
+  /** Ledges: metres below the pit's rim. */
+  depth?: number;
+  /** Echo crystals: Renn himself, fused into the column. */
+  fused?: boolean;
+  /** Forests: how many crystals, over what radius (metres). */
+  count?: number;
+  radius?: number;
 }
 
 export interface Chapter {
@@ -208,6 +238,14 @@ export interface Chapter {
     sites?: Site[];
     /** The relay network is already online (a later chapter). */
     relaysOnline?: boolean;
+    /** A sinkhole carved into the terrain for this chapter (metres). */
+    pit?: { dir: THREE.Vector3; top: number; floor: number; depth: number };
+    /** Where a fresh run starts: a site id (default: the dropship pad). */
+    start?: string;
+    /** Machines already brought back (consoles shown online). */
+    restored?: string[];
+    /** A site that refills the suit from the start. */
+    refuge?: string;
   };
   acts: Act[];
   /** The debrief once the chapter is won. */

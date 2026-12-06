@@ -24,6 +24,9 @@ const REASON: Record<string, string> = {
   "CRUSHED BY THE SCAR'S GUARDIAN": "The Scar's guardian crushed you.",
   "THE STORM CLOSED IN": "The storm closed in before you reached the dropship.",
   "TAKEN BY A STALKER IN THE STORM": "A stalker found you in the storm.",
+  "THE FALL CRACKED THE SUIT": "The fall cracked your suit.",
+  "TAKEN FROM BELOW": "A burrower came up under you.",
+  "THE WARDEN CRUSHED YOU": "The Warden crushed you.",
 };
 
 const CAUSE_NAME: Record<O2Cause, string> = {
@@ -34,6 +37,8 @@ const CAUSE_NAME: Record<O2Cause, string> = {
   bolt: "spitter bolts",
   slam: "the guardian's slam",
   stalker: "stalker strikes",
+  fall: "hard landings",
+  burrower: "burrowers",
   uplink: "",
 };
 
@@ -43,6 +48,12 @@ function tipFor(reason: string, top: O2Cause | undefined): string {
       return "Sprint the open ground and use the jetpack over ridges. The dropship pad refills your O₂ the moment you reach it.";
     case "CRUSHED BY THE SCAR'S GUARDIAN":
       return "The guardian crouches before it slams. Back out of reach when it winds up, then cut into it.";
+    case "THE FALL CRACKED THE SUIT":
+      return "Falls past about 15 m crack the suit. Hold Space while falling: the jetpack brakes the drop. Go down ledge by ledge.";
+    case "TAKEN FROM BELOW":
+      return "A ripple in the ground means a burrower is under it. Keep moving when the ground shivers, then shoot it while it's up.";
+    case "THE WARDEN CRUSHED YOU":
+      return "Every Warden attack marks the ground first. Leave the red ring; break the crystal pillars to drop its shield.";
     case "TAKEN BY A STALKER IN THE STORM":
       return "Stalkers can't be seen while still. Listen for the clicks, then move; a sonar ping (F) or a pulse shows them, and the station deck refills your suit.";
     case "SUIT BREACHED BY STORM-SPAWN":

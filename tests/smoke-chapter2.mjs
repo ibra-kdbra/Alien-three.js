@@ -117,7 +117,19 @@ const anchor = await ev(() => window.__astra.sitePos("station:anchor0"));
 const caught = await ev((a) => window.__astra.tetherAt(a), anchor);
 if (caught !== "anchor") throw new Error(`tether at the anchor caught: ${caught}`);
 await shot("c2-tether");
-await untilSim(objective(), "on the deck", 10, "generator");
+await untilSim(objective(), "on the deck", 10, "generator").catch(async (e) => {
+  const why = await ev(async () => {
+    const p = window.__astra.getPlayerState().position;
+    const st = await window.__astra.sitePos("station");
+    return {
+      r: Math.hypot(p.x, p.y, p.z).toFixed(1),
+      deckR: Math.hypot(st.x, st.y, st.z).toFixed(1),
+      fromStation: Math.hypot(p.x - st.x, p.y - st.y, p.z - st.z).toFixed(1),
+      tether: await window.__astra.tetherState(),
+    };
+  });
+  throw new Error(`${e.message}: ${JSON.stringify(why)}`);
+});
 const topR = await ev(() => {
   const p = window.__astra.getPlayerState().position;
   return Math.hypot(p.x, p.y, p.z);
@@ -185,9 +197,10 @@ await waitFor(page, () => window.__astra.getPlayerState().phase === "won", "chap
 await waitFor(page, () => !document.getElementById("btn-replay").disabled, "debrief", 60000);
 const debrief = await ev(() => ({
   tx: document.getElementById("win-tx-header").textContent,
-  next: document.getElementById("btn-next").hidden,
+  next: document.getElementById("btn-next").hidden ? null : document.getElementById("btn-next").textContent,
 }));
 if (!debrief.tx.includes("DOOR RECORD")) throw new Error(`debrief transmission: ${debrief.tx}`);
+if (debrief.next !== "CONTINUE · CHAPTER 3") throw new Error(`debrief does not offer Chapter 3: ${debrief.next}`);
 await shot("c2-debrief");
 log(`WON — the storm passes; debrief "${debrief.tx}"`);
 
