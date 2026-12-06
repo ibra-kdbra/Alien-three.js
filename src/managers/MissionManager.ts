@@ -4,20 +4,31 @@ import { gameState } from "../core/GameState";
 import { queries } from "../ecs/World";
 import { renderer } from "../core/Renderer";
 import { audioManager } from "./AudioManager";
-import { evacSecondsTotal } from "../core/GameSettings";
+import { evacSecondsTotal, gameSettings } from "../core/GameSettings";
 import { cachePosition } from "../ecs/factories/CacheFactory";
-import { spawnWave, clearCreatures } from "../ecs/systems/CreatureSystem";
+import {
+  spawnWave,
+  spawnBrute,
+  spawnStalkers,
+  dissolveStalkers,
+  clearCreatures,
+  aliveCreatureCount,
+} from "../ecs/systems/CreatureSystem";
+import { sitePosition, setConsoleState, markConsolesOnline } from "../ecs/factories/SiteFactory";
 import { restoreBeacons } from "../ecs/systems/BeaconSystem";
 import { BEACON_DIRECTIONS } from "../ecs/factories/BeaconFactory";
 import { getPlanetHeight } from "../ecs/factories/PlanetFactory";
 import { snapTransform } from "../ecs/systems/PhysicsSystem";
-import { activeChapter, describeProgress, fillCounts, flattenObjectives } from "../campaign";
+import { activeChapter, chapterById, describeProgress, fillCounts, flattenObjectives } from "../campaign";
 import type {
+  ActivateObjective,
   EvacuateObjective,
+  SurviveObjective,
   LogLine,
   Objective,
   Outcome,
   TargetRef,
+  TransmissionLine,
   WaveSpec,
 } from "../campaign/types";
 import { transmissions } from "./TransmissionManager";
@@ -66,7 +77,20 @@ export const missionState = {
   evacActive: false,
   evacRemaining: firstEvac?.seconds ?? 0,
   evacTotal: firstEvac?.seconds ?? 0,
+  /** The storm is up (evacuation or a survive objective): stalkers hunt, sight drops. */
+  stormActive: false,
+  /** The dropship takes the player aboard (only while evacuating to it). */
+  extractionOpen: false,
+  /** A safe hub that refills the suit (a site position), once restored. */
+  refuge: null as THREE.Vector3 | null,
+  /** A machine being brought back: progress 0–1 and its fight. */
+  boot: null as { label: string; progress: number } | null,
 };
+
+const REFUGE_RADIUS = 13;
+export function refugeRadius() {
+  return REFUGE_RADIUS;
+}
 
 /** What the objective banner shows (src/ui/Hud.ts). */
 export interface HudObjective {
@@ -75,7 +99,9 @@ export interface HudObjective {
   kind: Objective["kind"] | null;
   /** One entry per relay in the chapter: online or not. */
   relays: boolean[];
-  evac: { remaining: number; total: number } | null;
+  evac: { remaining: number; total: number; label: string } | null;
+  /** A machine booting: the banner's eyebrow during its fight. */
+  boot: { label: string; progress: number } | null;
 }
 
 /** The end of a won chapter, for the debrief. */
@@ -88,6 +114,11 @@ export interface ChapterResult {
   padsTotal: number;
   /** Best time before this run (undefined on a first win). */
   previousBest?: number;
+  transmission?: TransmissionLine;
+  /** The next chapter, if the debrief should offer it. */
+  next?: { id: string; number: number; title: string };
+  band?: { eyebrow: string; title: string };
+  title?: string;
 }
 
 export interface MissionTarget {
@@ -119,6 +150,10 @@ function resolveTarget(ref: TargetRef, out: THREE.Vector3): THREE.Vector3 | null
       if (!d?.object3d || d.dropship?.activated) return null;
       return out.copy(d.object3d.position);
     }
+    case "site": {
+      const at = sitePosition(ref.id);
+      return at ? out.copy(at) : null;
+    }
   }
 }
 
@@ -127,6 +162,7 @@ function targetDirection(objective: Objective): THREE.Vector3 | null {
   if (objective.kind === "relay") return BEACON_DIRECTIONS[objective.relay]?.clone() ?? null;
   if (objective.target.kind === "cache") return cachePosition.clone().normalize();
   if (objective.target.kind === "relay") return BEACON_DIRECTIONS[objective.target.index]?.clone() ?? null;
+  if (objective.target.kind === "site") return sitePosition(objective.target.id)?.clone() ?? null;
   return null;
 }
 
@@ -160,6 +196,8 @@ class MissionManager {
   private ended = false;
   private evacSpawnTimer = 0;
   private evacPackCounter = 0;
+  private bootStarted = false;
+  private bootTime = 0;
 
   constructor() {
     this.buildDOM();
@@ -167,6 +205,7 @@ class MissionManager {
     events.on("game:start", (opts) => {
       const resume = !!opts?.resume && saves.hasProgress(chapter.id);
       if (!resume) saves.clearCheckpoint(); // a new run is a fresh story
+      if (chapter.world.relaysOnline) restoreBeacons(BEACON_DIRECTIONS.map((_, i) => i));
       window.setTimeout(() => {
         if (resume) this.restoreFromCheckpoint();
         else this.startAct(0);
@@ -251,6 +290,8 @@ class MissionManager {
     if (objective?.kind === "evacuate" && missionState.evacActive) {
       if (this.updateEvacuation(objective, dt, playerPos)) return;
     }
+    if (objective?.kind === "activate" && !this.status[objective.id]) this.updateActivate(objective, dt, playerPos);
+    if (objective?.kind === "survive" && missionState.stormActive) this.updateSurvive(objective, dt, playerPos);
 
   }
 
@@ -297,7 +338,11 @@ class MissionManager {
   /** Play the next open objective now, or after its act card. */
   private next() {
     const i = this.firstOpen();
-    if (i < 0) return; // the chapter ends with mission:complete
+    if (i < 0) {
+      // A chapter that doesn't end aboard the dropship ends here
+      if (!steps.some((s) => s.objective.kind === "evacuate")) events.emit("mission:complete");
+      return;
+    }
     const act = steps[i].act;
     if (act === missionState.actIndex) {
       if (this.active !== i) this.activate(i);
@@ -341,8 +386,20 @@ class MissionManager {
     missionState.objectiveId = objective.id;
     this.syncState();
 
+    missionState.boot = null;
+    this.bootStarted = false;
+    this.bootTime = 0;
+    if (objective.kind === "survive") {
+      missionState.stormActive = true;
+      missionState.evacTotal = gameSettings.assist ? Math.max(30, objective.seconds - 20) : objective.seconds;
+      missionState.evacRemaining = missionState.evacTotal;
+      this.evacSpawnTimer = objective.packs.firstAfter;
+      this.warned.clear();
+    }
     if (objective.kind === "evacuate") {
       missionState.evacActive = true;
+      missionState.stormActive = true;
+      missionState.extractionOpen = objective.target.kind === "dropship";
       missionState.evacTotal = evacSecondsTotal(objective.seconds); // assist grants +60s
       missionState.evacRemaining = missionState.evacTotal;
       this.evacSpawnTimer = objective.pursuit.firstAfter;
@@ -366,6 +423,9 @@ class MissionManager {
       events.emit("log:message", "ARC CUTTER SALVAGED", "success");
       events.emit("codex:unlock", "cutter");
     }
+    if (pc && outcome.grantTether) pc.hasTether = true;
+    for (const id of outcome.codex ?? []) events.emit("codex:unlock", id);
+    if (outcome.refuge) missionState.refuge = sitePosition(outcome.refuge)?.clone() ?? null;
     for (const line of outcome.logs ?? []) this.log(line);
   }
 
@@ -389,12 +449,7 @@ class MissionManager {
   private updateEvacuation(objective: EvacuateObjective, dt: number, playerPos: THREE.Vector3) {
     missionState.evacRemaining = Math.max(0, missionState.evacRemaining - dt);
 
-    const progress = 1 - missionState.evacRemaining / missionState.evacTotal;
-    const fog = renderer.scene.fog as THREE.FogExp2 | null;
-    if (fog) {
-      fog.density = EVAC_FOG_BASE + progress * (EVAC_FOG_STORM - EVAC_FOG_BASE);
-      fog.color.copy(BASE_FOG_COLOR).lerp(STORM_FOG_COLOR, progress);
-    }
+    stormFog(1 - missionState.evacRemaining / missionState.evacTotal);
 
     for (const w of objective.warnings) {
       if (missionState.evacRemaining <= w && !this.warned.has(w)) {
@@ -424,6 +479,68 @@ class MissionManager {
     return false;
   }
 
+  /** A machine boots while the player stands at it; its wave must die. */
+  private updateActivate(objective: ActivateObjective, dt: number, playerPos: THREE.Vector3) {
+    const at = resolveTarget(objective.target, _reach);
+    if (!at) return;
+    const near = playerPos.distanceTo(at) < objective.radius;
+    if (!this.bootStarted) {
+      if (!near) return;
+      this.bootStarted = true;
+      const w = objective.wave;
+      if (w) {
+        // The hum goes down through the rock and the planet answers. They
+        // come up around the machine's foundations and climb.
+        const target = objective.target;
+        const site = target.kind === "site" ? chapter.world.sites?.find((x) => x.id === target.id) : undefined;
+        const base = site?.on ? sitePosition(site.on) : null;
+        const around = (base ?? at).clone();
+        spawnWave(w.count, around, w.spitters);
+        if (w.brute) spawnBrute(around);
+        this.log([objective.bootLabel, "warn"]); // the surfacing warning follows
+        audioManager.playLowOxygenWarning();
+      } else {
+        this.log([objective.bootLabel, "info"]);
+      }
+      missionState.boot = { label: objective.bootLabel, progress: 0 };
+    }
+    // Progress only while someone stands at the console
+    if (near) this.bootTime = Math.min(objective.seconds, this.bootTime + dt);
+    const progress = this.bootTime / objective.seconds;
+    if (missionState.boot) missionState.boot.progress = progress;
+    const id = objective.target.kind === "site" ? objective.target.id : "";
+    setConsoleState(id, progress, false);
+    if (progress >= 1 && aliveCreatureCount() === 0) {
+      setConsoleState(id, 1, true);
+      missionState.boot = null;
+      this.complete(this.active);
+    }
+  }
+
+  /** Hold out: the storm thickens and thins, stalkers and packs come. */
+  private updateSurvive(objective: SurviveObjective, dt: number, playerPos: THREE.Vector3) {
+    missionState.evacRemaining = Math.max(0, missionState.evacRemaining - dt);
+    const t = 1 - missionState.evacRemaining / missionState.evacTotal;
+    // Rolls in over the first tenth, clears over the last
+    stormFog(Math.min(1, t / 0.1, (1 - t) / 0.1 + 0.15));
+
+    if (missionState.evacRemaining <= 0) {
+      missionState.stormActive = false;
+      dissolveStalkers();
+      stormFog(0);
+      this.log(["THE STORM PASSES — THEY SINK BACK INTO THE ROCK", "success"]);
+      this.complete(this.active);
+      return;
+    }
+    this.evacSpawnTimer -= dt;
+    if (this.evacSpawnTimer <= 0 && missionState.evacRemaining > 8) {
+      const p = objective.packs;
+      this.evacSpawnTimer = p.every;
+      spawnStalkers(p.stalkers, playerPos);
+      if (p.skitters) spawnWave(p.skitters, playerPos, 0, { behind: true });
+    }
+  }
+
   // --- Checkpoints ---
 
   private restoreFromCheckpoint() {
@@ -437,30 +554,39 @@ class MissionManager {
 
     // Fast-forward what finished objectives left in the world: relays
     // online (no waves, no logs, no O₂), the cutter back in hand
-    const relays: number[] = [];
+    const relays: number[] = chapter.world.relaysOnline ? BEACON_DIRECTIONS.map((_, i) => i) : [];
+    const machines: string[] = [];
     let cutter = false;
+    let tether = false;
     let last: Objective | null = null;
     for (const { objective } of steps) {
       if (this.status[objective.id] !== "done") continue;
       if (objective.kind === "relay") relays.push(objective.relay);
+      if (objective.kind === "activate" && objective.target.kind === "site") machines.push(objective.target.id);
       if (objective.onComplete?.grantCutter) cutter = true;
+      if (objective.onComplete?.grantTether) tether = true;
+      if (objective.onComplete?.refuge) missionState.refuge = sitePosition(objective.onComplete.refuge)?.clone() ?? null;
       last = objective;
     }
     restoreBeacons(relays);
+    markConsolesOnline(machines);
     this.syncState();
 
     const player = queries.player.first;
     if (player?.playerControl) {
       const pc = player.playerControl;
       if (cutter) pc.hasCutter = true;
+      if (tether) pc.hasTether = true;
       pc.oxygen = pc.maxOxygen;
       events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
     }
 
     // Stand where the last finished objective was
     const dir = last ? targetDirection(last) : null;
+    // A site stands where it stands (a deck is not the ground under it)
+    const siteAt = last && last.kind !== "relay" && last.target.kind === "site" ? sitePosition(last.target.id) : null;
     if (dir && player?.rigidBody && player.playerControl) {
-      const pos = dir.multiplyScalar(getPlanetHeight(dir, PLANET_RADIUS) + 1.5);
+      const pos = siteAt ? siteAt.clone() : dir.multiplyScalar(getPlanetHeight(dir, PLANET_RADIUS) + 1.5);
       player.rigidBody.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
       player.playerControl.velocity = { x: 0, y: 0, z: 0 };
       // Snap the visual/interp position too: with every relay marked online,
@@ -488,7 +614,13 @@ class MissionManager {
       stats: { ...this.stats },
       padsTotal: chapter.world.dataPads.length,
       previousBest,
+      transmission: chapter.ending.transmission,
+      band: chapter.ending.band,
+      title: chapter.ending.title,
     };
+    const next = chapter.ending.next ? chapterById(chapter.ending.next) : undefined;
+    if (next) this.result.next = { id: next.id, number: next.number, title: next.title };
+    if (chapter.ending.transmission) saves.addJournal(chapter.ending.transmission);
   }
 
   /** The won chapter's debrief (null until the chapter is won). */
@@ -499,7 +631,9 @@ class MissionManager {
     if (missionState.actIndex < 0) return null;
     const act = chapter.acts[missionState.actIndex];
     const objective = this.current;
-    const evacOn = objective?.kind === "evacuate" && missionState.evacActive;
+    const evacOn =
+      (objective?.kind === "evacuate" && missionState.evacActive) ||
+      (objective?.kind === "survive" && missionState.stormActive);
     return {
       eyebrow: `${act.card.num} · ${act.card.title}`,
       text: objective ? fill(objective.text, objective) : "",
@@ -507,7 +641,14 @@ class MissionManager {
       relays: steps
         .filter((s) => s.objective.kind === "relay")
         .map((s) => this.status[s.objective.id] === "done"),
-      evac: evacOn ? { remaining: missionState.evacRemaining, total: missionState.evacTotal } : null,
+      evac: evacOn
+        ? {
+            remaining: missionState.evacRemaining,
+            total: missionState.evacTotal,
+            label: objective?.kind === "survive" ? "STORM · HOLD ON" : "STORM WALL",
+          }
+        : null,
+      boot: missionState.boot,
     };
   }
 
@@ -537,6 +678,15 @@ class MissionManager {
 }
 
 const _reach = new THREE.Vector3();
+
+/** Storm weather at strength 0–1: fog closes in and goes cold. */
+function stormFog(strength: number) {
+  const fog = renderer.scene.fog as THREE.FogExp2 | null;
+  if (!fog) return;
+  const k = THREE.MathUtils.clamp(strength, 0, 1);
+  fog.density = EVAC_FOG_BASE + k * (EVAC_FOG_STORM - EVAC_FOG_BASE);
+  fog.color.copy(BASE_FOG_COLOR).lerp(STORM_FOG_COLOR, k);
+}
 
 export const missionManager = new MissionManager();
 

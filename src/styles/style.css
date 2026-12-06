@@ -1596,6 +1596,46 @@ kbd {
   border-left: 3px solid var(--log);
 }
 
+/* The ending's transmission: the story's last word before the buttons */
+.end-transmission {
+  margin-top: 16px;
+  padding: 12px 14px;
+  background: rgba(255, 196, 107, 0.06);
+  border-left: 3px solid var(--log);
+}
+.end-transmission .end-tx-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--log);
+}
+.end-transmission .tx-chip {
+  padding: 1px 6px;
+  border: 1px solid rgba(255, 196, 107, 0.5);
+}
+.end-transmission p {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: var(--log-body);
+}
+.end-transmission.radio {
+  background: rgba(0, 255, 204, 0.05);
+  border-left-color: var(--sys);
+}
+.end-transmission.radio .end-tx-head {
+  color: var(--sys);
+}
+.end-transmission.radio .tx-chip {
+  border-color: rgba(0, 255, 204, 0.5);
+}
+.end-transmission.radio p {
+  color: var(--text-1);
+}
+
 .end-actions {
   display: flex;
   gap: 12px;
@@ -1604,6 +1644,10 @@ kbd {
 
 .end-actions .btn.primary {
   flex: 1;
+}
+
+.end-actions .btn[hidden] {
+  display: none;
 }
 
 /* The band over the lift-off */

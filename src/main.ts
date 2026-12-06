@@ -6,6 +6,8 @@ import { createHazards } from "./ecs/factories/HazardFactory";
 import { createLandingZone } from "./ecs/factories/DropshipFactory";
 import { createPickups, createDataPads } from "./ecs/factories/PickupFactory";
 import { createSupplyCache } from "./ecs/factories/CacheFactory";
+import { createSites } from "./ecs/factories/SiteFactory";
+import { activeChapter } from "./campaign";
 import { missionManager, missionState } from "./managers/MissionManager";
 import { initParticleSystem } from "./ecs/systems/ParticleSystem";
 import { scatterPebbles } from "./ecs/systems/DebrisSystem";
@@ -260,6 +262,7 @@ async function bootstrap() {
   createHazards(PLANET_RADIUS, getPlanetHeight);
   createPickups(PLANET_RADIUS);
   createSupplyCache(PLANET_RADIUS);
+  createSites(activeChapter());
   createDataPads(PLANET_RADIUS);
 
   // Initialize particles
@@ -345,6 +348,45 @@ async function bootstrap() {
     // Test-only: fast-forward the Act III countdown.
     setEvacRemaining(seconds: number) {
       missionState.evacRemaining = seconds;
+    },
+    // --- Chapter 2 ---
+    async sitePos(id: string) {
+      const { sitePosition } = await import("./ecs/factories/SiteFactory");
+      const p = sitePosition(id);
+      return p ? { x: p.x, y: p.y, z: p.z } : null;
+    },
+    /** Fire the tether from the player toward a world point. */
+    async tetherAt(target: { x: number; y: number; z: number }) {
+      const { debugTetherAt } = await import("./ecs/systems/TetherSystem");
+      return debugTetherAt(target);
+    },
+    async tetherState() {
+      const { tetherState } = await import("./ecs/systems/TetherSystem");
+      return tetherState();
+    },
+    giveTether() {
+      const pc = queries.player.first?.playerControl;
+      if (pc) pc.hasTether = true;
+    },
+    async spawnStalkers(count: number) {
+      const { spawnStalkers } = await import("./ecs/systems/CreatureSystem");
+      const p = queries.player.first?.object3d?.position;
+      if (p) spawnStalkers(count, p);
+    },
+    /** Put the player on the ground `metres` from a site, facing it. */
+    async standNear(id: string, metres: number) {
+      const { sitePosition } = await import("./ecs/factories/SiteFactory");
+      const at = sitePosition(id);
+      const player = queries.player.first;
+      if (!at || !player?.rigidBody) return;
+      const up = at.clone().normalize();
+      const ref = Math.abs(up.y) > 0.95 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+      const side = ref.projectOnPlane(up).normalize();
+      const dir = up.clone().addScaledVector(side, metres / PLANET_RADIUS).normalize();
+      const pos = dir.multiplyScalar(getPlanetHeight(dir, PLANET_RADIUS) + 1.5);
+      player.rigidBody.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
+      if (player.playerControl) player.playerControl.velocity = { x: 0, y: 0, z: 0 };
+      snapTransform(player);
     },
     async skipIntro() {
       const { skipIntro } = await import("./ecs/systems/CameraSystem");
@@ -552,6 +594,14 @@ async function bootstrap() {
       const pos = dir.multiplyScalar(h + 1.5);
       player.rigidBody.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
       player.playerControl.velocity = { x: 0, y: 0, z: 0 };
+      snapTransform(player);
+    },
+    /** Put the player at an exact world position (decks, ledges). */
+    placeAt(x: number, y: number, z: number) {
+      const player = queries.player.first;
+      if (!player?.rigidBody) return;
+      player.rigidBody.setTranslation({ x, y, z }, true);
+      if (player.playerControl) player.playerControl.velocity = { x: 0, y: 0, z: 0 };
       snapTransform(player);
     },
     getPlayerState() {

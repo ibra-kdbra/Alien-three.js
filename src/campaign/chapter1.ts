@@ -8,7 +8,8 @@ import type { Chapter } from "./types";
  * Relay Officer Vega: your dropship AURA lost its signal array on descent,
  * and the only way to call home is the Meridian's old relay network. Each
  * node you bring online plays back a piece of what happened to them; the
- * last one tells you why you need to leave.
+ * last one tells you why you need to leave. The call goes out, and the
+ * answer is not rescue: a MERIDIAN beacon, live, from inside the Scar.
  *
  * Relay order: two long overland legs, then a ~175 m descent into the Scar
  * basin, where a brute guards the last node. Distance escalates, then
@@ -18,7 +19,7 @@ export const CHAPTER_1: Chapter = {
   id: "lost-signal",
   number: 1,
   title: "LOST SIGNAL",
-  tagline: "Bring the MERIDIAN relay network online and get off the planet.",
+  tagline: "Bring the MERIDIAN relay network online and call for rescue.",
 
   world: {
     // A short walk from the pad: close enough to teach navigation safely,
@@ -148,7 +149,7 @@ export const CHAPTER_1: Chapter = {
       ],
     },
     {
-      card: { num: "ACT III", title: "EVACUATION", sub: "The sky is closing. Run." },
+      card: { num: "ACT III", title: "THE SKY CLOSES", sub: "The call is out. Get inside before the storm." },
       tone: 2,
       enterDelayMs: 3200,
       objectives: [
@@ -167,7 +168,7 @@ export const CHAPTER_1: Chapter = {
           pursuit: { firstAfter: 9, every: 22, size: 2, spitterEvery: 2 },
           text: "REACH THE DROPSHIP",
           marker: { label: "DROPSHIP", className: "waypoint-extract" },
-          announce: ["STORM FRONT INBOUND — RETURN TO THE DROPSHIP", "danger"],
+          announce: ["STORM FRONT INBOUND — SHELTER IN THE DROPSHIP", "danger"],
           alarm: true,
           failReason: "THE STORM CLOSED IN",
           failLog: ["ATMOSPHERIC COLLAPSE — SUIT INTEGRITY LOST", "danger"],
@@ -177,7 +178,18 @@ export const CHAPTER_1: Chapter = {
   ],
 
   ending: {
-    headline: "The relay network carries your voice off-world. Rescue is inbound.",
-    epitaph: "Somewhere below, the Scar keeps its dead — and the network carries their story home.",
+    // AURA cannot lift off through the storm; the hatch seals and the call
+    // goes out. What answers is the question Chapter 2 follows.
+    launch: false,
+    headline: "Your call reached home. Rescue is forty days out. Something else answered first.",
+    epitaph: "AURA rides out the storm on the pad. Down in the Scar, a beacon nobody should be alive to run is still transmitting.",
+    transmission: {
+      header: "INCOMING — MERIDIAN BEACON, LIVE",
+      body: "Source: the Scar, deep below the basin floor. Carrier: MERIDIAN survey band. Last keyed: forty seconds ago. AURA: “Rescue window confirmed, forty days. Lift-off not possible through the storm front. Beacon is not a recording. Repeat: not a recording.”",
+      channel: "radio",
+    },
+    next: "rim-station",
+    band: { eyebrow: "MERIDIAN RELAY NETWORK · CALL SENT", title: "HATCH SEALED" },
+    title: "SIGNAL SENT",
   },
 };

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { tetherVelocity } from "./TetherSystem";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { queries } from "../World";
 import { inputManager } from "../../managers/InputManager";
@@ -73,6 +74,7 @@ const _matrix = new THREE.Matrix4();
 const _basisRight = new THREE.Vector3();
 const _basisFwd = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
+let tetherClimbing = false;
 
 /** Diagnostics for the headless smoke test / debug overlay. */
 export const charDiag = {
@@ -248,6 +250,20 @@ export function updateCharacterSystem(dt: number) {
   audioManager.setJetpackActive(isJetpacking);
 
   vertical = THREE.MathUtils.clamp(vertical, -TERMINAL_SPEED, TERMINAL_SPEED);
+
+  // The tether reels the player in: it replaces walking, gravity and jumps
+  const pull = tetherVelocity(_pos);
+  if (pull) {
+    _horizontal.copy(pull).projectOnPlane(_normal);
+    vertical = pull.dot(_normal);
+  }
+  // On the line the player can be dragged up a cliff face; on foot the
+  // usual slope limits apply
+  if (!!pull !== tetherClimbing) {
+    tetherClimbing = !!pull;
+    kcc.setMaxSlopeClimbAngle(THREE.MathUtils.degToRad(pull ? 89 : 55));
+    kcc.setMinSlopeSlideAngle(THREE.MathUtils.degToRad(pull ? 89.5 : 65));
+  }
 
   // --- Move through the kinematic character controller ---
   _vel.copy(_horizontal).addScaledVector(_normal, vertical);

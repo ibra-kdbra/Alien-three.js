@@ -169,7 +169,7 @@ export function updateWaypointSystem() {
   }
 
   // Optional data pads: only nearby, only on screen, never mid-fight or mid-evacuation
-  const quiet = gameState.isPlaying && !fighting && !missionState.evacActive;
+  const quiet = gameState.isPlaying && !fighting && !missionState.stormActive;
   for (const entity of quiet ? queries.pickups : []) {
     const { pickup, object3d } = entity;
     if (pickup?.kind !== "datapad" || pickup.collected || !object3d) continue;

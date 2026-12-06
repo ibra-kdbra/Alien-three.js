@@ -34,7 +34,9 @@ export interface ActCard {
 export type TargetRef =
   | { kind: "cache" }
   | { kind: "relay"; index: number }
-  | { kind: "dropship" };
+  | { kind: "dropship" }
+  /** A chapter set piece (chapter.world.sites), by id. */
+  | { kind: "site"; id: string };
 
 /** The on-screen waypoint for an objective. `{n}`/`{total}` are filled in. */
 export interface Marker {
@@ -49,6 +51,12 @@ export interface Outcome {
   oxygen?: number;
   /** Hands the player the arc cutter. Persists through checkpoint restores. */
   grantCutter?: boolean;
+  /** Hands the player the tether. Persists through checkpoint restores. */
+  grantTether?: boolean;
+  /** Codex entries unlocked (src/campaign/codex.ts ids). */
+  codex?: string[];
+  /** A site that refills the suit from now on (a safe hub). */
+  refuge?: string;
   logs?: LogLine[];
 }
 
@@ -116,7 +124,45 @@ export interface EvacuateObjective extends ObjectiveBase {
   failLog: LogLine;
 }
 
-export type Objective = ReachObjective | RelayObjective | EvacuateObjective;
+/**
+ * Bring a machine back to life: stand at it while it boots for `seconds`
+ * (progress only counts while the player is within `radius`); the boot
+ * vents `wave` and the objective finishes once the boot is done and the
+ * wave is dead.
+ */
+export interface ActivateObjective extends ObjectiveBase {
+  kind: "activate";
+  target: TargetRef;
+  radius: number;
+  seconds: number;
+  wave?: WaveSpec;
+  /** Banner eyebrow while booting ("GENERATOR SPINNING UP"). */
+  bootLabel: string;
+}
+
+/**
+ * Hold out until the storm passes. The storm thickens the fog, wakes
+ * stalkers and sends packs; the objective finishes when the clock runs out.
+ */
+export interface SurviveObjective extends ObjectiveBase {
+  kind: "survive";
+  target: TargetRef;
+  /** Sim seconds the storm lasts (assist mode takes 20 off). */
+  seconds: number;
+  packs: {
+    firstAfter: number;
+    every: number;
+    stalkers: number;
+    skitters: number;
+  };
+}
+
+export type Objective =
+  | ReachObjective
+  | RelayObjective
+  | EvacuateObjective
+  | ActivateObjective
+  | SurviveObjective;
 
 export interface Act {
   card: ActCard;
@@ -134,6 +180,20 @@ export interface DataPad {
   body: string;
 }
 
+/** A chapter set piece placed in the world (src/ecs/factories/SiteFactory.ts). */
+export interface Site {
+  id: string;
+  kind: "lander" | "shelf" | "console";
+  /** Surface direction. Consoles sit on their shelf's deck. */
+  dir: THREE.Vector3;
+  /** Consoles: what the machine is ("GENERATOR"). */
+  label?: string;
+  /** Consoles: the shelf they stand on. */
+  on?: string;
+  /** Consoles: metres from the shelf's centre, along its local east/north. */
+  offset?: [number, number];
+}
+
 export interface Chapter {
   id: string;
   number: number;
@@ -142,13 +202,27 @@ export interface Chapter {
   tagline: string;
   /** Where this chapter's set pieces sit on the planet. */
   world: {
-    cacheDir: THREE.Vector3;
+    /** The supply cache, if this chapter has one. */
+    cacheDir?: THREE.Vector3;
     dataPads: DataPad[];
+    sites?: Site[];
+    /** The relay network is already online (a later chapter). */
+    relaysOnline?: boolean;
   };
   acts: Act[];
   /** The debrief once the chapter is won. */
   ending: {
     headline: string;
     epitaph: string;
+    /** The ship lifts off when boarded (false: it shelters the player). */
+    launch?: boolean;
+    /** Shown in the debrief and kept in the journal. */
+    transmission?: TransmissionLine;
+    /** The chapter the debrief offers next. */
+    next?: string;
+    /** The band over the final shot. */
+    band?: { eyebrow: string; title: string };
+    /** The debrief's title (default SIGNAL RESTORED). */
+    title?: string;
   };
 }

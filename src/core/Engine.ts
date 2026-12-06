@@ -22,6 +22,8 @@ import { updateWaveDirector } from "../ecs/systems/WaveDirector";
 import { updateDebrisSystem } from "../ecs/systems/DebrisSystem";
 import { updateWeaponSystem, updateWeaponVisuals } from "../ecs/systems/WeaponSystem";
 import { updateMissionSystem } from "../managers/MissionManager";
+import { updateTetherSystem, updateTetherVisuals } from "../ecs/systems/TetherSystem";
+import { updateSiteVisuals } from "../ecs/factories/SiteFactory";
 import { inputManager } from "../managers/InputManager";
 import { isSimPaused } from "./Pause";
 import { endTick as endOxygenTick } from "./OxygenTelemetry";
@@ -82,6 +84,7 @@ export class Engine {
     this.fixedElapsed += dt;
 
     // 1. Character movement (kinematic controller, spherical gravity)
+    updateTetherSystem(dt); // a pull overrides the controller this tick
     updateCharacterSystem(dt);
 
     // 2. Gameplay systems
@@ -115,6 +118,8 @@ export class Engine {
     updateHazardVisuals(delta, elapsed);
     updatePickupVisuals(delta, elapsed);
     updateWeaponVisuals(delta);
+    updateTetherVisuals(delta);
+    updateSiteVisuals(elapsed);
     updateParticleSystem(delta, elapsed);
 
     // 4. Player-following sun shadows

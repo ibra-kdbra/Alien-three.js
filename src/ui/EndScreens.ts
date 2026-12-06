@@ -1,4 +1,6 @@
 import { events } from "../utils/EventBus";
+import { transmissions } from "../managers/TransmissionManager";
+import { saves } from "../managers/SaveManager";
 import { gameSettings } from "../core/GameSettings";
 import { missionManager } from "../managers/MissionManager";
 import { lossBreakdown, type O2Cause } from "../core/OxygenTelemetry";
@@ -21,6 +23,7 @@ const REASON: Record<string, string> = {
   "SUIT BREACHED BY STORM-SPAWN": "The storm-spawn breathed your suit empty.",
   "CRUSHED BY THE SCAR'S GUARDIAN": "The Scar's guardian crushed you.",
   "THE STORM CLOSED IN": "The storm closed in before you reached the dropship.",
+  "TAKEN BY A STALKER IN THE STORM": "A stalker found you in the storm.",
 };
 
 const CAUSE_NAME: Record<O2Cause, string> = {
@@ -30,6 +33,7 @@ const CAUSE_NAME: Record<O2Cause, string> = {
   contact: "storm-spawn contact",
   bolt: "spitter bolts",
   slam: "the guardian's slam",
+  stalker: "stalker strikes",
   uplink: "",
 };
 
@@ -39,6 +43,8 @@ function tipFor(reason: string, top: O2Cause | undefined): string {
       return "Sprint the open ground and use the jetpack over ridges. The dropship pad refills your O₂ the moment you reach it.";
     case "CRUSHED BY THE SCAR'S GUARDIAN":
       return "The guardian crouches before it slams. Back out of reach when it winds up, then cut into it.";
+    case "TAKEN BY A STALKER IN THE STORM":
+      return "Stalkers can't be seen while still. Listen for the clicks, then move; a sonar ping (F) or a pulse shows them, and the station deck refills your suit.";
     case "SUIT BREACHED BY STORM-SPAWN":
       return "Storm-spawn drain your suit on contact. Fire in bursts, sidestep when one crouches to lunge, and move when a spitter flares amber.";
   }
@@ -71,6 +77,12 @@ class EndScreens {
     $("btn-title").addEventListener("click", () => quitToTitle());
     $("btn-replay").addEventListener("click", () => retryFromCheckpoint());
     $("btn-title-win").addEventListener("click", () => quitToTitle());
+    $("btn-next").addEventListener("click", () => {
+      const next = missionManager.result?.next;
+      if (!next) return;
+      saves.setCurrent(next.id); // another chapter is another world: reload into it
+      retryFromCheckpoint();
+    });
 
     window.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && this.shown) {
@@ -88,7 +100,7 @@ class EndScreens {
   private enableButtons(screen: HTMLElement) {
     window.setTimeout(() => {
       screen.querySelectorAll<HTMLButtonElement>(".end-actions .btn").forEach((b) => (b.disabled = false));
-      (screen.querySelector(".btn.primary") as HTMLElement | null)?.focus();
+      (screen.querySelector(".btn.primary:not([hidden])") as HTMLElement | null)?.focus();
     }, INPUT_DELAY);
   }
 
@@ -135,13 +147,21 @@ class EndScreens {
   }
 
   private showWin() {
+    const band = missionManager.result?.band;
+    if (band) {
+      this.band.querySelector(".band-eyebrow")!.textContent = band.eyebrow;
+      this.band.querySelector(".band-title")!.textContent = band.title;
+    }
     window.setTimeout(() => this.band.classList.add("visible"), 1200);
     window.setTimeout(() => this.band.classList.remove("visible"), 5600);
 
-    window.setTimeout(() => {
+    const reveal = () => {
       const r = missionManager.result;
       if (r) {
         $("win-eyebrow").textContent = `CHAPTER ${r.chapterNumber} · ${r.chapterTitle} · COMPLETE`;
+        const title = r.title ?? "SIGNAL RESTORED";
+        $("win-title").textContent = title;
+        $("win-title").dataset.text = title;
         $("win-headline").textContent = r.headline;
         const s = r.stats;
         const newBest = r.previousBest !== undefined && s.time < r.previousBest;
@@ -161,6 +181,20 @@ class EndScreens {
           ),
         ].join("");
         $("win-epitaph").textContent = r.epitaph;
+        const tx = r.transmission;
+        $("win-transmission").hidden = !tx;
+        if (tx) {
+          $("win-tx-chip").textContent = tx.channel === "radio" ? "● LIVE" : "▶ REC";
+          $("win-tx-header").textContent = tx.header;
+          $("win-tx-body").textContent = tx.body;
+          $("win-transmission").classList.toggle("radio", tx.channel === "radio");
+        }
+        // The story goes on: the next chapter is the main action
+        const next = $("btn-next");
+        next.hidden = !r.next;
+        $("btn-replay").classList.toggle("primary", !r.next);
+        $("btn-replay").classList.toggle("secondary", !!r.next);
+        if (r.next) next.textContent = `CONTINUE · CHAPTER ${r.next.number}`;
       }
 
       const screen = this.win;
@@ -172,7 +206,19 @@ class EndScreens {
       this.shown = screen;
       document.exitPointerLock?.();
       this.enableButtons(screen);
-    }, 6500);
+    };
+    // The story's last line is read over the final shot before the debrief
+    // covers it (capped, so a long queue can't hold the screen hostage)
+    const since = performance.now();
+    const waitForStory = () => {
+      if (transmissions.pending > 0 && performance.now() - since < 30000) {
+        window.setTimeout(waitForStory, 500);
+        return;
+      }
+      transmissions.clear();
+      reveal();
+    };
+    window.setTimeout(waitForStory, 6500);
   }
 }
 

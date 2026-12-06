@@ -95,18 +95,35 @@ const e1 = (await page.evaluate(() => window.__astra.getMission())).evacRemainin
 if (!(e1 < e0)) throw new Error("evac timer stuck");
 log(`ACT III — countdown ${e0.toFixed(1)} -> ${e1.toFixed(1)}`);
 
-// Extraction and liftoff
+// Shelter: AURA can't lift off through the storm. The hatch seals, the
+// call goes out, and the answer comes from inside the Scar.
 await page.evaluate(() => window.__astra.killWave());
 await page.evaluate(() => window.__astra.teleport(0.02, 1.0, 0.001));
 await waitFor(page, () => window.__astra.getPlayerState().phase === "won", "won", 90000);
 const y0 = await page.evaluate(() => window.__astra.getShipY());
 await sleep(3000);
 const y1 = await page.evaluate(() => window.__astra.getShipY());
-if (!(y1 > y0)) throw new Error(`liftoff broken ${y0} -> ${y1}`);
-log(`WON — ship ascending ${y0.toFixed(2)} -> ${y1.toFixed(2)}`);
+if (Math.abs(y1 - y0) > 0.05) throw new Error(`the dropship lifted off (${y0} -> ${y1}); Chapter 1 ends sheltering`);
+log("WON — hatch sealed, AURA rides out the storm on the pad");
+
+// The debrief carries the beacon's reply and offers Chapter 2
+await waitFor(page, () => !document.getElementById("btn-next").hidden && !document.getElementById("btn-next").disabled, "debrief", 60000);
+const debrief = await page.evaluate(async () => ({
+  tx: document.getElementById("win-tx-header").textContent,
+  next: document.getElementById("btn-next").textContent,
+  journal: (await window.__astra.getSave()).journal.map((l) => l.header),
+}));
+if (!debrief.tx.includes("MERIDIAN BEACON")) throw new Error(`debrief transmission missing: ${debrief.tx}`);
+if (!debrief.journal.some((h) => h.includes("MERIDIAN BEACON"))) throw new Error("the beacon's reply is not in the journal");
+log(`debrief: "${debrief.tx}" · ${debrief.next}`);
 
 const final = await page.evaluate(() => window.__astra.getMission());
 log(`stats: ${JSON.stringify(final.stats)}`);
+
+// CONTINUE goes straight into Chapter 2
+await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), page.click("#btn-next")]);
+await waitFor(page, () => window.__astra?.getMission?.().chapterId === "rim-station" && window.__astra.getMission().actIndex === 0, "chapter 2 act I", 120000);
+log("CONTINUE → Chapter 2, Act I");
 
 reportErrors(errors);
 await browser.close();

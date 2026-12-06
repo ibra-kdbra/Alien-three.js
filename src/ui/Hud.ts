@@ -28,6 +28,7 @@ const CAUSE_TAG: Record<O2Cause, string> = {
   contact: "CONTACT",
   bolt: "HIT",
   slam: "HIT",
+  stalker: "HIT",
   uplink: "UPLINK",
 };
 
@@ -192,7 +193,9 @@ class Hud {
     }
     this.objective.style.display = "";
 
-    const wave = relayBooting() && aliveCreatureCount() > 0;
+    // A fight around a booting relay or machine takes over the banner
+    const fightLabel = relayBooting() ? "RELAY BOOTING" : state.boot ? state.boot.label : null;
+    const wave = !!fightLabel && aliveCreatureCount() > 0;
     const evac = state.evac;
     const brute = wave ? bruteHealth() : null;
 
@@ -201,17 +204,22 @@ class Hud {
     this.objective.classList.toggle("boss", brute !== null);
 
     if (wave) {
-      this.objEyebrow.textContent = "RELAY BOOTING";
+      this.objEyebrow.textContent = fightLabel!;
       this.setText(`CLEAR THE STORM-SPAWN · ${aliveCreatureCount()} LEFT`);
       this.objDist.textContent = "";
     } else if (evac) {
-      this.objEyebrow.textContent = "STORM WALL";
+      this.objEyebrow.textContent = evac.label;
       const t = Math.ceil(evac.remaining);
       this.objTimer.textContent = `${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
       this.objBarFill.style.width = `${(evac.remaining / evac.total) * 100}%`;
       this.objective.classList.toggle("soon", evac.remaining <= 60 && evac.remaining > 20);
       this.objective.classList.toggle("urgent", evac.remaining <= 20);
       this.setText(state.text);
+      this.objDist.textContent = this.distanceText();
+    } else if (state.boot) {
+      this.objEyebrow.textContent = state.boot.label;
+      const pct = Math.round(state.boot.progress * 100);
+      this.setText(pct >= 100 ? state.text : `${state.text} · ${pct}%`);
       this.objDist.textContent = this.distanceText();
     } else {
       this.objEyebrow.textContent = state.eyebrow;

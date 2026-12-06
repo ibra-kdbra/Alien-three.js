@@ -434,6 +434,7 @@ class PauseMenu {
       ["Fire the arc cutter", "Hold left mouse", "Hold RT"],
       ["Charge a piercing shot", "Hold right mouse, release", "Hold LB, release"],
       ["Pulse (stun, shove)", "Q", "RB"],
+      ["Tether (climb, drag a creature)", "E", "X"],
       ["Sonar ping", "F", "Select"],
       ["Camera mode", "V", "Y"],
       ["Free look", "Alt", ""],

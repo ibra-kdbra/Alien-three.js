@@ -37,7 +37,7 @@ export interface GameEvents {
   /** Unlock a codex entry directly (story beats). */
   "codex:unlock": (id: string) => void;
   /** The player used a cutter tool ("pulse", "charge"). */
-  "tool:used": (tool: "pulse" | "charge") => void;
+  "tool:used": (tool: "pulse" | "charge" | "tether") => void;
   /** The simulation froze or resumed (pause menu, deploy screen). */
   "pause:changed": (paused: boolean) => void;
   /** Draw the eye to the objective banner (storm warnings). */

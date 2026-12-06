@@ -166,11 +166,16 @@
     <div id="mission-complete-screen" class="end-screen" style="display:none">
       <div class="end-card">
         <div class="end-eyebrow" id="win-eyebrow"></div>
-        <h1 class="end-title ok glitch" data-text="SIGNAL RESTORED">SIGNAL RESTORED</h1>
+        <h1 class="end-title ok glitch" id="win-title" data-text="SIGNAL RESTORED">SIGNAL RESTORED</h1>
         <p class="end-reason" id="win-headline"></p>
         <div class="end-stats" id="win-stats"></div>
+        <div class="end-transmission" id="win-transmission" hidden>
+          <div class="end-tx-head"><span class="tx-chip" id="win-tx-chip"></span><span id="win-tx-header"></span></div>
+          <p id="win-tx-body"></p>
+        </div>
         <p class="end-epitaph" id="win-epitaph"></p>
         <div class="end-actions">
+          <button type="button" id="btn-next" class="btn primary" hidden disabled>CONTINUE</button>
           <button type="button" id="btn-replay" class="btn primary" disabled>PLAY AGAIN</button>
           <button type="button" id="btn-title-win" class="btn secondary" disabled>TITLE</button>
         </div>

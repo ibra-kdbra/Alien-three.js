@@ -16,7 +16,9 @@ import { crateTexture } from "../../utils/ProceduralTexture";
 export const cachePosition = new THREE.Vector3();
 
 export function createSupplyCache(planetRadius: number) {
-  const dir = activeChapter().world.cacheDir.clone();
+  const cacheDir = activeChapter().world.cacheDir;
+  if (!cacheDir) return; // this chapter has no cache
+  const dir = cacheDir.clone();
   const surfaceH = getPlanetHeight(dir, planetRadius);
   const pos = dir.clone().multiplyScalar(surfaceH + 0.4);
   cachePosition.copy(pos);

@@ -50,6 +50,7 @@ export type Entity = {
     maxJetpackFuel?: number;
     isJetpacking?: boolean;
     hasCutter?: boolean; // arc cutter salvaged at the supply cache
+    hasTether?: boolean; // tether rig from the pilot's lander (Chapter 2)
     isAiming?: boolean; // fire held with the cutter — combat stance
   };
 
@@ -76,7 +77,7 @@ export type Entity = {
   // Storm-spawn: crystalline creatures that drain O₂ on contact (skitter),
   // lob corrosive bolts from range (spitter), or slam in close (brute)
   creature?: {
-    kind: "skitter" | "spitter" | "brute";
+    kind: "skitter" | "spitter" | "brute" | "stalker";
     minionsSpawned?: boolean; // brute: called reinforcements at half HP
     hp: number;
     maxHp: number;
@@ -109,6 +110,13 @@ export type Entity = {
     perch?: number;
     /** Stunned by the pulse for this long. */
     stunFor?: number;
+    /** Stalkers: seconds left forced visible (sonar, hit, stun). */
+    revealed?: number;
+    /** Stalkers: moving or holding still, and for how long. */
+    stalkMoving?: boolean;
+    stalkTimer?: number;
+    /** Sinks back into the rock without dropping anything (storm's end). */
+    vanish?: boolean;
   };
 
   // Hazard data

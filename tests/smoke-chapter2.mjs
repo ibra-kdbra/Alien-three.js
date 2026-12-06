@@ -1,0 +1,196 @@
+// Chapter 2 smoke: The Rim Station, start to finish. The dropship stays
+// shut outside an evacuation; the lander gives the tether, which drags a
+// spitter off its feet and reels the player up the basalt shelf; the three
+// machines boot (their waves come up the columns); the restored station
+// refills the suit; the storm brings stalkers, which click before they
+// strike and sink away when it passes; the debrief closes the chapter.
+// Budgets are in sim seconds. Set ASTRA_SHOTS to a folder to keep captures.
+import { launch, waitFor, bootAndStart, reportErrors, sleep, log } from "./helpers.mjs";
+
+const SHOTS = process.env.ASTRA_SHOTS;
+const { browser, page, errors } = await launch();
+
+// Chapter 1 already won; the save points at Chapter 2 (first load only)
+await page.evaluateOnNewDocument(() => {
+  if (sessionStorage.getItem("astra.test.seeded")) return;
+  sessionStorage.setItem("astra.test.seeded", "1");
+  localStorage.setItem(
+    "astra.save",
+    JSON.stringify({
+      version: 1,
+      current: "rim-station",
+      checkpoint: null,
+      chapters: { "lost-signal": { completed: true, wins: 1, bestTime: 600 } },
+      codex: [],
+      hints: [],
+      journal: [],
+    }),
+  );
+});
+await bootAndStart(page);
+
+const ev = (fn, arg) => page.evaluate(fn, arg);
+const sim = async () => (await ev(() => window.__astra.getMission())).stats.time;
+const keepAlive = () => ev(() => window.__astra.setOxygen(100));
+const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` });
+
+/** Poll `check` (in the page) until it holds or `simBudget` sim seconds pass. */
+async function untilSim(check, label, simBudget, arg, { alive = true } = {}) {
+  const start = await sim();
+  const wallStart = Date.now();
+  for (;;) {
+    const v = await ev(check, arg);
+    if (v) return v;
+    if ((await sim()) - start > simBudget) throw new Error(`TIMEOUT (sim ${simBudget}s): ${label}`);
+    if (Date.now() - wallStart > 300000) throw new Error(`TIMEOUT (wall): ${label}`);
+    if (alive) await keepAlive();
+    await sleep(300);
+  }
+}
+const objective = (id) => async (want) => window.__astra.getMission().objectiveId === want;
+
+await waitFor(page, () => window.__astra.getMission().actIndex === 0, "act I");
+const m0 = await ev(() => window.__astra.getMission());
+if (m0.chapterId !== "rim-station") throw new Error(`wrong chapter: ${m0.chapterId}`);
+log("Chapter 2, Act I");
+
+// --- The dropship is shelter, not an exit: it must not end the chapter ---
+await ev(() => window.__astra.teleport(0.02, 1.0, 0.001));
+{
+  const t0 = await sim();
+  while ((await sim()) - t0 < 2) await sleep(200);
+  const phase = (await ev(() => window.__astra.getPlayerState())).phase;
+  if (phase !== "playing") throw new Error(`boarding the dropship ended Chapter 2 (${phase})`);
+}
+log("dropship stays shut outside an evacuation");
+
+// --- The lander: the tether ---
+await ev(() => window.__astra.standNear("lander", 3));
+await untilSim(objective(), "lander found", 10, "station");
+const save1 = await ev(() => window.__astra.getSave());
+if (!save1.codex.includes("tether") || !save1.codex.includes("lander")) throw new Error("lander codex entries missing");
+await shot("c2-lander");
+log("lander found: tether recovered");
+
+// The tether drags a creature to the player, stunned
+await ev(() => window.__astra.spawnCreatures(1, 1, 14));
+await untilSim(
+  async () => (await window.__astra.getCombat()).positions.some((p) => p.kind === "spitter" && p.state !== "burrow"),
+  "spitter surfaced",
+  10,
+);
+{
+  const before = await ev(async () => {
+    const c = await window.__astra.getCombat();
+    const p = window.__astra.getPlayerState().position;
+    const s = c.positions.find((q) => q.kind === "spitter");
+    const r = Math.hypot(s.x, s.y, s.z);
+    return { core: { x: s.x * (1 + 0.85 / r), y: s.y * (1 + 0.85 / r), z: s.z * (1 + 0.85 / r) }, d: Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z) };
+  });
+  const caught = await ev((c) => window.__astra.tetherAt(c), before.core);
+  if (caught !== "creature") throw new Error(`tether at a spitter caught: ${caught}`);
+  // Read at the moment the line lets go: the stun is short and the spitter
+  // heads straight back for its perch
+  const after = await untilSim(async () => (await window.__astra.tetherState()).lastYank, "yank finished", 3);
+  if (after.distance > 4.5 || !after.stunned) throw new Error(`yank failed: ${before.d.toFixed(1)} m → ${JSON.stringify(after)}`);
+  log(`tether yanked a spitter ${before.d.toFixed(1)} m → ${after.distance.toFixed(1)} m, stunned`);
+}
+await ev(() => window.__astra.killWave());
+await untilSim(async () => (await window.__astra.getCombat()).alive === 0, "cleared", 5);
+
+// --- The shelf: past the jetpack, up the tether ---
+await ev(() => window.__astra.standNear("station", 24));
+{
+  const t0 = await sim();
+  while ((await sim()) - t0 < 1) await sleep(200);
+}
+const deckR = await ev(async () => {
+  const s = await window.__astra.sitePos("station");
+  return Math.hypot(s.x, s.y, s.z);
+});
+const footR = await ev(() => {
+  const p = window.__astra.getPlayerState().position;
+  return Math.hypot(p.x, p.y, p.z);
+});
+if (deckR - footR < 18) throw new Error(`the shelf is only ${(deckR - footR).toFixed(1)} m high`);
+const anchor = await ev(() => window.__astra.sitePos("station:anchor0"));
+const caught = await ev((a) => window.__astra.tetherAt(a), anchor);
+if (caught !== "anchor") throw new Error(`tether at the anchor caught: ${caught}`);
+await shot("c2-tether");
+await untilSim(objective(), "on the deck", 10, "generator");
+const topR = await ev(() => {
+  const p = window.__astra.getPlayerState().position;
+  return Math.hypot(p.x, p.y, p.z);
+});
+log(`tethered up the shelf: ${(topR - footR).toFixed(1)} m climbed`);
+
+// --- Act II: the machines ---
+async function bootMachine(id, next) {
+  await ev(async (k) => {
+    const p = await window.__astra.sitePos(k);
+    window.__astra.placeAt(p.x, p.y, p.z);
+  }, id);
+  await untilSim(async () => window.__astra.getMission().boot, `${id} booting`, 5);
+  await untilSim(async () => (window.__astra.getMission().boot?.progress ?? 1) >= 1, `${id} booted`, 20, undefined);
+  await ev(() => window.__astra.killWave());
+  await untilSim(objective(), `${id} online`, 8, next);
+}
+
+await ev(async () => {
+  const p = await window.__astra.sitePos("generator");
+  window.__astra.placeAt(p.x, p.y, p.z);
+});
+await untilSim(async () => (await window.__astra.getCombat()).alive > 0, "generator wave", 6);
+await shot("c2-generator-wave");
+await bootMachine("generator", "scrubbers");
+log("generator online (its wave came up the columns)");
+
+await bootMachine("scrubbers", "lab");
+{
+  const m = await ev(() => window.__astra.getMission());
+  if (!m.refuge) throw new Error("the station is not a refuge after the scrubbers");
+  await ev(() => window.__astra.setOxygen(40));
+  const t0 = await sim();
+  while ((await sim()) - t0 < 1.5) await sleep(200);
+  const o2 = (await ev(() => window.__astra.getPlayerState())).oxygen;
+  if (!(o2 > 45)) throw new Error(`the station does not refill the suit (${o2})`);
+  log(`scrubbers online: the deck refills the suit (40 → ${Math.round(o2)})`);
+}
+
+await bootMachine("lab", "storm");
+if (!(await ev(() => window.__astra.getSave())).codex.includes("immune")) throw new Error("Sol's research not in the codex");
+log("Sol's lab open: the immune response");
+
+// --- Act III: the storm and the stalkers ---
+await untilSim(async () => window.__astra.getMission().stormActive, "storm", 10);
+await ev(() => window.__astra.spawnStalkers(2));
+await untilSim(
+  async () => (await window.__astra.getCombat()).positions.some((p) => p.kind === "stalker" && p.state === "telegraph"),
+  "a stalker clicks before it strikes",
+  30,
+);
+await shot("c2-stalker");
+log("stalker closed in and gave its tell");
+
+await ev(() => window.__astra.setEvacRemaining(1));
+await waitFor(page, () => window.__astra.getPlayerState().phase === "won", "chapter 2 won", 120000);
+{
+  const c = await ev(() => window.__astra.getCombat());
+  const solid = c.positions.filter((p) => p.kind === "stalker" && p.state !== "dying");
+  if (solid.length) throw new Error(`${solid.length} stalkers outlived the storm`);
+  const save = await ev(() => window.__astra.getSave());
+  if (!save.codex.includes("stalker")) throw new Error("stalker codex entry missing");
+  if (!save.chapters["rim-station"]?.completed) throw new Error("Chapter 2 not recorded as won");
+}
+await waitFor(page, () => !document.getElementById("btn-replay").disabled, "debrief", 60000);
+const debrief = await ev(() => ({
+  tx: document.getElementById("win-tx-header").textContent,
+  next: document.getElementById("btn-next").hidden,
+}));
+if (!debrief.tx.includes("DOOR RECORD")) throw new Error(`debrief transmission: ${debrief.tx}`);
+await shot("c2-debrief");
+log(`WON — the storm passes; debrief "${debrief.tx}"`);
+
+reportErrors(errors);
+await browser.close();
+console.log("SMOKE (chapter 2) PASSED");

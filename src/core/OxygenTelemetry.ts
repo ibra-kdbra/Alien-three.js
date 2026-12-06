@@ -7,7 +7,7 @@
  *   losses  everything lost, by cause, kept for the last 60 s of sim time
  */
 
-export type O2Cause = "breathing" | "sprint" | "vent" | "contact" | "bolt" | "slam" | "uplink";
+export type O2Cause = "breathing" | "sprint" | "vent" | "contact" | "bolt" | "slam" | "stalker" | "uplink";
 
 const WINDOW = 60;
 

@@ -7,7 +7,7 @@
 
 export interface CodexEntry {
   id: string;
-  category: "STORM-SPAWN" | "THE PLANET" | "EQUIPMENT";
+  category: "STORM-SPAWN" | "THE PLANET" | "MERIDIAN" | "EQUIPMENT";
   title: string;
   /** Whose note it is. */
   source: string;
@@ -42,6 +42,14 @@ export const CODEX: CodexEntry[] = [
     hint: "Sonar ping the guardian in the Scar.",
   },
   {
+    id: "stalker",
+    category: "STORM-SPAWN",
+    title: "STALKER",
+    source: "DR. A. SOL — SPECIMEN NOTE 19",
+    body: "Comes with the storm and leaves with it. Glass, nearly: when it holds still the eye slides off it. It moves in bursts, and you see the shimmer only then. Before it strikes it clicks, three times. Ping it and it shows. It stood at my window for an hour tonight.",
+    hint: "Survive a storm at the rim station, or sonar ping a stalker.",
+  },
+  {
     id: "shards",
     category: "STORM-SPAWN",
     title: "O₂ SHARDS",
@@ -58,12 +66,44 @@ export const CODEX: CodexEntry[] = [
     hint: "Sonar ping a relay node.",
   },
   {
+    id: "immune",
+    category: "THE PLANET",
+    title: "THE IMMUNE RESPONSE",
+    source: "DR. A. SOL — RESEARCH SUMMARY",
+    body: "No lineage, no young, no waste. They crystallise out of the crust where it is disturbed and dissolve back when the disturbance stops. The relays, the generator, our footsteps: the planet feels them as wounds. We are not being hunted. We are being treated.",
+    hint: "Open Dr. Sol's lab at the rim station.",
+  },
+  {
     id: "vent",
     category: "THE PLANET",
     title: "GAS VENTS",
     source: "DR. A. SOL — MEDICAL LOG",
     body: "Green ground means a vent. The gas burns through filters in seconds. The vents breathe in time with the storm cycle: out when the wind comes, in when it goes. Walk around them, never through.",
     hint: "Sonar ping a gas vent.",
+  },
+  {
+    id: "lander",
+    category: "MERIDIAN",
+    title: "THE FOURTH NAME",
+    source: "LANDER BLACK BOX",
+    body: "MERIDIAN's pilot came down on the ridge in the first storm. The black box records the crash, a joke about the stairs, and then nine hours of wind. The name on the roster is scratched out too hard to read.",
+    hint: "Find the crashed lander.",
+  },
+  {
+    id: "station",
+    category: "MERIDIAN",
+    title: "THE RIM STATION",
+    source: "I. RENN — SURVEY NOTE",
+    body: "Forward base on a basalt shelf above the Scar: the only rock for kilometres that grows no crystal, so the only place the ground stays quiet. Generator, scrubbers, Sol's lab. The stairs were the first thing the storm took.",
+    hint: "Reach the rim station.",
+  },
+  {
+    id: "tether",
+    category: "EQUIPMENT",
+    title: "TETHER RIG",
+    source: "CMDR. E. VASQUEZ — EQUIPMENT NOTE",
+    body: "A survey grapple: fire it at rock or steel and it reels you in, then lets go over the lip. Fire it at a storm-spawn and it reels the thing to you instead, which Renn found out by accident and then did on purpose. The big ones are too heavy.",
+    hint: "Search the crashed lander.",
   },
   {
     id: "cutter",

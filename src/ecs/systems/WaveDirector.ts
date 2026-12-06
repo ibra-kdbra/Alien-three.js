@@ -114,7 +114,7 @@ export function updateWaveDirector(dt: number) {
   _p.copy(player.object3d.position);
   basisAt(_p);
 
-  const sight = missionState.evacActive ? SIGHT_STORM : SIGHT;
+  const sight = missionState.stormActive ? SIGHT_STORM : SIGHT;
   const firing = simTime - firedAt < 0.5;
 
   const alive = queries.creatures.entities.filter((e) => e.creature && e.creature.state !== "dying");

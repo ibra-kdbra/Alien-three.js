@@ -1,4 +1,5 @@
 import { queries } from "../World";
+import { missionState, refugeRadius } from "../../managers/MissionManager";
 import { events } from "../../utils/EventBus";
 import { audioManager } from "../../managers/AudioManager";
 import { gameState } from "../../core/GameState";
@@ -65,6 +66,11 @@ export function updateOxygenSystem(delta: number) {
       ) {
         isRefueling = true;
       }
+    }
+
+    // A restored station refills the suit across its deck
+    if (!isRefueling && missionState.refuge && playerPos.distanceTo(missionState.refuge) < refugeRadius()) {
+      isRefueling = true;
     }
 
     if (isRefueling) {

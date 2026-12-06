@@ -5,6 +5,7 @@ import { events } from "../../utils/EventBus";
 import { gameState } from "../../core/GameState";
 import { audioManager } from "../../managers/AudioManager";
 import { getPlanetHeight } from "../factories/PlanetFactory";
+import { shelfLift } from "../factories/SiteFactory";
 import { createO2Shard } from "../factories/PickupFactory";
 import { damageMultiplier } from "../../core/GameSettings";
 import { reportLoss, reportRate } from "../../core/OxygenTelemetry";
@@ -65,6 +66,17 @@ const BOLT_HIT_RADIUS = 1.3;
 const BOLT_DAMAGE = 8; // O₂ per hit
 const BOLT_LIFE = 3.5;
 
+// Stalker: the storm's ambusher. Invisible while it holds still, a shimmer
+// when it moves, three clicks before it strikes. Only exists in the storm.
+const STALKER_HP = 80;
+const STALKER_SPEED = 7.5;
+const STALKER_MOVE_TIME = 1.0; // a burst of movement...
+const STALKER_HOLD_MIN = 1.2; // ...then still, and unseen, for 1.2–2.2 s
+const STALKER_STRIKE_RANGE = 6.0; // starts its click inside this
+const STALKER_CLICK = 0.6; // the tell: clicks, then it comes
+const STALKER_STRIKE = 12; // O₂ if the strike lands
+const STALKER_HIT_RADIUS = 2.4;
+
 // Deterministic spawn placement (combat stays reproducible run-to-run)
 let seed = 4242;
 function rand() {
@@ -113,7 +125,7 @@ function addShardRing(
   }
 }
 
-function buildBody(kind: "skitter" | "spitter" | "brute"): THREE.Group {
+function buildBody(kind: "skitter" | "spitter" | "brute" | "stalker"): THREE.Group {
   if (!shardGeo) shardGeo = new THREE.ConeGeometry(0.16, 0.85, 5);
   if (!coreGeo) coreGeo = new THREE.OctahedronGeometry(0.22, 0);
   if (!rootGeo) rootGeo = new THREE.TetrahedronGeometry(0.16, 0);
@@ -122,11 +134,13 @@ function buildBody(kind: "skitter" | "spitter" | "brute"): THREE.Group {
   const group = new THREE.Group();
   const spitter = kind === "spitter";
   const brute = kind === "brute";
+  const stalker = kind === "stalker";
+  const emissive = brute ? 0xdd2255 : spitter ? 0xcc7722 : stalker ? 0x88ccff : 0x7733cc;
 
   // Skitter: violet crown. Spitter: amber, taller. Brute: blood-red, huge.
   const shardMat = new THREE.MeshStandardMaterial({
-    color: brute ? 0x3d1220 : spitter ? 0x3d2415 : 0x2b1b3d,
-    emissive: brute ? 0xdd2255 : spitter ? 0xcc7722 : 0x7733cc,
+    color: brute ? 0x3d1220 : spitter ? 0x3d2415 : stalker ? 0xcfe6ff : 0x2b1b3d,
+    emissive,
     emissiveIntensity: 0.9,
     roughness: 0.25,
     metalness: 0.2,
@@ -134,7 +148,7 @@ function buildBody(kind: "skitter" | "spitter" | "brute"): THREE.Group {
   });
   const coreMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    emissive: brute ? 0xff4477 : spitter ? 0xffaa33 : 0xcc66ff,
+    emissive: brute ? 0xff4477 : spitter ? 0xffaa33 : stalker ? 0xbbeeff : 0xcc66ff,
     emissiveIntensity: 2.4,
     roughness: 0.1,
     transparent: true, // fades out in the death shatter
@@ -150,7 +164,7 @@ function buildBody(kind: "skitter" | "spitter" | "brute"): THREE.Group {
   });
   // Additive halo around the core: cheap volume glow that bloom picks up.
   const haloMat = new THREE.MeshBasicMaterial({
-    color: brute ? 0xff4477 : spitter ? 0xffaa33 : 0xcc66ff,
+    color: brute ? 0xff4477 : spitter ? 0xffaa33 : stalker ? 0xbbeeff : 0xcc66ff,
     transparent: true,
     opacity: 0.16,
     blending: THREE.AdditiveBlending,
@@ -187,6 +201,17 @@ function buildBody(kind: "skitter" | "spitter" | "brute"): THREE.Group {
     addRoots(0.55, 9, 1.5);
     addCore(0.5, 1.8);
     group.scale.setScalar(BRUTE_SCALE);
+  } else if (stalker) {
+    // Tall and thin, made of glass: long needles over a narrow core,
+    // standing higher than a skitter. Mostly unseen; drawn translucent.
+    addShardRing(group, shardMat, 5, 0.2, 0.7, { x: 0.55, y: 2.4, z: 0.55 }, 0.2);
+    addShardRing(group, shardMat, 4, 0.12, 0.4, { x: 0.4, y: 1.2, z: 0.4 }, 0.5, 0.8);
+    addCore(1.25, 0.8);
+    for (const m of [shardMat, coreMat, haloMat]) {
+      m.transparent = true;
+      m.depthWrite = false;
+    }
+    group.userData.haloMat = haloMat;
   } else if (spitter) {
     // Tall splayed maw with a low guard ring; the elevated core is the
     // glowing "throat" the bolts flare from.
@@ -205,6 +230,7 @@ function buildBody(kind: "skitter" | "spitter" | "brute"): THREE.Group {
   }
   group.userData.coreMat = coreMat;
   group.userData.shardMat = shardMat;
+  group.userData.emissive = emissive;
   // The state machine animates scale relative to this (brutes are 2.6x)
   group.userData.baseScale = brute ? BRUTE_SCALE : 1;
 
@@ -354,8 +380,9 @@ function stepToward(dir: THREE.Vector3, goal: THREE.Vector3, maxArc: number, sto
 }
 
 function surfacePlace(group: THREE.Group, dir: THREE.Vector3, sink = 0) {
-  const h = getPlanetHeight(dir, PLANET_RADIUS);
-  group.position.copy(dir).multiplyScalar(h - sink);
+  const g = getPlanetHeight(dir, PLANET_RADIUS);
+  // Shelves raise the ground: creatures climb the columns
+  group.position.copy(dir).multiplyScalar(g + shelfLift(dir, g) - sink);
 }
 
 export function aliveCreatureCount(): number {
@@ -443,6 +470,119 @@ export function spawnWave(
 }
 
 /** Damage from the arc cutter. Returns true if this hit killed it. */
+function telegraphFor(kind: string): number {
+  return kind === "brute" ? BRUTE_TELEGRAPH : kind === "stalker" ? STALKER_CLICK : TELEGRAPH_TIME;
+}
+
+/**
+ * Stalker hunting: bursts of movement toward the player (or where it last
+ * knew them to be), then stillness, when it is unseen. Close enough and
+ * still, it clicks, then strikes.
+ */
+function stalk(c: NonNullable<Entity["creature"]>, group: THREE.Group, dt: number, playerPos: THREE.Vector3, dist: number) {
+  c.stalkTimer = (c.stalkTimer ?? 0) - dt;
+  if (c.stalkTimer <= 0) {
+    c.stalkMoving = !c.stalkMoving;
+    c.stalkTimer = c.stalkMoving ? STALKER_MOVE_TIME : STALKER_HOLD_MIN + rand();
+  }
+  _dir.copy(group.position).normalize();
+  if (c.stalkMoving) {
+    const k = c.engaged ? playerPos : c.lastKnown;
+    if (k) {
+      _goalDir.set(k.x, k.y, k.z).normalize();
+      // Stop short: it strikes from a few metres, never walks into you
+      stepToward(_dir, _goalDir, (STALKER_SPEED * dt) / PLANET_RADIUS, 3.5 / PLANET_RADIUS);
+    }
+  } else if (c.engaged && dist < STALKER_STRIKE_RANGE) {
+    c.state = "telegraph";
+    c.stateTime = 0;
+    audioManager.playStalkerClick();
+  }
+  surfacePlace(group, _dir);
+}
+
+/** How much of a stalker shows: almost nothing unless it moves or is found. */
+function stalkerVisibility(c: NonNullable<Entity["creature"]>, ud: Record<string, any>, dt: number, elapsed: number) {
+  c.revealed = Math.max(0, (c.revealed ?? 0) - dt);
+  let alpha = 0.04;
+  if (c.state === "hunt" && c.stalkMoving) alpha = 0.22 + Math.abs(Math.sin(elapsed * 17 + c.phase)) * 0.18;
+  if (c.state === "telegraph" || c.state === "lunge") alpha = 0.6;
+  if (c.state === "retreat") alpha = 0.15;
+  if (c.revealed > 0 || c.hitFlash > 0 || c.state === "stunned") alpha = 0.92;
+  if (c.state === "burrow") alpha = 0;
+  if (c.state === "dying") alpha = Math.max(0, 0.6 * (1 - c.stateTime / DIE_TIME));
+  const a = (ud.alpha = THREE.MathUtils.lerp(ud.alpha ?? 0, alpha, 1 - Math.exp(-14 * dt)));
+  if (ud.shardMat) ud.shardMat.opacity = a;
+  if (ud.coreMat) ud.coreMat.opacity = Math.min(1, a * 1.1);
+  if (ud.haloMat) ud.haloMat.opacity = a * 0.2;
+}
+
+/** The storm brings stalkers: they come out of the weather around the player. */
+export function spawnStalkers(count: number, around: THREE.Vector3) {
+  const capacity = Math.max(0, MAX_ALIVE - aliveCreatureCount());
+  const n = Math.min(count, capacity);
+  if (n <= 0) return;
+  const center = around.clone().normalize();
+  const waveId = registerWave(n);
+  _axis.set(0, 1, 0);
+  if (Math.abs(center.dot(_axis)) > 0.9) _axis.set(1, 0, 0);
+  const t1 = new THREE.Vector3().crossVectors(center, _axis).normalize();
+  const t2 = new THREE.Vector3().crossVectors(center, t1).normalize();
+  for (let i = 0; i < n; i++) {
+    const angle = rand() * Math.PI * 2;
+    const arc = (16 + rand() * 6) / PLANET_RADIUS;
+    const dir = center
+      .clone()
+      .multiplyScalar(Math.cos(arc))
+      .addScaledVector(t1, Math.sin(arc) * Math.cos(angle))
+      .addScaledVector(t2, Math.sin(arc) * Math.sin(angle))
+      .normalize();
+    const group = buildBody("stalker");
+    surfacePlace(group, dir, 0.9);
+    group.quaternion.setFromUnitVectors(UP, dir);
+    renderer.scene.add(group);
+    world.add({
+      name: "Stalker",
+      isCreature: true,
+      object3d: group,
+      creature: {
+        kind: "stalker",
+        hp: STALKER_HP,
+        maxHp: STALKER_HP,
+        state: "burrow",
+        stateTime: 0,
+        speed: STALKER_SPEED,
+        phase: rand() * Math.PI * 2,
+        hitFlash: 0,
+        wave: waveId,
+        lastKnown: { x: around.x, y: around.y, z: around.z },
+        stalkMoving: true,
+        stalkTimer: STALKER_MOVE_TIME,
+      },
+    });
+  }
+}
+
+/** The storm has passed: every stalker sinks back into the rock. */
+export function dissolveStalkers() {
+  for (const e of queries.creatures.entities) {
+    const c = e.creature;
+    if (c?.kind !== "stalker" || c.state === "dying") continue;
+    c.vanish = true;
+    c.state = "dying";
+    c.stateTime = 0;
+  }
+}
+
+// Sonar shows what the storm hides
+events.on("scanner:ping", () => {
+  const p = queries.player.first?.object3d?.position;
+  if (!p) return;
+  for (const e of queries.creatures.entities) {
+    if (e.creature?.kind === "stalker" && e.object3d.position.distanceTo(p) < 45) e.creature.revealed = 4;
+  }
+});
+
 export function damageCreature(entity: Entity, amount: number): boolean {
   const c = entity.creature;
   if (!c || c.state === "dying") return false;
@@ -548,7 +688,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         c.hitFlash > 0 ? 6.0 : 2.0 + Math.sin(elapsed * 6 + c.phase) * 0.6;
     }
     if (ud.shardMat) {
-      ud.shardMat.emissive.setHex(c.hitFlash > 0 ? 0xffffff : 0x7733cc);
+      ud.shardMat.emissive.setHex(c.hitFlash > 0 ? 0xffffff : (ud.emissive ?? 0x7733cc));
     }
 
     _dir.copy(group.position).normalize();
@@ -570,6 +710,10 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
 
       case "hunt": {
         if (!playing) break;
+        if (c.kind === "stalker") {
+          stalk(c, group as THREE.Group, dt, playerPos, distToPlayer);
+          break;
+        }
         c.spitCooldown = Math.max(0, (c.spitCooldown ?? 0) - dt);
 
         // Head for the wave director's goal (a ring slot, a perch, the
@@ -652,7 +796,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
 
       case "telegraph": {
         // Wind up: crouch and flare. This is the dodge window.
-        const telegraphTime = c.kind === "brute" ? BRUTE_TELEGRAPH : TELEGRAPH_TIME;
+        const telegraphTime = telegraphFor(c.kind);
         if (c.kind === "brute") {
           // Mark where the slam will land: a lunge's length toward the player
           const toPlayer = playerPos.clone().sub(group.position);
@@ -702,6 +846,22 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
             damageFeedback(BRUTE_SLAM_DAMAGE, group.position, true);
             if (pc.oxygen <= 0) events.emit("game:over", "CRUSHED BY THE SCAR'S GUARDIAN");
           }
+          if (c.kind === "stalker") {
+            if (playing && distToPlayer < STALKER_HIT_RADIUS) {
+              const pc = player.playerControl;
+              const before = pc.oxygen;
+              pc.oxygen = Math.max(0, pc.oxygen - STALKER_STRIKE * damageMultiplier());
+              events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
+              reportLoss("stalker", before - pc.oxygen);
+              events.emit("o2:delta", pc.oxygen - before);
+              damageFeedback(STALKER_STRIKE, group.position, true);
+              if (pc.oxygen <= 0) events.emit("game:over", "TAKEN BY A STALKER IN THE STORM");
+            }
+            // Strike and fade: back off into the storm before the next one
+            c.state = "retreat";
+            c.stateTime = 0;
+            break;
+          }
           onLungeDone(c); // the next skitter gets its turn
           c.state = "hunt";
           c.stateTime = 0;
@@ -721,8 +881,9 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         });
         if (ud.coreMat) ud.coreMat.opacity = 1 - p;
         if (p >= 1) {
-          // Death pays out: O₂ shards where it fell (a brute pays triple)
-          const drops = c.kind === "brute" ? 3 : 1;
+          // Death pays out: O₂ shards where it fell (a brute pays triple);
+          // one that sinks back into the rock at the storm's end does not
+          const drops = c.vanish ? 0 : c.kind === "brute" ? 3 : 1;
           for (let k = 0; k < drops; k++) {
             const off = new THREE.Vector3(
               Math.sin(k * 2.1) * 1.2,
@@ -753,7 +914,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       // Telegraph crouch (relative to the kind's base scale)
       const base = ud.baseScale ?? 1;
       if (c.state === "telegraph") {
-        const telegraphTime = c.kind === "brute" ? BRUTE_TELEGRAPH : TELEGRAPH_TIME;
+        const telegraphTime = telegraphFor(c.kind);
         const s = 1 - 0.25 * Math.sin((c.stateTime / telegraphTime) * Math.PI);
         group.scale.set(1.15 * base, s * base, 1.15 * base);
       } else {
@@ -761,10 +922,13 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       }
     }
 
+    if (c.kind === "stalker") stalkerVisibility(c, ud, dt, elapsed);
+
     // Contact drain: the storm-spawn breathes your O₂ out of the suit
     if (
       playing &&
       c.engaged &&
+      c.kind !== "stalker" &&
       (c.state === "hunt" || c.state === "lunge" || c.state === "telegraph") &&
       distToPlayer < DRAIN_RANGE * (ud.baseScale ?? 1)
     ) {

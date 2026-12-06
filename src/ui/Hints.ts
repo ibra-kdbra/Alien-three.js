@@ -1,4 +1,5 @@
 import { events } from "../utils/EventBus";
+import { tetherState } from "../ecs/systems/TetherSystem";
 import { gameState } from "../core/GameState";
 import { gameSettings } from "../core/GameSettings";
 import { queries } from "../ecs/World";
@@ -46,6 +47,14 @@ interface Ctx {
   pulsed: boolean;
   charged: boolean;
   waveSize: number;
+  /** Seconds holding the tether, and whether it has been used. */
+  hasTether: number;
+  tethered: boolean;
+  yanked: boolean;
+  /** The current objective is up the station's shelf. */
+  climb: boolean;
+  /** A spitter is engaged. */
+  spitter: boolean;
 }
 
 interface Hint {
@@ -67,7 +76,7 @@ const HINTS: Hint[] = [
   },
   {
     id: "wave",
-    text: () => `Clear the storm-spawn to bring the relay online`,
+    text: () => `Clear the storm-spawn to bring the ${missionState.boot ? "machine" : "relay"} online`,
     ready: (c) => c.wave,
     done: (c) => !c.wave,
   },
@@ -76,6 +85,19 @@ const HINTS: Hint[] = [
     text: (d) => `${d === "gamepad" ? key("RB") : key("Q")} pulse <span class="note">· stuns and shoves everything close</span>`,
     ready: (c) => c.hasCutter > 0 && c.crowd >= 3,
     done: (c) => c.pulsed,
+    timeout: 12,
+  },
+  {
+    id: "tether",
+    text: (d) => `Aim at the cliff top and press ${d === "gamepad" ? key("X") : key("E")} to tether up`,
+    ready: (c) => c.hasTether > 2 && c.climb,
+    done: (c) => c.tethered,
+  },
+  {
+    id: "yank",
+    text: (d) => `${d === "gamepad" ? key("X") : key("E")} on a spitter <span class="note">· the tether drags it off its perch</span>`,
+    ready: (c) => c.hasTether > 0 && c.spitter && c.tethered,
+    done: (c) => c.yanked,
     timeout: 12,
   },
   {
@@ -143,6 +165,7 @@ class Hints {
     fired: false, heat: 0, overheated: false, wave: false, killed: false,
     collected: false, pinged: false, paused: false,
     crowd: 0, pulsed: false, charged: false, waveSize: 0,
+    hasTether: 0, tethered: false, yanked: false, climb: false, spitter: false,
   };
   private current: Hint | null = null;
   private shownFor = 0;
@@ -157,7 +180,8 @@ class Hints {
     events.on("scanner:ping", () => (this.ctx.pinged = true));
     events.on("tool:used", (tool) => {
       if (tool === "pulse") this.ctx.pulsed = true;
-      else this.ctx.charged = true;
+      else if (tool === "charge") this.ctx.charged = true;
+      else this.ctx.tethered = true;
     });
     events.on("game:over", () => this.hide());
     events.on("mission:complete", () => this.hide());
@@ -209,11 +233,15 @@ class Hints {
       if (pc.isSprinting) c.sprinting += dt;
       if (pc.isJetpacking) c.jetpacking += dt;
       if (pc.hasCutter) c.hasCutter += dt;
+      if (pc.hasTether) c.hasTether += dt;
     }
     const cutter = cutterState();
     c.heat = cutter.heat;
     c.overheated = cutter.overheated;
-    c.wave = relayBooting() && aliveCreatureCount() > 0;
+    c.wave = (relayBooting() || !!missionState.boot) && aliveCreatureCount() > 0;
+    c.climb = missionState.objectiveId === "station";
+    c.yanked = tetherState().yanks > 0;
+    c.spitter = false;
     c.waveSize = aliveCreatureCount();
     c.crowd = 0;
     const here = queries.player.first?.object3d?.position;
@@ -221,6 +249,7 @@ class Hints {
       for (const e of queries.creatures) {
         const k = e.creature;
         if (k && k.engaged && k.state !== "dying" && e.object3d.position.distanceTo(here) < 8) c.crowd++;
+        if (k && k.engaged && k.kind === "spitter" && k.state !== "dying") c.spitter = true;
       }
     }
 
