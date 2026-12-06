@@ -320,6 +320,47 @@ Their merged spec was then built and checked by a fourth, finish-gate review.
 
 ---
 
+## Era 10 — Combat (M2)
+
+Fights used to be a crowd running straight at the player: every skitter
+lunged at once, spitters fired from wherever they stood, and nothing on
+screen said what was about to happen. M2 gives the storm-spawn a director and
+the player two new tools, and every behaviour is checked in a new headless
+suite.
+
+- **Perception.** Creatures surface unaware. They see 24 m (15 m in a storm)
+  and hear the cutter at 32 m, a sprint at 14 m and the jetpack at 20 m; they
+  lose you after 4 s out of contact and search your last known position.
+  Being hit always engages them.
+- **A wave director.** At most two skitters hold attack tokens; only a token
+  holder may crouch and lunge, and it hands the token back after the lunge.
+  The rest hold a ring at 6.5 m in slots that turn slowly around the player,
+  assigned so nobody crosses the circle. Spitters keep a 13 m ring and move to
+  a new perch after every shot.
+- **Morale.** A creature below 35% health falls back once, then returns. A
+  wave that loses half its number regroups ("THEY'RE FALLING BACK").
+  Reinforcements, evacuation packs and the guardian's summons come up behind
+  the player, and the feed says so.
+- **Charge shot.** Hold right mouse or LB for 0.8 s, release: a thick beam
+  that pierces everything in line for 90 damage and 45 heat. The reticle arc
+  fills, then reads CHARGED · RELEASE.
+- **Pulse.** Q or RB: stuns everything within 6 m for 1.6 s (half for the
+  guardian), shoves it 4 m, swats bolts out of the air; 8 s cooldown, shown
+  under the O₂ bar. A prompt teaches it the first time three creatures crowd
+  in, and the charge during the first big wave.
+- **Readable threats.** The guardian's slam draws a red ring where it will
+  land, tracking during the crouch and locking at the jump. Wind-ups and
+  creatures surfacing off screen show as arrows on the screen edge.
+- **Codex and journal.** Sonar pings unlock field notes on what they find
+  (skitter, spitter, guardian, relay, vent), as do the first shard and the
+  cutter. The pause menu gains a JOURNAL tab with the codex (locked entries
+  say how to find them) and every transmission heard, newest first, kept in
+  the save.
+- **Relay uplink.** A relay that is booting no longer refuels the suit, so a
+  defence is a real trade between air and holding ground.
+
+---
+
 ## Engineering lessons the history encodes
 
 1. **Fixed timestep + seeded procgen = testable game.** Determinism was built

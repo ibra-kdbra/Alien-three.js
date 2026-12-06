@@ -30,7 +30,8 @@ before your oxygen runs out.
 - **A whole planet to walk on.** Seeded simplex terrain on a sphere, with true spherical gravity: walk all the way round and the camera never flips.
 - **Three acts.** Recover the MERIDIAN supply cache, then bring three relays back online, the last one deep in the Scar basin, guarded by a brute.
 - **Survival pressure.** Oxygen drains all the time and faster when you sprint; storms roll in; jetpack fuel only refills on the ground.
-- **Combat.** An arc cutter against three creature kinds, including spitters that fire bolts and the mini-boss.
+- **Combat that reads.** Storm-spawn that see and hear you, surround you and take turns to attack, fall back when hurt and come up behind you. An arc cutter with a charged shot that pierces everything in line and a pulse that stuns and shoves, a ground ring under the guardian's slam, and edge arrows for wind-ups off screen.
+- **A codex and journal.** Sonar ping what you meet to unlock field notes; every transmission you hear is kept in the pause menu.
 - **Presentation.** A rigged astronaut with skeletal animation, PBR terrain under image-based lighting from its own procedural sky, rigid-body debris, generative music and a CRT-style helmet HUD.
 - **A HUD you can read at a glance.** O₂ as a big number with how fast it is falling and why, one objective banner, damage direction around the crosshair, and controls taught in context instead of a permanent key list.
 - **Fair to play.** Fixed 60 Hz simulation (same behaviour at any frame rate), a save after every objective (CONTINUE from the title screen), an assist mode and gamepad support.
@@ -45,6 +46,8 @@ Built with **Three.js**, **Rapier 3D** (WASM physics) and **miniplex** (ECS), in
 | `Shift` | LT / L3 | Sprint (drains O₂ faster) |
 | `Space` | A | Jump; hold in the air for the jetpack |
 | Left mouse | RT | Fire the arc cutter |
+| Right mouse (hold, release) | LB | Charge a shot that pierces everything in line |
+| `Q` | RB | Pulse: stun and shove everything close, swat bolts |
 | `F` | Select | Sonar ping (finds relays in range) |
 | `V` | Y | Camera mode |
 | `Alt` | | Free look |
@@ -59,7 +62,7 @@ npm install
 npm run dev      # dev server
 npm run build    # typecheck + production build in dist/
 npm run preview  # serve the production build
-npm test         # headless smoke tests: win path, death and retry, saves
+npm test         # headless smoke tests: win path, death and retry, saves, combat
                  # (set CHROME_PATH to a Chrome or Chromium)
 ```
 
@@ -69,7 +72,8 @@ npm test         # headless smoke tests: win path, death and retry, saves
 src/
 ├── campaign/            # The story as data: chapters → acts → objectives
 │   ├── types.ts         # Objective kinds (reach, relay, evacuate), outcomes
-│   └── chapter1.ts      # Chapter 1 — Lost Signal
+│   ├── chapter1.ts      # Chapter 1 — Lost Signal
+│   └── codex.ts         # Field notes unlocked by sonar and story
 ├── core/
 │   ├── Engine.ts        # Fixed-timestep loop (60Hz sim) + render interpolation
 │   ├── Renderer.ts      # WebGL renderer, post-processing (bloom/FXAA/chromatic)
@@ -84,11 +88,13 @@ src/
 │       ├── PhysicsSystem.ts    # Snapshot + interpolated transform sync
 │       ├── CameraSystem.ts     # Third-person rig (render tick)
 │       ├── WaypointSystem.ts   # Screen-space navigation markers
+│       ├── WaveDirector.ts     # Perception, attack tokens, surround slots, morale
 │       └── ...                 # Oxygen, beacons, dropship, scanner, particles
 └── managers/
     ├── MissionManager.ts      # Director: runs the active chapter's objectives
     ├── TransmissionManager.ts # Story text queue (recorded logs, live radio)
-    ├── SaveManager.ts         # Versioned save: checkpoints, chapter records
+    ├── SaveManager.ts         # Versioned save: checkpoints, records, codex, journal
+    ├── CodexManager.ts        # Unlocks codex entries from sonar and story events
     └── ...                    # Input, physics world, assets, audio, UI, debug
 ```
 
