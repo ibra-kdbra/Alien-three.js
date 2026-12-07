@@ -448,6 +448,57 @@ creatures) is general.
 
 ---
 
+## Era 13 — Realism Pass
+
+The owner's verdict: the game looked cartoonish. A capture rig takes the
+same eight views (pad, plains, Scar, creatures, shelf, deck, sinkhole rim
+and floor) before and after every change, so each step was judged on
+pictures rather than on settings.
+
+- **Dust, not bokeh.** Ambient dust was drawn at 600 ÷ distance pixels: a
+  mote a metre from the lens filled the screen. Motes are now one to two
+  and a half pixels, dust-coloured, and fade out before the camera.
+- **A sky with air in it.** The sky is computed against the player's own
+  horizon and the sun's height there: a dark slate zenith over a warm dusty
+  horizon, forward-scattered glare around a real sun disc, faint wisps in
+  the upper air, stars and the galaxy only where the air is thin or the
+  sun is down. The gas giant is a lit sphere in muted bands whose phase
+  follows the sun. Fog takes the haze's colour, so distant ground melts
+  into the horizon; the sun, sky light and reflections all follow the same
+  day/night value, and storms blend over it.
+- **Photographic ground.** New CC0 photo textures (Poly Haven) for dust and
+  rock, a second finer texture scale near the camera, and the biome palette
+  turned from a dye into a tint.
+- **Real materials.** Basalt columns, ledges and the pit floor wear a dark
+  rock photo texture; boulders are noise-shaped and smooth instead of
+  faceted polyhedra; the deck is worn diamond plate; the suit is off-white
+  fabric and matte hardware instead of glossy plastic; the cockpit is
+  smoked glass; the pad's neon ring and fresh paint are dimmed and worn.
+- **Crystal, not neon.** Crystals and storm-spawn are glassy and faceted,
+  quartz-shaped, lit mostly by what they reflect with a faint glow at the
+  root. A test that switched each lighting term off in turn found that the
+  flat violet came from the inner glow, so it was turned right down.
+- **A camera, not a viewport.** AgX tone mapping (ACES had pushed saturated
+  hues to neon), ambient occlusion on high quality, softer bloom, and a
+  final grade: gentle contrast, a little less saturation, cool shadows and
+  warm highlights, a light vignette and fine film grain.
+- **A second opinion.** A technical-art review of the before/after
+  captures (an [agency-agents](https://github.com/msitarzewski/agency-agents)
+  persona) found it no longer cartoonish but still sterile CG, and its
+  fixes went in: a hard sun with weak, dust-coloured fill instead of a blue
+  sky light; dust kept on flat ground and shed by steep faces (height-
+  painted pale caps had followed the contours like flour); crystals milky
+  at the root and clear at the tip, the memory columns clear through the
+  middle and dense at the edges; panel seams and banked dust on the
+  station dome, rounded edges on boxes; creatures rooted in basalt; and
+  no CRT scanline overlay over the world.
+- **Found on the way.** The station deck and pit floor had been invisible
+  from above (their triangles faced down; the two-sided colliders hid it).
+  A pointer-lock request without a fresh click threw an unhandled rejection
+  that covered the screen with an error overlay; it is now caught.
+
+---
+
 ## Engineering lessons the history encodes
 
 1. **Fixed timestep + seeded procgen = testable game.** Determinism was built

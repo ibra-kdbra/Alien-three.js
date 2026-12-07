@@ -32,7 +32,7 @@ before your oxygen runs out.
 - **Survival pressure.** Oxygen drains all the time and faster when you sprint; storms roll in; jetpack fuel only refills on the ground.
 - **Combat that reads.** Storm-spawn that see and hear you, surround you and take turns to attack, fall back when hurt and come up behind you. An arc cutter with a charged shot that pierces everything in line and a pulse that stuns and shoves, a ground ring under the guardian's slam, and edge arrows for wind-ups off screen.
 - **A codex and journal.** Sonar ping what you meet to unlock field notes; every transmission you hear is kept in the pause menu.
-- **Presentation.** A rigged astronaut with skeletal animation, PBR terrain under image-based lighting from its own procedural sky, rigid-body debris, generative music and a CRT-style helmet HUD.
+- **Presentation.** Photo-textured terrain and rock (CC0), a sky computed against your own horizon with haze, sun glare and a lit gas giant, glassy crystal, ambient occlusion and a filmic grade; a rigged astronaut, rigid-body debris and generative music.
 - **A HUD you can read at a glance.** O₂ as a big number with how fast it is falling and why, one objective banner, damage direction around the crosshair, and controls taught in context instead of a permanent key list.
 - **Fair to play.** Fixed 60 Hz simulation (same behaviour at any frame rate), a save after every objective (CONTINUE from the title screen), an assist mode and gamepad support.
 

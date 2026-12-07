@@ -18,18 +18,28 @@ rigged creature matched it.
 
 ## Terrain textures
 
-Both sets from [ambientCG](https://ambientcg.com) (CC0 1.0). Downloaded as
-`1K-JPG` zips, color kept at 1024² (JPEG q82, stripped), normals downscaled to
-512² (JPEG q90) — normal detail is invisible at the ~5.5 m triplanar tile
-scale. OpenGL-convention normals (`NormalGL`).
+From [Poly Haven](https://polyhaven.com) (CC0 1.0). Downloaded as 1K JPG,
+color kept at 1024² (JPEG q82, stripped), normals downscaled to 512² (JPEG
+q90). OpenGL-convention normals (`nor_gl`). The terrain shader samples each
+at two scales (~5.5 m and ~1.3 m tiles) with triplanar projection.
 
 | File | Source asset |
 |---|---|
-| `textures/terrain/rock_color.jpg`, `rock_normal.jpg` | [Rock030](https://ambientcg.com/view?id=Rock030) |
-| `textures/terrain/ground_color.jpg`, `ground_normal.jpg` | [Ground047](https://ambientcg.com/view?id=Ground047) |
+| `textures/terrain/ground_color.jpg`, `ground_normal.jpg` | [Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks) |
+| `textures/terrain/rock_color.jpg`, `rock_normal.jpg` | [Rock Boulder Dry](https://polyhaven.com/a/rock_boulder_dry) |
 
-Reproduce: `magick <src> -resize 512x512 -quality 90 -strip <dst>` (normals),
-`magick <src> -quality 82 -strip <dst>` (color).
+## Surface textures
+
+Also Poly Haven, CC0 1.0, same processing; projected triplanar in world
+space by `src/core/Surfaces.ts` (no UVs needed).
+
+| File | Source asset | Used on |
+|---|---|---|
+| `textures/surfaces/basalt_color.jpg`, `basalt_normal.jpg` | [Dark Rock 02](https://polyhaven.com/a/dark_rock_02) | Basalt columns, ledges, the sinkhole floor |
+| `textures/surfaces/metal_color.jpg`, `metal_normal.jpg`, `metal_rough.jpg` | [Metal Plate](https://polyhaven.com/a/metal_plate) (512², roughness 256² greyscale) | The rim station's deck |
+
+Reproduce: `convert <src> -quality 82 -strip <dst>` (color),
+`convert <src> -resize 512x512 -quality 90 -strip <dst>` (normals).
 
 Future optimization: KTX2/BasisU compression (needs the transcoder wasm in
 `public/` and a `KTX2Loader.detectSupport()` handshake — deferred to keep the
