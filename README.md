@@ -28,7 +28,7 @@ before your oxygen runs out.
 ## What's in it
 
 - **A whole planet to walk on.** Seeded simplex terrain on a sphere, with true spherical gravity: walk all the way round and the camera never flips.
-- **A chaptered story.** Chapter 1: recover the MERIDIAN supply cache, bring three relays back online (the last one deep in the Scar, guarded by a brute) and get inside before the storm. Chapter 2: follow the trail to MERIDIAN's rim station on a basalt shelf, tether up, bring it back to life and hold it through a storm. Chapter 3: go down the open floor of the Scar, led by the crew's memories, to the Warden.
+- **A chaptered story.** Chapter 1: recover the MERIDIAN supply cache, bring three relays back online (the last one deep in the Scar, guarded by a brute) and get inside before the storm. Chapter 2: follow the trail to MERIDIAN's rim station on a basalt shelf, tether up, bring it back to life and hold it through a storm. Chapter 3: go down the open floor of the Scar, led by the crew's memories, to the Warden. Chapter 4: walk into the wind to where the storms begin, find Vasquez, and decide what the network is for. Two endings.
 - **Survival pressure.** Oxygen drains all the time and faster when you sprint; storms roll in; jetpack fuel only refills on the ground.
 - **Combat that reads.** Storm-spawn that see and hear you, surround you and take turns to attack, fall back when hurt and come up behind you. An arc cutter with a charged shot that pierces everything in line and a pulse that stuns and shoves, a ground ring under the guardian's slam, and edge arrows for wind-ups off screen.
 - **A codex and journal.** Sonar ping what you meet to unlock field notes; every transmission you hear is kept in the pause menu.
@@ -76,6 +76,7 @@ src/
 │   ├── chapter1.ts      # Chapter 1 — Lost Signal
 │   ├── chapter2.ts      # Chapter 2 — The Rim Station
 │   ├── chapter3.ts      # Chapter 3 — Into the Scar
+│   ├── chapter4.ts      # Chapter 4 — The Breathing Heart (two endings)
 │   └── codex.ts         # Field notes unlocked by sonar and story
 ├── core/
 │   ├── Engine.ts        # Fixed-timestep loop (60Hz sim) + render interpolation
@@ -93,6 +94,7 @@ src/
 │       ├── WaypointSystem.ts   # Screen-space navigation markers
 │       ├── WaveDirector.ts     # Perception, attack tokens, surround slots, morale
 │       ├── TetherSystem.ts     # Grapple: reel up cliffs, drag creatures
+│       ├── WindSystem.ts       # The Heart's breathing gusts and shelter
 │       └── ...                 # Oxygen, beacons, dropship, scanner, particles
 └── managers/
     ├── MissionManager.ts      # Director: runs the active chapter's objectives
@@ -115,8 +117,8 @@ src/
   geometry), and all entity placement.
 
 The full history, from physics demo to a chaptered campaign, is in
-[`docs/EVOLUTION.md`](docs/EVOLUTION.md); where it goes next (Chapter 4 and both
-endings) is planned in [`docs/DESIGN.md`](docs/DESIGN.md). Asset sources and licences are in
+[`docs/EVOLUTION.md`](docs/EVOLUTION.md); the campaign's plan, now complete, is in
+[`docs/DESIGN.md`](docs/DESIGN.md). Asset sources and licences are in
 [`README_ASSETS.md`](README_ASSETS.md).
 
 ## License

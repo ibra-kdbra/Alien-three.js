@@ -499,6 +499,37 @@ pictures rather than on settings.
 
 ---
 
+## Era 14 — The Breathing Heart (M5): the campaign is complete
+
+The last chapter, the final choice and both endings. Four chapters now play
+end to end, each loading the next from its debrief.
+
+- **The storm as terrain.** The Heart, a vent a hundred metres past the
+  rim station, breathes: a lull, then a gust that blows outward across the
+  plains for six seconds, pushes the player, closes the haze and hides what
+  moves in it (creatures see less in a gust). Boulder clusters along the
+  trail are shelter: in their lee the wind falls to a tenth. The banner
+  carries the clock: "THE HEART BREATHES OUT IN 0:08", then "GUST — GET IN
+  THE LEE OF ROCK". The push is an extra movement each tick, not a force in
+  the player's velocity, so it pushes steadily instead of building speed.
+- **Vasquez.** At the bottom of the Heart, in its quiet eye, the commander
+  stands in the player's own suit, worn and dust-stained, crystal breaking
+  out of her shoulders and back. She says what the network costs.
+- **The choice.** At MERIDIAN's master uplink, a decision panel: the world
+  is paused behind it, each answer states its cost, and nothing closes it
+  but an answer (mouse, keys 1 and 2, or a controller's A and X). It only
+  opens once her lines have played.
+- **Branches.** An objective can belong to a branch; choosing marks the
+  other branch's objectives skipped, and the branch is saved with the
+  checkpoint, so a retry resumes on the same side of the decision.
+  *Broadcast*: the planet wakes, hold on at the uplink through the storm
+  until the rescue lock holds; "SIGNAL HOME", with Vasquez cut off
+  mid-sentence. *Silence*: shut the network down, the wind stops breathing,
+  sit with her; "SILENCE", day one of forty. The save keeps every ending
+  reached, and the chapter list shows them.
+
+---
+
 ## Engineering lessons the history encodes
 
 1. **Fixed timestep + seeded procgen = testable game.** Determinism was built

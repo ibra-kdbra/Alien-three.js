@@ -190,4 +190,4 @@ director is hand-written for the three acts. A campaign needs:
 | **M2** ✅ | Combat: perception, wave director, retreat, charge shot, pulse, codex | Fights feel coordinated and readable; tests cover the new behaviours |
 | **M3** ✅ | Chapter 1's new ending, Chapter 2 with the stalker and tether | Chapters 1–2 playable end to end |
 | **M4** ✅ | Chapter 3, the burrower, mites and the Warden | Chapters 1–3 playable |
-| **M5** | Chapter 4 and both endings | The campaign is complete |
+| **M5** ✅ | Chapter 4 and both endings | The campaign is complete |
