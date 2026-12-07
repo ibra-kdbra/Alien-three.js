@@ -59,7 +59,7 @@ function weather(
 }
 
 /** Ship hull: paneling, rivets, worn edges. */
-export function hullTexture(base = "#8995a8") {
+export function hullTexture(base = "#8d8f90") {
   const size = 256;
   const [canvas, ctx] = makeCanvas(size);
   const rand = mulberry32(101);
@@ -78,8 +78,8 @@ export function hullTexture(base = "#8995a8") {
       ctx.fillStyle = `rgba(${tone > 0 ? 255 : 0},${tone > 0 ? 255 : 0},${tone > 0 ? 255 : 0},${Math.abs(tone) / 255})`;
       ctx.fillRect(cx * w + 1, cy * h + 1, w - 2, h - 2);
       // Panel seam
-      ctx.strokeStyle = "rgba(10,14,20,0.55)";
-      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = "rgba(10,14,20,0.32)";
+      ctx.lineWidth = 1.2;
       ctx.strokeRect(cx * w + 0.5, cy * h + 0.5, w - 1, h - 1);
       // Rivets in the corners
       ctx.fillStyle = "rgba(20,24,30,0.7)";
@@ -102,6 +102,18 @@ export function hullTexture(base = "#8995a8") {
   ctx.fillStyle = "rgba(20,26,34,0.85)";
   ctx.font = "bold 13px monospace";
   ctx.fillText("AURA-9", 10, size - 32);
+
+  // Grime: dust settles in streaks below seams and runs down the panels
+  for (let i = 0; i < 60; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 10 + rand() * 60;
+    const g = ctx.createLinearGradient(x, y, x, y + len);
+    g.addColorStop(0, `rgba(48,40,34,${0.12 + rand() * 0.2})`);
+    g.addColorStop(1, "rgba(48,40,34,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y, 1 + rand() * 3, len);
+  }
 
   weather(ctx, size, rand, 80);
   return toTextures(canvas);

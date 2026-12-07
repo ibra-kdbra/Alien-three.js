@@ -5,6 +5,7 @@ import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js"
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
 import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
+import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
 import chromaticFragmentShader from "../shaders/chromatic.fragment.glsl?raw";
 import { queries } from "../ecs/World";
 
@@ -59,8 +60,10 @@ export class Renderer {
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     // Tone mapping for HDR-like visuals
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.05;
+    // AgX: photographic highlight roll-off (ACES pushed saturated hues to
+    // neon and is a large part of why the world read as cartoonish)
+    this.renderer.toneMapping = THREE.AgXToneMapping;
+    this.renderer.toneMappingExposure = 1.3;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     // Post-Processing Pipeline
@@ -69,12 +72,21 @@ export class Renderer {
     const renderPass = new RenderPass(this.scene, this.camera);
     this.composer.addPass(renderPass);
 
+    // Ambient occlusion: contact shadow where things meet the ground and
+    // each other. The single biggest step from "objects placed on a
+    // surface" to "objects sitting in a world". High quality only.
+    this.aoPass = new GTAOPass(this.scene, this.camera, window.innerWidth, window.innerHeight);
+    this.aoPass.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 2.0, scale: 1.0, samples: 12 });
+    this.aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
+    this.aoPass.blendIntensity = 0.85;
+    this.composer.addPass(this.aoPass);
+
     // Bloom — downscaled to 1/4 resolution for low-end graphics efficiency
     this.bloomPass = new UnrealBloomPass(
       new THREE.Vector2(window.innerWidth / 4, window.innerHeight / 4),
-      0.55, // strength
-      0.3,  // radius
-      0.85, // threshold — above the IBL-lit range so only emissives bloom
+      0.32, // strength: glow, not haze
+      0.5,  // radius
+      0.95, // threshold — only real light sources (emissives, the sun) bloom
     );
     this.composer.addPass(this.bloomPass);
 
@@ -112,6 +124,39 @@ export class Renderer {
     const outputPass = new OutputPass();
     this.composer.addPass(outputPass);
 
+    // Grade after tone mapping: a gentle filmic curve, a little less
+    // saturation, cool shadows and warm highlights, a soft vignette and
+    // fine animated grain (which also hides gradient banding in the haze)
+    this.gradePass = new ShaderPass({
+      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.035 } },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        uniform sampler2D tDiffuse;
+        uniform float uTime;
+        uniform float uGrain;
+        varying vec2 vUv;
+        void main() {
+          vec3 c = texture2D(tDiffuse, vUv).rgb;
+          float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          c = mix(vec3(l), c, 0.9);
+          c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
+          c += vec3(-0.008, 0.0, 0.01) * (1.0 - l) + vec3(0.01, 0.004, -0.008) * l;
+          vec2 q = vUv - 0.5;
+          c *= 1.0 - dot(q, q) * 0.5;
+          float n = fract(sin(dot(floor(gl_FragCoord.xy) + fract(uTime * 7.3) * 113.0, vec2(12.9898, 78.233))) * 43758.5453);
+          c += (n - 0.5) * uGrain * (1.0 - l * 0.6);
+          gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
+        }
+      `,
+    });
+    this.composer.addPass(this.gradePass);
+
     window.addEventListener("resize", this.onResize.bind(this));
 
     // Restore the player's saved quality tier (auto-detect only runs when
@@ -128,6 +173,8 @@ export class Renderer {
   }
 
   private bloomPass: UnrealBloomPass;
+  private aoPass: GTAOPass;
+  private gradePass: ShaderPass;
   private fxaaPass: ShaderPass;
   private chromaticPass: ShaderPass;
   public performanceMode = false; // true when quality === "low" (legacy flag)
@@ -153,6 +200,7 @@ export class Renderer {
 
     // Post chain
     if (this.bloomPass) this.bloomPass.enabled = !low;
+    if (this.aoPass) this.aoPass.enabled = preset === "high";
     if (this.chromaticPass) this.chromaticPass.enabled = !low;
     if (this.fxaaPass) this.fxaaPass.enabled = true; // cheap, always worth it
 
@@ -186,6 +234,7 @@ export class Renderer {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.composer.setSize(window.innerWidth, window.innerHeight);
+    this.aoPass?.setSize(window.innerWidth, window.innerHeight);
 
     const pixelRatio = this.renderer.getPixelRatio();
     this.fxaaPass.material.uniforms["resolution"].value.x =
@@ -200,6 +249,7 @@ export class Renderer {
     }
 
     // Dynamic Chromatic Aberration based on Player Suit Oxygen
+    if (this.gradePass) this.gradePass.uniforms["uTime"].value = this.elapsed;
     if (this.chromaticPass) {
       this.chromaticPass.uniforms["uTime"].value = this.elapsed;
       

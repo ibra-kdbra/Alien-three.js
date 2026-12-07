@@ -66,6 +66,29 @@ const TARGET_HEIGHT = 1.75;
 // geometry, which for this FBX-converted rig is wrong by ~35x.
 const SOURCE_HEIGHT = 1.886;
 
+/**
+ * The source model ships glossy, half-metallic flat colours (every part at
+ * roughness 0.42, metalness 0.4): it reads as a painted toy. Give each part
+ * what an EVA suit is made of: off-white fabric, matte dark hardware, a sun-
+ * faded orange stripe, and a reflective visor.
+ */
+const SUIT: Record<string, { rgb: [number, number, number]; roughness: number; metalness: number }> = {
+  SciFi_Light: { rgb: [0.56, 0.54, 0.5], roughness: 0.82, metalness: 0.0 },
+  SciFi_Main: { rgb: [0.15, 0.155, 0.15], roughness: 0.78, metalness: 0.05 },
+  SciFi_MainDark: { rgb: [0.035, 0.038, 0.042], roughness: 0.55, metalness: 0.35 },
+  SciFi_Light_Accent: { rgb: [0.32, 0.11, 0.035], roughness: 0.74, metalness: 0.0 },
+  Grey: { rgb: [0.03, 0.032, 0.035], roughness: 0.12, metalness: 0.7 },
+};
+function suitMaterial(mat: THREE.MeshStandardMaterial) {
+  const look = mat && SUIT[mat.name];
+  if (!look || mat.userData.suited) return;
+  mat.color.setRGB(...look.rgb);
+  mat.roughness = look.roughness;
+  mat.metalness = look.metalness;
+  mat.envMapIntensity = 1.2;
+  mat.userData.suited = true;
+}
+
 function createGltfAstronaut(gltf: GLTF): {
   model: THREE.Group;
   rig: GltfAstronautRig;
@@ -73,6 +96,7 @@ function createGltfAstronaut(gltf: GLTF): {
   const model = skeletonClone(gltf.scene);
   model.traverse((obj) => {
     if ((obj as THREE.Mesh).isMesh) {
+      suitMaterial((obj as THREE.Mesh).material as THREE.MeshStandardMaterial);
       obj.castShadow = true;
       // Skinned bounds live in bind space here (see SOURCE_HEIGHT note);
       // the culler would drop the mesh at some camera angles.

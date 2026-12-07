@@ -103,7 +103,7 @@ function createBeacon(
   // This is the player's primary wayfinding tool.
   const beamGeo = new THREE.CylinderGeometry(1.0, 3.0, 300, 12, 1, true);
   const beamMat = new THREE.MeshBasicMaterial({
-    color: 0x00ffcc,
+    color: 0x7fe0d0,
     transparent: true,
     opacity: 0.22,
     side: THREE.DoubleSide,
@@ -111,6 +111,7 @@ function createBeacon(
     depthWrite: false,
     fog: false,
   });
+  lightShaft(beamMat);
   const beam = new THREE.Mesh(beamGeo, beamMat);
   beam.position.y = 150;
   group.add(beam);
@@ -118,7 +119,7 @@ function createBeacon(
   // Bright inner core beam so the column reads even against a lit sky
   const beamCoreGeo = new THREE.CylinderGeometry(0.25, 0.8, 300, 8, 1, true);
   const beamCoreMat = new THREE.MeshBasicMaterial({
-    color: 0xaaffee,
+    color: 0xd6fff5,
     transparent: true,
     opacity: 0.35,
     side: THREE.DoubleSide,
@@ -126,6 +127,7 @@ function createBeacon(
     depthWrite: false,
     fog: false,
   });
+  lightShaft(beamCoreMat);
   const beamCore = new THREE.Mesh(beamCoreGeo, beamCoreMat);
   beamCore.position.y = 150;
   group.add(beamCore);
@@ -172,4 +174,30 @@ function createBeacon(
       pulsePhase: index * (Math.PI * 2) / 3, // Offset each beacon's pulse
     },
   });
+}
+
+/**
+ * Make a cylinder read as a shaft of light rather than a tube: brightest
+ * where you look through its middle, no hard edge at its sides, and fading
+ * out as it climbs. The material's own opacity still sets its strength.
+ */
+function lightShaft(mat: THREE.MeshBasicMaterial) {
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying float vShaftH;\nvarying float vShaftFacing;")
+      .replace(
+        "#include <project_vertex>",
+        `#include <project_vertex>
+         vShaftH = uv.y;
+         vec3 shaftN = normalize(normalMatrix * normal);
+         vShaftFacing = abs(dot(shaftN, normalize(-mvPosition.xyz)));`,
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying float vShaftH;\nvarying float vShaftFacing;")
+      .replace(
+        "#include <alphamap_fragment>",
+        `#include <alphamap_fragment>
+         diffuseColor.a *= pow(vShaftFacing, 2.5) * pow(1.0 - vShaftH, 1.6) * smoothstep(0.0, 0.03, vShaftH);`,
+      );
+  };
 }

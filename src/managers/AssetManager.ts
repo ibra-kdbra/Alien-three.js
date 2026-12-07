@@ -47,6 +47,12 @@ const MANIFEST: AssetEntry[] = [
     url: `${BASE}assets/textures/terrain/ground_normal.jpg`,
     kind: "texture",
   },
+  // Built surfaces: basalt columns and boulders, the station's deck plate
+  { name: "basalt_color", url: `${BASE}assets/textures/surfaces/basalt_color.jpg`, kind: "texture", srgb: true },
+  { name: "basalt_normal", url: `${BASE}assets/textures/surfaces/basalt_normal.jpg`, kind: "texture" },
+  { name: "metal_color", url: `${BASE}assets/textures/surfaces/metal_color.jpg`, kind: "texture", srgb: true },
+  { name: "metal_normal", url: `${BASE}assets/textures/surfaces/metal_normal.jpg`, kind: "texture" },
+  { name: "metal_rough", url: `${BASE}assets/textures/surfaces/metal_rough.jpg`, kind: "texture" },
 ];
 
 export class AssetManager {

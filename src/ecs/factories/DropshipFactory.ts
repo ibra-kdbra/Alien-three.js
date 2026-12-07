@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { world } from "../World";
 import { renderer } from "../../core/Renderer";
 import { physicsManager } from "../../managers/PhysicsManager";
@@ -25,8 +26,9 @@ export function createLandingZone(planetRadius: number) {
     map: deck.map,
     bumpMap: deck.bump,
     bumpScale: 0.02,
-    roughness: 0.7,
-    metalness: 0.45,
+    color: 0x8c8a84, // weathered: the painted markings sun-faded, not fresh
+    roughness: 0.78,
+    metalness: 0.4,
   });
   const padSideMat = new THREE.MeshStandardMaterial({
     color: 0x39404a,
@@ -41,7 +43,7 @@ export function createLandingZone(planetRadius: number) {
   // Neon glowing ring around the pad
   const ringGeo = new THREE.TorusGeometry(7.8, 0.08, 8, 48);
   const ringMat = new THREE.MeshBasicMaterial({
-    color: 0x00ffcc,
+    color: 0x2c6a62, // a dim guide strip, not a neon ring
     transparent: true,
     opacity: 0.6,
   });
@@ -53,7 +55,7 @@ export function createLandingZone(planetRadius: number) {
   // Landing lights around the pad rim — emissive only (no PointLights), so
   // the pad reads from any distance/side without lighting cost.
   const lampGeo = new THREE.SphereGeometry(0.14, 8, 8);
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xffcc55 });
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0x1a1812, emissive: 0xffcc55, emissiveIntensity: 0.5, roughness: 0.25 });
   for (let i = 0; i < 8; i++) {
     const angle = (i / 8) * Math.PI * 2;
     const lamp = new THREE.Mesh(lampGeo, lampMat);
@@ -67,26 +69,29 @@ export function createLandingZone(planetRadius: number) {
 
   // Cabin — riveted hull plating
   const hull = hullTexture();
-  const cabinGeo = new THREE.BoxGeometry(3.0, 2.0, 5.0);
+  const cabinGeo = new RoundedBoxGeometry(3.0, 2.0, 5.0, 3, 0.12); // no razor edges
   const cabinMat = new THREE.MeshStandardMaterial({
     map: hull.map,
     bumpMap: hull.bump,
     bumpScale: 0.015,
-    roughness: 0.45,
-    metalness: 0.7,
+    color: 0xa9aaa6,
+    roughness: 0.55,
+    metalness: 0.6,
   });
   const cabin = new THREE.Mesh(cabinGeo, cabinMat);
   cabin.position.y = 1.0;
   cabin.castShadow = true;
   shipGroup.add(cabin);
 
-  // Blue cockpit glass visor
+  // Smoked cockpit glass: it reflects the sky rather than glowing blue
   const visorGeo = new THREE.BoxGeometry(2.4, 0.8, 1.2);
-  const visorMat = new THREE.MeshStandardMaterial({
-    color: 0x00aaff,
-    emissive: 0x0055aa,
-    roughness: 0.1,
-    metalness: 0.9,
+  const visorMat = new THREE.MeshPhysicalMaterial({
+    color: 0x0a0e12,
+    roughness: 0.04,
+    metalness: 0.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: 2.2,
   });
   const visor = new THREE.Mesh(visorGeo, visorMat);
   visor.position.set(0, 1.2, 2.0);
@@ -94,7 +99,7 @@ export function createLandingZone(planetRadius: number) {
   shipGroup.add(visor);
 
   // Left & Right Wings — same plating, darker tint
-  const wingGeo = new THREE.BoxGeometry(1.2, 0.6, 3.5);
+  const wingGeo = new RoundedBoxGeometry(1.2, 0.6, 3.5, 3, 0.08);
   const wingMat = new THREE.MeshStandardMaterial({
     map: hull.map,
     bumpMap: hull.bump,

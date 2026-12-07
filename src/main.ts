@@ -17,6 +17,8 @@ import * as THREE from "three";
 import { renderer } from "./core/Renderer";
 import { initIBL } from "./core/EnvironmentIBL";
 import { createSun } from "./core/Sun";
+import { initAtmosphere, setSkyUp } from "./core/Atmosphere";
+import { boulderGeometry, boulderMaterial, crystalGeometry, crystalMaterial, varyInstances } from "./core/Surfaces";
 import { uiManager } from "./managers/UIManager";
 import { codexManager } from "./managers/CodexManager";
 import { assetManager } from "./managers/AssetManager";
@@ -55,18 +57,10 @@ const PLANET_RADIUS = 200;
 function createWorldClutter(planetRadius: number) {
   const count = 160;
 
-  const geometries = [
-    new THREE.DodecahedronGeometry(1.0, 0),
-    new THREE.OctahedronGeometry(1.2, 0),
-    new THREE.TetrahedronGeometry(1.4, 0),
-  ];
-
-  const material = new THREE.MeshStandardMaterial({
-    color: 0x8a6a52,
-    roughness: 0.9,
-    metalness: 0.05,
-    flatShading: true,
-  });
+  // Weathered boulders (noise-shaped, smooth-shaded, photo-textured)
+  // instead of faceted polyhedra
+  const geometries = [boulderGeometry(1.3), boulderGeometry(4.7), boulderGeometry(8.1)];
+  const material = boulderMaterial();
 
   const rocksPerType = Math.floor(count / geometries.length);
   const dummy = new THREE.Object3D();
@@ -126,15 +120,8 @@ function createWorldClutter(planetRadius: number) {
 
   // Emissive crystal clusters — night-side landmarks and pure eye candy.
   // Visual only: no colliders, players walk straight through.
-  const crystalGeo = new THREE.ConeGeometry(0.22, 1.4, 5);
-  const crystalMat = new THREE.MeshStandardMaterial({
-    color: 0x8844cc,
-    emissive: 0xaa55ff,
-    emissiveIntensity: 1.3,
-    roughness: 0.2,
-    metalness: 0.1,
-    flatShading: true,
-  });
+  const crystalGeo = crystalGeometry();
+  const crystalMat = crystalMaterial("amethyst", 0x22152f, 0x7a4ac0, 0.07);
 
   const clusterCount = 22;
   const crystalsPerCluster = 5;
@@ -173,21 +160,19 @@ function createWorldClutter(planetRadius: number) {
         )
         .normalize();
       const height = getPlanetHeight(jitter, planetRadius);
-      const pos = jitter.clone().multiplyScalar(height + 0.2);
+      const pos = jitter.clone().multiplyScalar(height - 0.12); // bedded in
 
       dummy.position.copy(pos);
       dummy.quaternion.copy(clusterUpright);
       dummy.rotateX((Math.random() - 0.5) * 0.9);
       dummy.rotateZ((Math.random() - 0.5) * 0.9);
-      dummy.scale.set(
-        0.7 + Math.random() * 0.6,
-        0.6 + Math.random() * 1.3,
-        0.7 + Math.random() * 0.6,
-      );
+      const girth = 0.3 + Math.random() * 0.28;
+      dummy.scale.set(girth, 0.8 + Math.random() * 1.8, girth);
       dummy.updateMatrix();
       crystalMesh.setMatrixAt(ci++, dummy.matrix);
     }
   }
+  varyInstances(crystalMesh, 0.76, 0.35);
   crystalMesh.castShadow = true;
   renderer.scene.add(crystalMesh);
 }
@@ -211,28 +196,16 @@ async function bootstrap() {
   // hemisphere/ambient lights are kept as a weaker directional-tint layer
   // (and as the whole ambient term when the IBL capture fails).
 
-  const hemiLight = new THREE.HemisphereLight(
-    0x9d8bd6, // Sky color (nebula violet)
-    0x5a3a28, // Ground color (warm rust bounce)
-    0.5,
-  );
+  // Sky and ground bounce; the atmosphere sets its colour and strength
+  // from the time of day where the player stands
+  const hemiLight = new THREE.HemisphereLight(0x7f8ea6, 0x4a3b31, 0.55);
   renderer.scene.add(hemiLight);
-
-  // Ambient fill
-  const ambientLight = new THREE.AmbientLight(0x353050, 0.25);
-  renderer.scene.add(ambientLight);
 
   // Sun with a player-following shadow frustum
   createSun(renderer.scene);
 
-  // Opposite fill light (weaker, cool-toned)
-  const fillLight = new THREE.DirectionalLight(0x7799dd, 0.4);
-  fillLight.position.set(-50, -20, -30);
-  renderer.scene.add(fillLight);
-
-  // Atmospheric haze — dusty mauve matched to the sky horizon so terrain
-  // dissolves into the sky instead of into gray soup.
-  renderer.scene.fog = new THREE.FogExp2(0x38203e, 0.004);
+  // Haze; its colour and density follow the sky (src/core/Atmosphere.ts)
+  renderer.scene.fog = new THREE.FogExp2(0x403530, 0.0032);
 
   // Generate Procedural Skybox
   const skyboxGeo = new THREE.SphereGeometry(4000, 48, 48);
@@ -248,6 +221,9 @@ async function bootstrap() {
   const skybox = new THREE.Mesh(skyboxGeo, skyboxMat);
   skybox.name = "Skybox";
   renderer.scene.add(skybox);
+  initAtmosphere(skyboxMat, hemiLight);
+  // The environment capture sees the sky from where the run starts
+  setSkyUp(new THREE.Vector3(0.02, 1, 0));
 
   // Capture the sky into scene.environment so metals have something to
   // reflect (see EnvironmentIBL.ts).

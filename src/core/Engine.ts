@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { updateAtmosphere } from "./Atmosphere";
 import { Time } from "../utils/Time";
 import { renderer } from "./Renderer";
 import { physicsManager } from "../managers/PhysicsManager";
@@ -124,7 +125,10 @@ export class Engine {
 
     // 4. Player-following sun shadows
     const player = queries.player.first;
-    if (player?.object3d) updateSun(player.object3d.position);
+    if (player?.object3d) {
+      updateSun(player.object3d.position);
+      updateAtmosphere(player.object3d.position);
+    }
 
     // 5. Skybox time uniform
     if (!this.skybox) {

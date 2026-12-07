@@ -205,9 +205,12 @@ export function createPlanet(
     const mottle = smoothstep(-0.2, 0.6, mottleNoise(dir));
     col.copy(COL_PLAINS).lerp(COL_PLAINS_DARK, mottle * 0.55);
 
-    // Mountain rock takes over where ranges rise, snow caps above ~60% height
+    // Mountain rock takes over where ranges rise. (No pale caps: on a dusty
+    // world flat ground keeps the dust and steep faces shed it; height-
+    // painted caps followed the contour lines like flour.)
     col.lerp(COL_ROCK, smoothstep(0.1, 0.5, s.mount));
-    col.lerp(COL_PEAK, smoothstep(0.55, 0.85, hNorm));
+    void hNorm;
+    void COL_PEAK;
 
     // Steep faces read as bare cliff regardless of biome
     col.lerp(COL_CLIFF, smoothstep(0.18, 0.5, slope));
@@ -223,10 +226,12 @@ export function createPlanet(
     colors[i * 3 + 1] = col.g;
     colors[i * 3 + 2] = col.b;
 
+    // Bare rock where it is steep (a little earlier in mottled patches),
+    // partly on the ranges, and in the Scar; dust everywhere else
     rockW[i] = Math.min(
       1,
-      smoothstep(0.1, 0.5, s.mount) +
-        smoothstep(0.18, 0.45, slope) +
+      smoothstep(0.12 + 0.12 * mottle, 0.42, slope) +
+        0.4 * smoothstep(0.3, 0.7, s.mount) +
         s.scar * 0.6,
     );
   }
@@ -296,6 +301,13 @@ export function createPlanet(
               + texture2D(t, vGrainPos.xz * uTexScale) * triW.y
               + texture2D(t, vGrainPos.xy * uTexScale) * triW.z;
        }
+       // The same textures ~4x finer: grit and pebbles underfoot
+       vec4 triSampleFine(sampler2D t) {
+         float k = uTexScale * 4.1;
+         return texture2D(t, vGrainPos.zy * k) * triW.x
+              + texture2D(t, vGrainPos.xz * k) * triW.y
+              + texture2D(t, vGrainPos.xy * k) * triW.z;
+       }
        #endif
        float astraHash(vec3 p) {
          return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
@@ -308,6 +320,14 @@ export function createPlanet(
        triW = pow(abs(normalize(vWNormal)), vec3(4.0));
        triW /= (triW.x + triW.y + triW.z);
        vec3 triAlbedo = mix(triSample(uGroundC).rgb, triSample(uRockC).rgb, vRock);
+       // Fine layer fades in close to the camera (it would only shimmer far away)
+       vec3 fine = mix(triSampleFine(uGroundC).rgb, triSampleFine(uRockC).rgb, vRock);
+       float nearK = 1.0 - smoothstep(6.0, 30.0, length(vGrainPos - cameraPosition));
+       triAlbedo *= mix(vec3(1.0), fine / max(dot(fine, vec3(0.333)), 0.05) * 0.5 + 0.5, 0.45 * nearK);
+       // The biome palette tints the photo rather than dyeing it: keep its
+       // light and dark, soften its hue so the ground reads as rock and dust
+       float tintL = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+       diffuseColor.rgb = mix(vec3(tintL), diffuseColor.rgb, 0.5);
        // The biome palette is deliberately dark (~0.1-0.25) because it used
        // to BE the albedo; as a tint over a ~0.45-average texture it needs
        // recentering so the lit ground lands at the same tone-mapped value.
@@ -331,7 +351,14 @@ export function createPlanet(
          vec3 deltaW = vec3(0.0, tnx.y, tnx.x) * triW.x
                      + vec3(tny.x, 0.0, tny.y) * triW.y
                      + vec3(tnz.x, tnz.y, 0.0) * triW.z;
-         normal = normalize(normal + mat3(viewMatrix) * deltaW * 0.6);
+         // Fine relief close up
+         float k4 = 4.1;
+         vec3 fx = triNormalSample(uRockN, uGroundN, vGrainPos.zy * k4);
+         vec3 fy = triNormalSample(uRockN, uGroundN, vGrainPos.xz * k4);
+         vec3 fz = triNormalSample(uRockN, uGroundN, vGrainPos.xy * k4);
+         vec3 fineW = vec3(0.0, fx.y, fx.x) * triW.x + vec3(fy.x, 0.0, fy.y) * triW.y + vec3(fz.x, fz.y, 0.0) * triW.z;
+         float nearN = 1.0 - smoothstep(5.0, 25.0, length(vGrainPos - cameraPosition));
+         normal = normalize(normal + mat3(viewMatrix) * (deltaW * 0.75 + fineW * 0.45 * nearN));
        }
        #else
        #include <normal_fragment_maps>
@@ -364,8 +391,8 @@ export function createPlanet(
   const atmosphereGeometry = new THREE.SphereGeometry(radius * 1.1, 48, 32);
   const atmosphereMaterial = new THREE.ShaderMaterial({
     uniforms: {
-      glowColor: { value: new THREE.Color(0x55bbff) },
-      coefficient: { value: 0.55 },
+      glowColor: { value: new THREE.Color(0xb59a86) }, // the dust haze, not a cyan rim
+      coefficient: { value: 0.45 },
       power: { value: 5.0 },
     },
     vertexShader: atmosphereVertexShader,

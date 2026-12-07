@@ -6,6 +6,7 @@ import { gameState } from "../../core/GameState";
 import { audioManager } from "../../managers/AudioManager";
 import { getPlanetHeight } from "../factories/PlanetFactory";
 import { shelfLift } from "../factories/SiteFactory";
+import { basaltMaterial } from "../../core/Surfaces";
 import { createO2Shard } from "../factories/PickupFactory";
 import { damageMultiplier } from "../../core/GameSettings";
 import { reportLoss, reportRate } from "../../core/OxygenTelemetry";
@@ -187,12 +188,18 @@ function buildBody(kind: Kind): THREE.Group {
               : 0x7733cc;
 
   // Skitter: violet crown. Spitter: amber, taller. Brute: blood-red, huge.
-  const shardMat = new THREE.MeshStandardMaterial({
-    color: brute ? 0x3d1220 : spitter ? 0x3d2415 : stalker ? 0xcfe6ff : 0x2b1b3d,
+  // Glassy, faceted crystal: lit by what it reflects, a dim glow inside.
+  // (Flat neon colour is what made them read as toys.)
+  const shardMat = new THREE.MeshPhysicalMaterial({
+    color: brute || pillar ? 0x2a0c14 : spitter ? 0x2a1a0e : stalker ? 0x8fa4b8 : burrower ? 0x2a160c : mite ? 0x1e2410 : 0x1e1230,
     emissive,
-    emissiveIntensity: 0.9,
-    roughness: 0.25,
-    metalness: 0.2,
+    emissiveIntensity: 0.25,
+    roughness: 0.12,
+    metalness: 0.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    ior: 1.55,
+    envMapIntensity: 0.5,
     flatShading: true,
   });
   const coreMat = new THREE.MeshStandardMaterial({
@@ -205,17 +212,13 @@ function buildBody(kind: Kind): THREE.Group {
   // Dark basalt "root" collar the crystals erupt from — grounds the crown
   // so the creature reads as something breaking out of the planet, not a
   // floating cluster. Non-emissive on purpose.
-  const rootMat = new THREE.MeshStandardMaterial({
-    color: 0x17110f,
-    roughness: 0.9,
-    metalness: 0.05,
-    flatShading: true,
-  });
+  // Rooted in the planet's own rock, not black cut-outs
+  const rootMat = basaltMaterial();
   // Additive halo around the core: cheap volume glow that bloom picks up.
   const haloMat = new THREE.MeshBasicMaterial({
     color: brute ? 0xff4477 : spitter ? 0xffaa33 : stalker ? 0xbbeeff : 0xcc66ff,
     transparent: true,
-    opacity: 0.16,
+    opacity: 0.07,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -1026,10 +1029,11 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
     // Damage flash + core pulse
     if (ud.coreMat) {
       ud.coreMat.emissiveIntensity =
-        c.hitFlash > 0 ? 6.0 : 2.0 + Math.sin(elapsed * 6 + c.phase) * 0.6;
+        c.hitFlash > 0 ? 5.0 : 1.4 + Math.sin(elapsed * 6 + c.phase) * 0.4;
     }
     if (ud.shardMat) {
       ud.shardMat.emissive.setHex(c.hitFlash > 0 ? 0xffffff : (ud.emissive ?? 0x7733cc));
+      ud.shardMat.emissiveIntensity = c.hitFlash > 0 ? 2.2 : 0.25;
     }
 
     _dir.copy(group.position).normalize();

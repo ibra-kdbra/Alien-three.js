@@ -188,7 +188,11 @@ export class InputManager {
   public scrollDelta = 0;
 
   public lockPointer() {
-    document.body.requestPointerLock();
+    // Modern browsers return a promise that rejects without a fresh user
+    // gesture (a slow frame can outlast the click). Not an error: the next
+    // click on the canvas locks it.
+    const request = document.body.requestPointerLock() as unknown as Promise<void> | undefined;
+    request?.catch?.(() => {});
   }
 
   private onPointerLockChange = () => {

@@ -1,8 +1,8 @@
 import * as THREE from "three";
+import { atmosphere } from "../core/Atmosphere";
 import { events } from "../utils/EventBus";
 import { gameState } from "../core/GameState";
 import { queries } from "../ecs/World";
-import { renderer } from "../core/Renderer";
 import { audioManager } from "./AudioManager";
 import { evacSecondsTotal, gameSettings } from "../core/GameSettings";
 import { cachePosition } from "../ecs/factories/CacheFactory";
@@ -178,10 +178,6 @@ function targetOf(objective: Objective): TargetRef {
 }
 
 const ACT_CARD_MS = 3200;
-const EVAC_FOG_BASE = 0.004;
-const EVAC_FOG_STORM = 0.012;
-const BASE_FOG_COLOR = new THREE.Color(0x38203e); // dusty mauve (matches main.ts)
-const STORM_FOG_COLOR = new THREE.Color(0x1d242c); // cold storm slate
 
 class MissionManager {
   private actCard!: HTMLElement;
@@ -773,13 +769,9 @@ function placePlayer(at: THREE.Vector3) {
   snapTransform(player);
 }
 
-/** Storm weather at strength 0–1: fog closes in and goes cold. */
+/** Storm weather at strength 0–1: the atmosphere closes in and goes cold. */
 function stormFog(strength: number) {
-  const fog = renderer.scene.fog as THREE.FogExp2 | null;
-  if (!fog) return;
-  const k = THREE.MathUtils.clamp(strength, 0, 1);
-  fog.density = EVAC_FOG_BASE + k * (EVAC_FOG_STORM - EVAC_FOG_BASE);
-  fog.color.copy(BASE_FOG_COLOR).lerp(STORM_FOG_COLOR, k);
+  atmosphere.storm = THREE.MathUtils.clamp(strength, 0, 1);
 }
 
 export const missionManager = new MissionManager();

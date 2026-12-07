@@ -1,8 +1,10 @@
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
+import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { physicsManager } from "../../managers/PhysicsManager";
 import { renderer } from "../../core/Renderer";
 import { getPlanetHeight, getPit } from "./PlanetFactory";
+import { basaltMaterial, crystalGeometry, crystalMaterial, deckMaterial, varyInstances } from "../../core/Surfaces";
 import type { Chapter, Site } from "../../campaign/types";
 
 /**
@@ -123,7 +125,8 @@ export function updateSiteVisuals(elapsed: number) {
   for (const m of blinkers) m.emissiveIntensity = on;
   // Unread memory crystals breathe; read ones settle
   for (const e of echoes.values()) {
-    e.mat.emissiveIntensity = e.read ? 0.6 : 1.6 + Math.sin(elapsed * 2.2 + e.phase) * 0.9;
+    const k = e.fused ? 0.35 : 1;
+    e.mat.emissiveIntensity = (e.read ? 0.12 : 0.45 + Math.sin(elapsed * 2.2 + e.phase) * 0.25) * k;
   }
   updateGhosts(elapsed);
 }
@@ -134,6 +137,7 @@ interface Echo {
   mat: THREE.MeshStandardMaterial;
   phase: number;
   read: boolean;
+  fused?: boolean;
 }
 const echoes = new Map<string, Echo>();
 interface Ghost {
@@ -293,15 +297,31 @@ function buildEcho(site: Site) {
   const dir = ledge ? ledge.dir.clone() : siteDir(site);
   const floor = ledge ? ledge.top : groundAt(dir);
   const q = new THREE.Quaternion().setFromUnitVectors(UP, dir);
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x113333,
-    emissive: 0x88fff0,
-    emissiveIntensity: 1.6,
-    roughness: 0.15,
+  // Glassy memory crystal: reflective facets over a cool inner light
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: 0x0c2220,
+    emissive: 0x6fe8d8,
+    emissiveIntensity: 1.0,
+    roughness: 0.06,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+    ior: 1.55,
+    envMapIntensity: 0.6,
     transparent: true,
-    opacity: site.fused ? 0.55 : 0.9,
+    depthWrite: false,
+    opacity: 1,
     flatShading: true,
   });
+  // Clear through the middle, dense at the edges, like looking into glass
+  const edgeOpacity = site.fused ? 0.75 : 0.95;
+  mat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      `diffuseColor.a = mix(0.22, ${edgeOpacity.toFixed(2)}, pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 2.0));
+       #include <opaque_fragment>`,
+    );
+  };
+  mat.customProgramCacheKey = () => `echo-${site.fused ? "fused" : "plain"}`;
   const group = new THREE.Group();
   group.position.copy(dir.clone().multiplyScalar(floor));
   group.quaternion.copy(q);
@@ -331,7 +351,7 @@ function buildEcho(site: Site) {
     }
   }
   renderer.scene.add(group);
-  echoes.set(site.id, { mat, phase: rand() * 6, read: false });
+  echoes.set(site.id, { mat, phase: rand() * 6, read: false, fused: site.fused });
   positions.set(site.id, dir.clone().multiplyScalar(floor + 1.2));
 }
 
@@ -367,14 +387,8 @@ function buildForest(site: Site) {
   const { east, north } = basis(dir);
   const count = site.count ?? 30;
   const radius = site.radius ?? 10;
-  const geo = new THREE.ConeGeometry(0.45, 1, 5);
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0x1c1030,
-    emissive: 0x7a44dd,
-    emissiveIntensity: 1.1,
-    roughness: 0.2,
-    flatShading: true,
-  });
+  const geo = crystalGeometry();
+  const mat = crystalMaterial("forest", 0x1a1228, 0x6a3cc0, 0.045);
   const mesh = new THREE.InstancedMesh(geo, mat, count);
   const m4 = new THREE.Matrix4();
   for (let i = 0; i < count; i++) {
@@ -385,9 +399,11 @@ function buildForest(site: Site) {
     const h = 2 + rand() * 5;
     const q = new THREE.Quaternion().setFromUnitVectors(UP, d);
     q.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((rand() - 0.5) * 0.5, rand() * 6, (rand() - 0.5) * 0.5)));
-    m4.compose(d.clone().multiplyScalar(groundAt(d) + h * 0.42), q, new THREE.Vector3(0.6 + rand(), h, 0.6 + rand()));
+    const girth = 0.5 + rand() * 0.9;
+    m4.compose(d.clone().multiplyScalar(groundAt(d) - 0.2), q, new THREE.Vector3(girth, h, girth));
     mesh.setMatrixAt(i, m4);
   }
+  varyInstances(mesh, 0.74, 0.4);
   renderer.scene.add(mesh);
   positions.set(site.id, dir.clone().multiplyScalar(groundAt(dir) + 1));
 }
@@ -404,8 +420,9 @@ let darkMetal: THREE.MeshStandardMaterial;
 
 function materials() {
   if (basalt) return;
-  basalt = new THREE.MeshStandardMaterial({ color: 0x24202c, roughness: 0.92, metalness: 0.05, flatShading: true });
-  metal = new THREE.MeshStandardMaterial({ color: 0x8a909a, roughness: 0.45, metalness: 0.7 });
+  // Photo-textured basalt (falls back to a flat colour without textures)
+  basalt = basaltMaterial();
+  metal = new THREE.MeshStandardMaterial({ color: 0x8a909a, roughness: 0.5, metalness: 0.7 });
   darkMetal = new THREE.MeshStandardMaterial({ color: 0x3a3f48, roughness: 0.6, metalness: 0.6 });
 }
 
@@ -447,11 +464,12 @@ function curvedDisc(dir: THREE.Vector3, radius: number, topR: number, mat: THREE
     }
   }
   const ring = (r: number, k: number) => (r === 0 ? 0 : 1 + (r - 1) * segs + (k % segs));
-  for (let k = 0; k < segs; k++) idx.push(0, ring(1, k + 1), ring(1, k));
+  // Counter-clockwise seen from above (east × north = up), so the top faces up
+  for (let k = 0; k < segs; k++) idx.push(0, ring(1, k), ring(1, k + 1));
   for (let r = 1; r < rings; r++) {
     for (let k = 0; k < segs; k++) {
       const a = ring(r, k), b = ring(r, k + 1), c2 = ring(r + 1, k), d = ring(r + 1, k + 1);
-      idx.push(a, b, d, a, d, c2);
+      idx.push(a, d, b, a, c2, d);
     }
   }
   const geo = new THREE.BufferGeometry();
@@ -533,7 +551,7 @@ function buildShelf(site: Site) {
 
   // The deck: a grated disc that makes the top walkable, curved with the
   // planet so it is level all the way across; a thin skirt shows its edge
-  curvedDisc(dir, DECK_RADIUS, top + 0.3, darkMetal);
+  curvedDisc(dir, DECK_RADIUS, top + 0.3, deckMaterial());
   const skirtCenter = dir.clone().multiplyScalar(top + 0.12);
   const skirt = new THREE.Mesh(new THREE.CylinderGeometry(DECK_RADIUS, DECK_RADIUS, 0.3, 32, 1, true), darkMetal);
   skirt.position.copy(skirtCenter);
@@ -542,7 +560,26 @@ function buildShelf(site: Site) {
 
   // Hab dome: the station's heart, and the landmark from the plains
   const domePos = offsetDir(dir, east, north, 0, 1.5).multiplyScalar(top + 0.3);
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(3, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), metal);
+  // Painted composite shell: panel seams, and three years of dust banked
+  // against its foot
+  const domeMat = new THREE.MeshStandardMaterial({ color: 0x9a958c, roughness: 0.66, metalness: 0.1 });
+  domeMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vDomeP;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvDomeP = position;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vDomeP;")
+      .replace(
+        "#include <color_fragment>",
+        `#include <color_fragment>
+         float az = fract(atan(vDomeP.z, vDomeP.x) * 1.91);
+         float ring = fract(vDomeP.y * 2.0);
+         float seam = max(1.0 - smoothstep(0.0, 0.015, min(az, 1.0 - az)), 1.0 - smoothstep(0.0, 0.03, min(ring, 1.0 - ring)));
+         diffuseColor.rgb *= 1.0 - 0.3 * seam;
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.29, 0.23), smoothstep(1.2, 0.0, vDomeP.y) * 0.7);`,
+      );
+  };
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(3, 32, 16, 0, Math.PI * 2, 0, Math.PI / 2), domeMat);
   dome.position.copy(domePos);
   dome.quaternion.setFromUnitVectors(UP, dir);
   dome.castShadow = true;
@@ -604,7 +641,7 @@ function buildConsole(site: Site) {
   group.quaternion.copy(q);
 
   // Pedestal and screen (where the player stands)
-  const pedestal = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 0.45), darkMetal);
+  const pedestal = new THREE.Mesh(new RoundedBoxGeometry(0.7, 1.1, 0.45, 2, 0.06), darkMetal);
   pedestal.position.y = 0.55;
   const panel = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.4), screen);
   panel.position.set(0, 1.0, 0.24);
@@ -629,7 +666,7 @@ function buildConsole(site: Site) {
       group.add(tank, band);
     }
   } else {
-    const lab = new THREE.Mesh(new THREE.BoxGeometry(3.2, 2.4, 2.4), metal);
+    const lab = new THREE.Mesh(new RoundedBoxGeometry(3.2, 2.4, 2.4, 3, 0.1), metal);
     lab.position.set(0, 1.2, -2.1);
     const window = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.6), glow);
     window.position.set(0, 1.6, -0.89);

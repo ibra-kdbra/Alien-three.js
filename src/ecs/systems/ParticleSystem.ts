@@ -102,7 +102,7 @@ export function initParticleSystem() {
 
   const dustMaterial = new THREE.ShaderMaterial({
     uniforms: {
-      uColor: { value: new THREE.Color(0xccddff) },
+      uColor: { value: new THREE.Color(0xd8c6b0) },
       uTime: { value: 0 },
     },
     vertexShader: `
@@ -110,9 +110,12 @@ export function initParticleSystem() {
       varying float vAlpha;
       uniform float uTime;
       void main() {
-        vAlpha = alpha;
         vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = max(1.0, 3.0 * (200.0 / -mvPosition.z));
+        float d = -mvPosition.z;
+        // Real motes are millimetres across: a pixel or two, never a blob.
+        // Too close to focus on, they fade out instead of filling the lens.
+        gl_PointSize = clamp(18.0 / d, 1.0, 2.5);
+        vAlpha = alpha * smoothstep(1.2, 3.5, d) * (1.0 - smoothstep(18.0, 30.0, d));
         gl_Position = projectionMatrix * mvPosition;
       }
     `,
@@ -123,7 +126,7 @@ export function initParticleSystem() {
         float dist = length(gl_PointCoord - vec2(0.5));
         if (dist > 0.5) discard;
         float fade = smoothstep(0.5, 0.0, dist);
-        gl_FragColor = vec4(uColor, vAlpha * fade * 0.4);
+        gl_FragColor = vec4(uColor, vAlpha * fade * 0.55);
       }
     `,
     transparent: true,

@@ -20,6 +20,6 @@ void main() {
     float flash = 0.5 + 0.5 * sin(uTime * 8.0);
     vec3 warningColor = vec3(1.0, 0.0, 0.0) * borderFactor * uWarningIntensity * flash * 0.45;
     
-    // Blend vignette and red heartbeat border
-    gl_FragColor = vec4(finalColor.rgb * vignette + warningColor, finalColor.a);
+    // The everyday vignette lives in the grade pass; here only the warning
+    gl_FragColor = vec4(finalColor.rgb + warningColor, finalColor.a);
 }
