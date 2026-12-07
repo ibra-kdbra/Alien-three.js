@@ -1,0 +1,266 @@
+import * as THREE from "three";
+import type { Chapter } from "./types";
+
+/**
+ * Chapter 4 — The Breathing Heart.
+ *
+ * Vasquez's trail leads out of the Scar to the vent where the storms begin.
+ * The wind there comes in breaths: a lull, then a gust that shoves you away
+ * from the Heart and hides what moves in it. At the bottom is Vasquez,
+ * alive, the crystal grown through her suit, and the truth about the
+ * network: a full broadcast would bring rescue today and wake the whole
+ * planet into one storm that kills everything on it, her included.
+ *
+ * The player chooses. BROADCAST: hold on until the rescue lock holds, and
+ * go home. SILENCE: shut the network down, and wait forty days with her
+ * while the planet goes back to sleep. Neither is the bad ending.
+ */
+const STATION = new THREE.Vector3(0.623, 0.119, 0.773).normalize();
+const HEART = new THREE.Vector3(0.95, 0.05, 0.3).normalize();
+
+/** Bearing (degrees, east = 0, north = 90) of `to` seen from `from`, as SiteFactory measures it. */
+function bearing(from: THREE.Vector3, to: THREE.Vector3): number {
+  const up = new THREE.Vector3(0, 1, 0);
+  const east = new THREE.Vector3().crossVectors(up, from).normalize();
+  const north = new THREE.Vector3().crossVectors(from, east).normalize();
+  const t = to.clone().projectOnPlane(from);
+  return (Math.atan2(t.dot(north), t.dot(east)) * 180) / Math.PI;
+}
+/** A point a fraction of the way along the surface from `a` to `b`, nudged sideways (metres). */
+function along(a: THREE.Vector3, b: THREE.Vector3, f: number, side = 0): THREE.Vector3 {
+  const p = a.clone().lerp(b, f).normalize();
+  const sideDir = new THREE.Vector3().crossVectors(p, b.clone().sub(a)).normalize();
+  return p.addScaledVector(sideDir, side / 200).normalize();
+}
+const at = (r: number, deg: number): [number, number] => [r * Math.cos((deg * Math.PI) / 180), r * Math.sin((deg * Math.PI) / 180)];
+const B = bearing(HEART, STATION); // the side of the Heart the trail comes in on
+
+export const CHAPTER_4: Chapter = {
+  id: "the-breathing-heart",
+  number: 4,
+  title: "THE BREATHING HEART",
+  tagline: "Follow Vasquez to where the storms begin, and decide what the network is for.",
+
+  world: {
+    relaysOnline: true,
+    pit: { dir: HEART, top: 30, floor: 12, depth: 34 },
+    start: "station",
+    restored: ["generator", "scrubbers", "lab"],
+    refuge: "station",
+    wind: { from: HEART, lull: 14, gust: 6, strength: 9, reach: 170 },
+    sites: [
+      { id: "station", kind: "shelf", dir: STATION },
+      { id: "generator", kind: "console", dir: STATION, on: "station", offset: [-4.5, 3.2], label: "GENERATOR" },
+      { id: "scrubbers", kind: "console", dir: STATION, on: "station", offset: [4.5, 3.2], label: "SCRUBBERS" },
+      { id: "lab", kind: "console", dir: STATION, on: "station", offset: [-1.5, -5.3], label: "LAB" },
+      // Her trail across the open ground, with rock to shelter behind
+      { id: "trail-1", kind: "beacon", dir: along(STATION, HEART, 0.32, 3) },
+      { id: "break-1", kind: "windbreak", dir: along(STATION, HEART, 0.42, -4) },
+      { id: "trail-2", kind: "beacon", dir: along(STATION, HEART, 0.55, -2) },
+      { id: "break-2", kind: "windbreak", dir: along(STATION, HEART, 0.64, 5) },
+      { id: "break-3", kind: "windbreak", dir: along(STATION, HEART, 0.71, -3) },
+      // Down the Heart's wall
+      { id: "hledge-1", kind: "ledge", dir: HEART, offset: at(22, B), depth: 11 },
+      { id: "hledge-2", kind: "ledge", dir: HEART, offset: at(17, B + 35), depth: 22 },
+      // The bottom: the vent, crystal, Vasquez, MERIDIAN's master uplink
+      { id: "heart", kind: "forest", dir: HEART, count: 24, radius: 11 },
+      { id: "vent", kind: "vent", dir: HEART },
+      { id: "vasquez", kind: "vasquez", dir: HEART, offset: at(5, B + 180) },
+      { id: "uplink", kind: "console", dir: HEART, offset: at(4, B + 40), label: "UPLINK" }, // across the floor from her
+    ],
+    dataPads: [
+      {
+        dir: along(STATION, HEART, 0.2, -6),
+        header: "VASQUEZ — SCRATCHED INTO A ROCK",
+        body: "An arrow, pointing into the wind, and a date three years old. Under it, newer, the same hand: “STILL WALKING.”",
+      },
+    ],
+  },
+
+  acts: [
+    {
+      card: { num: "ACT I", title: "WHERE THE STORMS BEGIN", sub: "Her trail leads into the wind." },
+      tone: 1,
+      enterDelayMs: 1600,
+      objectives: [
+        {
+          kind: "reach",
+          id: "trail-1",
+          target: { kind: "site", id: "trail-1" },
+          radius: 4,
+          text: "FOLLOW VASQUEZ'S TRAIL",
+          marker: { label: "TRAIL", className: "waypoint-cache" },
+          announce: ["THE WIND COMES IN BREATHS — SHELTER BEHIND ROCK WHEN IT GUSTS", "warn"],
+          onComplete: {
+            transmissions: [
+              {
+                header: "CMDR. E. VASQUEZ — LIVE",
+                body: "“You feel it now. In, and out. When it breathes out, get behind something heavy. When it breathes in, walk. That's the whole trick. Took me a year.”",
+                channel: "radio",
+              },
+            ],
+          },
+        },
+        {
+          kind: "reach",
+          id: "trail-2",
+          target: { kind: "site", id: "trail-2" },
+          radius: 4,
+          text: "FOLLOW VASQUEZ'S TRAIL",
+          marker: { label: "TRAIL", className: "waypoint-cache" },
+        },
+        {
+          kind: "reach",
+          id: "hledge-1",
+          target: { kind: "site", id: "hledge-1" },
+          radius: 3.5,
+          text: "GO DOWN INTO THE HEART",
+          marker: { label: "LEDGE", className: "waypoint-beacon" },
+          onComplete: { codex: ["heart"] },
+        },
+      ],
+    },
+    {
+      card: { num: "ACT II", title: "THE BREATHING HEART", sub: "She has been waiting three years." },
+      tone: 2,
+      enterDelayMs: 2400,
+      objectives: [
+        {
+          kind: "reach",
+          id: "hledge-2",
+          target: { kind: "site", id: "hledge-2" },
+          radius: 3.5,
+          text: "FOLLOW HER DOWN",
+          marker: { label: "LEDGE", className: "waypoint-beacon" },
+        },
+        {
+          kind: "reach",
+          id: "vasquez",
+          target: { kind: "site", id: "vasquez" },
+          radius: 5,
+          text: "FIND VASQUEZ",
+          marker: { label: "VASQUEZ", className: "waypoint-extract" },
+          ambush: { mites: 4, burrowers: 1 },
+          onComplete: {
+            transmissions: [
+              {
+                header: "CMDR. E. VASQUEZ — LIVE",
+                body: "“Don't come closer; the crystal's in the suit now. It kept me alive. Three years of it breathing for me. Renn was right: it's a body. The relays are a needle in it.”",
+                channel: "radio",
+              },
+              {
+                header: "CMDR. E. VASQUEZ — LIVE",
+                body: "“Your call got home because the network sang it. A small song wakes it a little: the storms, the spawn. A full broadcast, loud enough to give a ship a landing lock today, wakes all of it. One storm, the whole sky. Nothing on the surface lives through that. Not me.”",
+                channel: "radio",
+              },
+              {
+                header: "CMDR. E. VASQUEZ — LIVE",
+                body: "“Or we turn it off. Every node dark. It goes back to sleep, and we wait forty days for a ship that has to find us without a signal. I can't make this one for you. I've had three years, and I still can't.”",
+                channel: "radio",
+              },
+            ],
+            codex: ["vasquez", "truth"],
+          },
+        },
+        {
+          kind: "choice",
+          id: "choice",
+          target: { kind: "site", id: "uplink" },
+          radius: 4,
+          text: "DECIDE AT THE UPLINK",
+          marker: { label: "UPLINK", className: "waypoint-extract" },
+          title: "THE NETWORK",
+          body: "A full broadcast gives the rescue ship a landing lock now, and wakes the whole planet into one storm. Silence shuts the network down: the planet sleeps, and you wait forty days for a ship that has to find you by looking.",
+          options: [
+            { id: "broadcast", label: "BROADCAST", cost: "Go home today. The planet wakes, and Vasquez dies in the storm." },
+            { id: "silence", label: "SILENCE", cost: "Shut the network down. Wait forty days with Vasquez while the planet sleeps." },
+          ],
+        },
+      ],
+    },
+    {
+      card: { num: "ACT III", title: "THE PLANET WAKES", sub: "Every node sings at once." },
+      tone: 2,
+      enterDelayMs: 1800,
+      objectives: [
+        {
+          kind: "survive",
+          id: "broadcast-hold",
+          branch: "broadcast",
+          target: { kind: "site", id: "uplink" },
+          seconds: 60,
+          packs: { firstAfter: 4, every: 12, stalkers: 1, skitters: 2 },
+          text: "HOLD ON UNTIL THE RESCUE LOCK HOLDS",
+          marker: { label: "UPLINK", className: "waypoint-extract" },
+          announce: ["FULL BROADCAST — THE PLANET IS WAKING", "danger"],
+          alarm: true,
+        },
+      ],
+    },
+    {
+      card: { num: "ACT III", title: "THE PLANET SLEEPS", sub: "One by one, the nodes go dark." },
+      tone: 0,
+      enterDelayMs: 1800,
+      objectives: [
+        {
+          kind: "activate",
+          id: "silence-shutdown",
+          branch: "silence",
+          target: { kind: "site", id: "uplink" },
+          radius: 3,
+          seconds: 8,
+          bootLabel: "SHUTTING THE NETWORK DOWN",
+          text: "SHUT THE NETWORK DOWN",
+          marker: { label: "UPLINK", className: "waypoint-extract" },
+          onComplete: {
+            calm: true,
+            logs: [["THE NETWORK IS DARK — THE WIND IS DROPPING", "success"]],
+          },
+        },
+        {
+          kind: "reach",
+          id: "silence-rest",
+          branch: "silence",
+          target: { kind: "site", id: "vasquez" },
+          radius: 3,
+          text: "SIT WITH VASQUEZ",
+          marker: { label: "VASQUEZ", className: "waypoint-extract" },
+        },
+      ],
+    },
+  ],
+
+  endings: {
+    broadcast: {
+      launch: false,
+      title: "SIGNAL HOME",
+      band: { eyebrow: "RESCUE LOCK · ACQUIRED", title: "THE PLANET WAKES" },
+      headline: "The capsule found your lock through the storm. You are going home.",
+      epitaph: "Behind you the whole sky turned to weather, and the relays sang until they burned.",
+      transmission: {
+        header: "CMDR. E. VASQUEZ — LIVE",
+        body: "“Vega. It's all right. Tell them what it was. Tell them it was alive, and it was—”",
+        channel: "radio",
+      },
+    },
+    silence: {
+      launch: false,
+      title: "SILENCE",
+      band: { eyebrow: "MERIDIAN NETWORK · DARK", title: "THE PLANET SLEEPS" },
+      headline: "The network is dark. The storms are slowing. Forty days.",
+      epitaph: "Two people sit at the edge of a vent that breathes slower every hour, waiting for a ship that has to find them by looking.",
+      transmission: {
+        header: "CMDR. E. VASQUEZ — LIVE",
+        body: "“Listen. It's breathing slower. Day one of forty, Vega. Tell me about home.”",
+        channel: "radio",
+      },
+    },
+  },
+  // Used if no branch was recorded (an old save): the quieter ending
+  ending: {
+    launch: false,
+    title: "SILENCE",
+    headline: "The network is dark. The storms are slowing. Forty days.",
+    epitaph: "Two people sit at the edge of a vent that breathes slower every hour.",
+  },
+};

@@ -4,7 +4,10 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { physicsManager } from "../../managers/PhysicsManager";
 import { renderer } from "../../core/Renderer";
 import { getPlanetHeight, getPit } from "./PlanetFactory";
-import { basaltMaterial, crystalGeometry, crystalMaterial, deckMaterial, varyInstances } from "../../core/Surfaces";
+import { basaltMaterial, boulderGeometry, boulderMaterial, crystalGeometry, crystalMaterial, deckMaterial, varyInstances } from "../../core/Surfaces";
+import { clone as skeletonClone } from "three/addons/utils/SkeletonUtils.js";
+import { assetManager } from "../../managers/AssetManager";
+import { wind } from "../systems/WindSystem";
 import type { Chapter, Site } from "../../campaign/types";
 
 /**
@@ -128,8 +131,13 @@ export function updateSiteVisuals(elapsed: number) {
     const k = e.fused ? 0.35 : 1;
     e.mat.emissiveIntensity = (e.read ? 0.12 : 0.45 + Math.sin(elapsed * 2.2 + e.phase) * 0.25) * k;
   }
+  const delta = Math.min(0.1, Math.max(0, elapsed - lastSiteTick));
+  lastSiteTick = elapsed;
+  vasquezMixer?.update(delta);
+  updateVent(elapsed, wind.strength);
   updateGhosts(elapsed);
 }
+let lastSiteTick = 0;
 
 // --- Crystal echoes: memory replayed as a ghost ---
 
@@ -623,13 +631,15 @@ function buildShelf(site: Site) {
 function buildConsole(site: Site) {
   materials();
   const shelf = site.on ? shelves.get(site.on) : undefined;
-  if (!shelf) return;
+  if (site.on && !shelf) return;
+  // On a shelf's deck, or on the ground (the Heart's floor)
   const [e, n] = site.offset ?? [0, 0];
-  const d = offsetDir(shelf.dir, shelf.east, shelf.north, e, n);
-  const floor = shelf.top + 0.3;
+  const centre = shelf ? shelf.dir : site.dir.clone().normalize();
+  const d = shelf ? offsetDir(shelf.dir, shelf.east, shelf.north, e, n) : siteDir(site);
+  const floor = shelf ? shelf.top + 0.3 : groundAt(d);
   const q = new THREE.Quaternion().setFromUnitVectors(UP, d);
-  // Face the deck's centre: the machine stands on the outside
-  const toCenter = shelf.dir.clone().sub(d).projectOnPlane(d).normalize();
+  // Face the centre: the machine stands on the outside
+  const toCenter = centre.clone().sub(d).projectOnPlane(d).normalize();
   const zNow = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
   const xNow = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
   q.multiply(new THREE.Quaternion().setFromAxisAngle(UP, Math.atan2(toCenter.dot(xNow), toCenter.dot(zNow))));
@@ -766,6 +776,177 @@ function buildPitFloor() {
   });
 }
 
+// --- Chapter 4: windbreaks, the vent, Vasquez ---
+
+const windbreaks: THREE.Vector3[] = [];
+/** Where the windbreak rocks stand (the wind is cut in their lee). */
+export function windbreakPositions(): THREE.Vector3[] {
+  return windbreaks;
+}
+
+/** A cluster of big boulders: shelter from the Heart's gusts. */
+function buildWindbreak(site: Site) {
+  const dir = siteDir(site);
+  const { east, north } = basis(dir);
+  const mat = boulderMaterial();
+  const parts: [number, number, number][] = [
+    [0, 0, 2.6],
+    [1.9, 0.8, 1.8],
+    [-1.7, 0.5, 1.6],
+  ];
+  parts.forEach(([e, n, size], k) => {
+    const d = offsetDir(dir, east, north, e, n);
+    const g = groundAt(d);
+    const rock = new THREE.Mesh(boulderGeometry(11 + k * 3.7 + windbreaks.length * 5.1), mat);
+    rock.position.copy(d.clone().multiplyScalar(g + size * 0.35));
+    rock.quaternion.setFromUnitVectors(UP, d);
+    rock.rotateY(rand() * 6);
+    rock.scale.set(size, size * 1.3, size);
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    renderer.scene.add(rock);
+    physicsManager.world.createCollider(RAPIER.ColliderDesc.ball(size * 0.85), fixedBody(rock.position, d));
+  });
+  windbreaks.push(dir.clone().multiplyScalar(groundAt(dir)));
+  positions.set(site.id, dir.clone().multiplyScalar(groundAt(dir) + 1));
+}
+
+// The column of storm rising out of the Heart
+let ventMat: THREE.ShaderMaterial | null = null;
+function buildVent(site: Site) {
+  const dir = site.dir.clone().normalize();
+  const base = groundAt(dir);
+  const geo = new THREE.CylinderGeometry(30, 6, 240, 40, 1, true);
+  geo.translate(0, 120, 0);
+  ventMat = new THREE.ShaderMaterial({
+    uniforms: { uTime: { value: 0 }, uStrength: { value: 0.3 }, uColor: { value: new THREE.Color(0.45, 0.38, 0.33) } },
+    vertexShader: `
+      varying vec2 vUv;
+      varying vec3 vN;
+      varying vec3 vV;
+      void main() {
+        vUv = uv;
+        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        vN = normalize(normalMatrix * normal);
+        vV = normalize(-mv.xyz);
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: `
+      uniform float uTime;
+      uniform float uStrength;
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      varying vec3 vN;
+      varying vec3 vV;
+      float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n2(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
+      }
+      void main() {
+        // Dust rising and twisting up the column, densest low and at its core
+        vec2 p = vec2(vUv.x * 7.0 + vUv.y * 2.5, vUv.y * 3.0 - uTime * 0.18);
+        float d = n2(p * 2.0) * 0.6 + n2(p * 5.0 + 3.1) * 0.3 + n2(p * 11.0) * 0.1;
+        float core = pow(abs(dot(vN, vV)), 1.5);
+        float a = smoothstep(0.35, 0.85, d) * core * (1.0 - vUv.y) * smoothstep(0.0, 0.05, vUv.y);
+        a *= 0.08 + 0.32 * uStrength;
+        gl_FragColor = vec4(uColor * (0.6 + 0.6 * d), a);
+      }`,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const column = new THREE.Mesh(geo, ventMat);
+  column.position.copy(dir.clone().multiplyScalar(base - 1));
+  column.quaternion.setFromUnitVectors(UP, dir);
+  column.frustumCulled = false;
+  renderer.scene.add(column);
+  positions.set(site.id, dir.clone().multiplyScalar(base + 1));
+}
+
+/** Vent column animation: denser when the Heart breathes out. */
+export function updateVent(elapsed: number, strength: number) {
+  if (!ventMat) return;
+  ventMat.uniforms.uTime.value = elapsed;
+  ventMat.uniforms.uStrength.value = THREE.MathUtils.lerp(ventMat.uniforms.uStrength.value, 0.25 + 0.75 * strength, 0.05);
+}
+
+// Vasquez: the commander, three years in the Heart, the crystal grown
+// through her suit. The same suit as the player's, worn to the bone, with
+// quartz breaking out of the shoulders and back. She idles; she doesn't fight.
+let vasquezMixer: THREE.AnimationMixer | null = null;
+function buildVasquez(site: Site) {
+  const dir = siteDir(site);
+  const ground = groundAt(dir);
+  const group = new THREE.Group();
+  group.position.copy(dir.clone().multiplyScalar(ground));
+  group.quaternion.setFromUnitVectors(UP, dir);
+  // Face the Heart's centre
+  const toCentre = site.dir.clone().normalize().sub(dir).projectOnPlane(dir).normalize();
+  const zNow = new THREE.Vector3(0, 0, 1).applyQuaternion(group.quaternion);
+  const xNow = new THREE.Vector3(1, 0, 0).applyQuaternion(group.quaternion);
+  group.rotateY(Math.atan2(toCentre.dot(xNow), toCentre.dot(zNow)));
+
+  const gltf = assetManager.getModel("astronaut");
+  if (gltf) {
+    const model = skeletonClone(gltf.scene) as THREE.Group;
+    const worn = new Map<THREE.Material, THREE.Material>();
+    model.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.castShadow = true;
+      m.frustumCulled = false;
+      const src = m.material as THREE.MeshStandardMaterial;
+      let w = worn.get(src);
+      if (!w) {
+        const c = src.clone();
+        // Faded, dust-stained, a little crystal-violet in the weave
+        c.color.lerp(new THREE.Color(0.18, 0.15, 0.17), 0.55);
+        c.roughness = Math.min(1, c.roughness + 0.15);
+        c.metalness = 0.05;
+        c.emissive = new THREE.Color(0x3a1f5a);
+        c.emissiveIntensity = 0.15;
+        worn.set(src, c);
+        w = c;
+      }
+      m.material = w;
+    });
+    // The source model is ~1.9 m tall facing +Z; the game faces -Z
+    model.rotation.y = Math.PI;
+    group.add(model);
+    const idle = gltf.animations.find((a) => /Idle_Neutral/i.test(a.name)) ?? gltf.animations.find((a) => /Idle/i.test(a.name));
+    if (idle) {
+      vasquezMixer = new THREE.AnimationMixer(model);
+      vasquezMixer.clipAction(idle).play();
+    }
+  } else {
+    const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.95, 4, 10), new THREE.MeshStandardMaterial({ color: 0x4a4246, roughness: 0.85 }));
+    body.position.y = 0.95;
+    group.add(body);
+  }
+  // Crystal breaking out of her shoulders and back
+  const quartz = new THREE.InstancedMesh(crystalGeometry(), crystalMaterial("vasquez", 0x1e1430, 0x8a5ad0, 0.25), 7);
+  const m4 = new THREE.Matrix4();
+  const spots: [number, number, number, number, number][] = [
+    [0.18, 1.45, -0.22, 0.5, 0.12],
+    [-0.16, 1.5, -0.2, 0.38, 0.1],
+    [0.0, 1.25, -0.3, 0.6, 0.14],
+    [0.26, 1.35, 0.0, 0.3, 0.08],
+    [-0.27, 1.32, -0.05, 0.34, 0.09],
+    [0.08, 0.95, -0.26, 0.28, 0.08],
+    [-0.1, 1.05, -0.28, 0.32, 0.08],
+  ];
+  spots.forEach(([x, y, z, len, girth], i) => {
+    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.6 - rand() * 0.5, rand() * 6, (rand() - 0.5) * 0.8));
+    m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(girth, len, girth));
+    quartz.setMatrixAt(i, m4);
+  });
+  group.add(quartz);
+  renderer.scene.add(group);
+  positions.set(site.id, dir.clone().multiplyScalar(ground + 1));
+}
+
 /** Build every site in the chapter (shelves first: consoles stand on them). */
 export function createSites(chapter: Chapter) {
   buildPitFloor();
@@ -777,4 +958,7 @@ export function createSites(chapter: Chapter) {
   for (const s of sites) if (s.kind === "echo") buildEcho(s);
   for (const s of sites) if (s.kind === "beacon") buildBeacon(s);
   for (const s of sites) if (s.kind === "forest") buildForest(s);
+  for (const s of sites) if (s.kind === "windbreak") buildWindbreak(s);
+  for (const s of sites) if (s.kind === "vent") buildVent(s);
+  for (const s of sites) if (s.kind === "vasquez") buildVasquez(s);
 }

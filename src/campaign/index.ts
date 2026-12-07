@@ -1,11 +1,12 @@
 import { CHAPTER_1 } from "./chapter1";
 import { CHAPTER_2 } from "./chapter2";
 import { CHAPTER_3 } from "./chapter3";
+import { CHAPTER_4 } from "./chapter4";
 import { saves } from "../managers/SaveManager";
 import type { Chapter, Objective } from "./types";
 
 /** Every chapter, in story order. */
-export const CHAPTERS: Chapter[] = [CHAPTER_1, CHAPTER_2, CHAPTER_3];
+export const CHAPTERS: Chapter[] = [CHAPTER_1, CHAPTER_2, CHAPTER_3, CHAPTER_4];
 
 export function chapterById(id: string): Chapter | undefined {
   return CHAPTERS.find((c) => c.id === id);

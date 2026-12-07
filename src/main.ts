@@ -347,6 +347,24 @@ async function bootstrap() {
       const pc = queries.player.first?.playerControl;
       if (pc) pc.hasTether = true;
     },
+    // --- Chapter 4 ---
+    async choose(id: string) {
+      const { choiceUI } = await import("./ui/Choice");
+      choiceUI.choose(id);
+      return choiceUI.open;
+    },
+    async choiceOpen() {
+      const { choiceUI } = await import("./ui/Choice");
+      return choiceUI.open;
+    },
+    async windState() {
+      const { wind } = await import("./ecs/systems/WindSystem");
+      return { phase: wind.phase, strength: wind.strength, toGust: wind.toGust, calm: wind.calm };
+    },
+    async setWindTime(seconds: number) {
+      const { setWindTime } = await import("./ecs/systems/WindSystem");
+      setWindTime(seconds);
+    },
     async spawnBurrowers(count: number) {
       const { spawnBurrowers } = await import("./ecs/systems/CreatureSystem");
       const p = queries.player.first?.object3d?.position;

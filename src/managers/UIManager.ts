@@ -174,6 +174,7 @@ export class UIManager {
       else if (rec?.completed && rec.bestTime !== undefined) {
         const t = Math.round(rec.bestTime);
         state = `COMPLETE · BEST ${Math.floor(t / 60)}:${String(t % 60).padStart(2, "0")}`;
+        if (rec.endings?.length) state += ` · ${rec.endings.map((e) => e.toUpperCase()).join(" + ")}`;
       }
       const row = document.createElement("button");
       row.type = "button";

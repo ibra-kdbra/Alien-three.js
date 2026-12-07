@@ -202,7 +202,8 @@ class Hud {
     const brute = wave || state.boss ? bruteHealth() : null;
 
     this.objective.classList.toggle("wave", wave);
-    this.objective.classList.toggle("evac", !!evac && !wave);
+    this.objective.classList.toggle("evac", (!!evac || !!state.breath) && !wave);
+    this.objective.classList.toggle("gust", !!state.breath?.gust && !wave);
     this.objective.classList.toggle("boss", brute !== null);
 
     if (wave) {
@@ -217,6 +218,15 @@ class Hud {
       this.objective.classList.toggle("soon", evac.remaining <= 60 && evac.remaining > 20);
       this.objective.classList.toggle("urgent", evac.remaining <= 20);
       this.setText(state.text);
+      this.objDist.textContent = this.distanceText();
+    } else if (state.breath && !state.boss && !state.boot) {
+      // Chapter 4: the wind's clock rides on the objective
+      const b = state.breath;
+      this.objEyebrow.textContent = b.label;
+      this.objTimer.textContent = `0:${String(Math.ceil(b.remaining)).padStart(2, "0")}`;
+      this.objBarFill.style.width = `${Math.min(100, (b.remaining / b.total) * 100)}%`;
+      this.objective.classList.remove("soon", "urgent");
+      this.setText(state.text || "✓ OBJECTIVE COMPLETE");
       this.objDist.textContent = this.distanceText();
     } else if (state.boss) {
       this.objEyebrow.textContent = "THE WARDEN";

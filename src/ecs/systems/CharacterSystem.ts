@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { damageMultiplier } from "../../core/GameSettings";
 import { reportLoss } from "../../core/OxygenTelemetry";
 import { tetherVelocity } from "./TetherSystem";
+import { windAt } from "./WindSystem";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { queries } from "../World";
 import { inputManager } from "../../managers/InputManager";
@@ -79,6 +80,7 @@ const _basisRight = new THREE.Vector3();
 const _basisFwd = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 let tetherClimbing = false;
+const _wind = new THREE.Vector3();
 
 /** Diagnostics for the headless smoke test / debug overlay. */
 export const charDiag = {
@@ -255,6 +257,11 @@ export function updateCharacterSystem(dt: number) {
 
   vertical = THREE.MathUtils.clamp(vertical, -TERMINAL_SPEED, TERMINAL_SPEED);
 
+  // The Heart's breath pushes the player along the ground (an extra
+  // movement this tick, taken back out of the stored velocity below)
+  const gust = windAt(_pos, _wind);
+  if (gust) _horizontal.add(gust);
+
   // The tether reels the player in: it replaces walking, gravity and jumps
   const pull = tetherVelocity(_pos);
   if (pull) {
@@ -362,6 +369,7 @@ export function updateCharacterSystem(dt: number) {
   _vel.set(moved.x / dt, moved.y / dt, moved.z / dt);
   const actualVertical = _vel.dot(_normal);
   _horizontal.copy(_vel).addScaledVector(_normal, -actualVertical);
+  if (gust && !pull) _horizontal.sub(gust); // the wind moved them; it isn't their speed
   if (playerControl.grounded) vertical = -GROUND_STICK_SPEED;
 
   playerControl.velocity.x = _horizontal.x + _normal.x * vertical;

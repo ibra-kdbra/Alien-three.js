@@ -122,6 +122,22 @@ export const CODEX: CodexEntry[] = [
     hint: "Find Renn.",
   },
   {
+    id: "heart",
+    category: "THE PLANET",
+    title: "THE BREATHING HEART",
+    source: "CMDR. E. VASQUEZ — LIVE",
+    body: "The vent where the storms begin. It breathes: a long lull, then a gust that goes out across the plains and comes back as weather. In the lee of heavy rock the wind can't find you. At the bottom, in the eye, it is almost quiet.",
+    hint: "Go down into the Heart.",
+  },
+  {
+    id: "truth",
+    category: "THE PLANET",
+    title: "WHAT THE NETWORK COSTS",
+    source: "CMDR. E. VASQUEZ — LIVE",
+    body: "The relays sing into the rock, and the planet hears every song as a wound. A small one wakes it a little. A full broadcast, loud enough to call a ship down today, wakes all of it at once: one storm over the whole sky. Silence lets it sleep, and leaves you waiting for a ship that has to find you by looking.",
+    hint: "Find Vasquez.",
+  },
+  {
     id: "vent",
     category: "THE PLANET",
     title: "GAS VENTS",
@@ -152,6 +168,14 @@ export const CODEX: CodexEntry[] = [
     source: "CMDR. E. VASQUEZ — EQUIPMENT NOTE",
     body: "A survey grapple: fire it at rock or steel and it reels you in, then lets go over the lip. Fire it at a storm-spawn and it reels the thing to you instead, which Renn found out by accident and then did on purpose. The big ones are too heavy.",
     hint: "Search the crashed lander.",
+  },
+  {
+    id: "vasquez",
+    category: "MERIDIAN",
+    title: "CMDR. E. VASQUEZ",
+    source: "MERIDIAN CREW FILE",
+    body: "Commander. Walked into the Scar after her crew and kept walking, three years. The crystal grew into her suit and breathes for her now; she cannot leave the Heart, and she does not ask to. She will not make the last decision for you.",
+    hint: "Find Vasquez at the bottom of the Heart.",
   },
   {
     id: "cutter",

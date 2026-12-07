@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { renderer } from "./Renderer";
 import { SUN_DIRECTION } from "./Sun";
+import { wind, windGusting } from "../ecs/systems/WindSystem";
 
 /**
  * The air between the player and everything else. One "daylight" value,
@@ -60,7 +61,8 @@ export function updateAtmosphere(playerPos: THREE.Vector3) {
   const sunElev = SUN_DIRECTION.dot(_up);
   const day = smoothstep(-0.16, 0.22, sunElev);
   atmosphere.day = day;
-  const storm = atmosphere.storm;
+  // A gust from the Heart closes the haze in like a storm, briefly
+  const storm = Math.max(atmosphere.storm, windGusting() || wind.strength > 0 ? wind.strength * 0.7 : 0);
 
   if (sky) {
     sky.uniforms.uUp.value.copy(_up);

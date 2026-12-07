@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { windGusting } from "./WindSystem";
 import { queries } from "../World";
 import { events } from "../../utils/EventBus";
 import { missionState } from "../../managers/MissionManager";
@@ -116,7 +117,7 @@ export function updateWaveDirector(dt: number) {
   _p.copy(player.object3d.position);
   basisAt(_p);
 
-  const sight = missionState.stormActive ? SIGHT_STORM : SIGHT;
+  const sight = missionState.stormActive || windGusting() ? SIGHT_STORM : SIGHT;
   const firing = simTime - firedAt < 0.5;
 
   const alive = queries.creatures.entities.filter((e) => e.creature && e.creature.state !== "dying");

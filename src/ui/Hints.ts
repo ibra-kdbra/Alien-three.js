@@ -1,4 +1,5 @@
 import { events } from "../utils/EventBus";
+import { wind } from "../ecs/systems/WindSystem";
 import { tetherState } from "../ecs/systems/TetherSystem";
 import { gameState } from "../core/GameState";
 import { gameSettings } from "../core/GameSettings";
@@ -58,6 +59,9 @@ interface Ctx {
   /** Seconds spent falling fast, and whether the jetpack ever braked a fall. */
   falling: number;
   braked: boolean;
+  /** Seconds spent in the Heart's gusts. */
+  gustTime: number;
+  gusting: boolean;
 }
 
 interface Hint {
@@ -89,6 +93,13 @@ const HINTS: Hint[] = [
     ready: (c) => c.hasCutter > 0 && c.crowd >= 3,
     done: (c) => c.pulsed,
     timeout: 12,
+  },
+  {
+    id: "shelter",
+    text: () => `Get behind a boulder when it gusts <span class="note">· the rock takes the wind</span>`,
+    ready: (c) => c.gusting,
+    done: (c) => c.gustTime > 7,
+    timeout: 8,
   },
   {
     id: "brake",
@@ -175,7 +186,7 @@ class Hints {
     fired: false, heat: 0, overheated: false, wave: false, killed: false,
     collected: false, pinged: false, paused: false,
     crowd: 0, pulsed: false, charged: false, waveSize: 0,
-    hasTether: 0, tethered: false, yanked: false, climb: false, spitter: false, falling: 0, braked: false,
+    hasTether: 0, tethered: false, yanked: false, climb: false, spitter: false, falling: 0, braked: false, gustTime: 0, gusting: false,
   };
   private current: Hint | null = null;
   private shownFor = 0;
@@ -244,6 +255,8 @@ class Hints {
       if (pc.isJetpacking) c.jetpacking += dt;
       if (pc.hasCutter) c.hasCutter += dt;
       if (pc.hasTether) c.hasTether += dt;
+      c.gusting = wind.enabled && wind.strength > 0.5;
+      if (c.gusting) c.gustTime += dt;
       const here = queries.player.first?.object3d?.position;
       if (here) {
         const n = here.clone().normalize();

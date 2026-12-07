@@ -1,5 +1,7 @@
 import * as THREE from "three";
 import { atmosphere } from "../core/Atmosphere";
+import { choiceUI } from "../ui/Choice";
+import { wind } from "../ecs/systems/WindSystem";
 import { events } from "../utils/EventBus";
 import { gameState } from "../core/GameState";
 import { queries } from "../ecs/World";
@@ -27,6 +29,7 @@ import { activeChapter, chapterById, describeProgress, fillCounts, flattenObject
 import type {
   ActivateObjective,
   BossObjective,
+  ChoiceObjective,
   EvacuateObjective,
   SurviveObjective,
   LogLine,
@@ -109,6 +112,8 @@ export interface HudObjective {
   boot: { label: string; progress: number } | null;
   /** A boss fight is on. */
   boss: boolean;
+  /** Chapter 4's wind clock: time to the next gust, or a gust blowing. */
+  breath: { label: string; remaining: number; total: number; gust: boolean } | null;
 }
 
 /** The end of a won chapter, for the debrief. */
@@ -202,6 +207,9 @@ class MissionManager {
   private bootStarted = false;
   private bootTime = 0;
   private bossSpawned = false;
+  /** The answer to the chapter's choice (null until made). */
+  private branch: string | null = null;
+  private choosing = false;
 
   constructor() {
     this.buildDOM();
@@ -323,6 +331,11 @@ class MissionManager {
     if (objective?.kind === "activate" && !this.status[objective.id]) this.updateActivate(objective, dt, playerPos);
     if (objective?.kind === "survive" && missionState.stormActive) this.updateSurvive(objective, dt, playerPos);
     if (objective?.kind === "boss" && !this.status[objective.id]) this.updateBoss(objective, dt, playerPos);
+    if (objective?.kind === "choice" && !this.status[objective.id] && !this.choosing) {
+      const at = resolveTarget(objective.target, _reach);
+      // Only once the story so far has been heard: no deciding over her voice
+      if (at && playerPos.distanceTo(at) < objective.radius && transmissions.pending === 0) this.askChoice(objective);
+    }
 
   }
 
@@ -473,6 +486,7 @@ class MissionManager {
     if (pc && outcome.grantTether) pc.hasTether = true;
     for (const id of outcome.codex ?? []) events.emit("codex:unlock", id);
     if (outcome.refuge) missionState.refuge = sitePosition(outcome.refuge)?.clone() ?? null;
+    if (outcome.calm) wind.calm = true;
     for (const line of outcome.logs ?? []) this.log(line);
   }
 
@@ -524,6 +538,27 @@ class MissionManager {
       }
     }
     return false;
+  }
+
+  /** Open the decision; the answer picks the branch the chapter plays. */
+  private askChoice(objective: ChoiceObjective) {
+    this.choosing = true;
+    choiceUI.ask(objective).then((id) => {
+      this.choosing = false;
+      if (this.ended || this.status[objective.id]) return;
+      this.setBranch(id);
+      const i = steps.findIndex((s) => s.objective === objective);
+      if (i >= 0) this.complete(i);
+    });
+  }
+
+  /** Take a branch: the other branches' objectives are skipped, and saved so. */
+  private setBranch(id: string) {
+    this.branch = id;
+    this.status[`branch:${id}`] = "done";
+    for (const { objective } of steps) {
+      if (objective.branch && objective.branch !== id && !this.status[objective.id]) this.status[objective.id] = "skipped";
+    }
   }
 
   /** A machine boots while the player stands at it; its wave must die. */
@@ -620,6 +655,8 @@ class MissionManager {
       const s = cp.status[objective.id];
       if (s) this.status[objective.id] = s;
     }
+    const chosen = Object.keys(cp.status).find((k) => k.startsWith("branch:"));
+    if (chosen) this.setBranch(chosen.slice("branch:".length));
 
     // Fast-forward what finished objectives left in the world: relays
     // online (no waves, no logs, no O₂), the cutter back in hand
@@ -635,6 +672,7 @@ class MissionManager {
       if (objective.onComplete?.grantCutter) cutter = true;
       if (objective.onComplete?.grantTether) tether = true;
       if (objective.onComplete?.refuge) missionState.refuge = sitePosition(objective.onComplete.refuge)?.clone() ?? null;
+      if (objective.onComplete?.calm) wind.calm = true;
       last = objective;
     }
     restoreBeacons(relays);
@@ -686,21 +724,23 @@ class MissionManager {
     if (evac) this.status[evac.objective.id] = "done";
     const previousBest = saves.record(chapter.id)?.bestTime;
     saves.recordWin(chapter.id, this.stats.time); // also clears the checkpoint
+    if (this.branch) saves.recordEnding(chapter.id, this.branch);
+    const ending = (this.branch && chapter.endings?.[this.branch]) || chapter.ending;
     this.result = {
       chapterNumber: chapter.number,
       chapterTitle: chapter.title,
-      headline: chapter.ending.headline,
-      epitaph: chapter.ending.epitaph,
+      headline: ending.headline,
+      epitaph: ending.epitaph,
       stats: { ...this.stats },
       padsTotal: chapter.world.dataPads.length,
       previousBest,
-      transmission: chapter.ending.transmission,
-      band: chapter.ending.band,
-      title: chapter.ending.title,
+      transmission: ending.transmission,
+      band: ending.band,
+      title: ending.title,
     };
-    const next = chapter.ending.next ? chapterById(chapter.ending.next) : undefined;
+    const next = ending.next ? chapterById(ending.next) : undefined;
     if (next) this.result.next = { id: next.id, number: next.number, title: next.title };
-    if (chapter.ending.transmission) saves.addJournal(chapter.ending.transmission);
+    if (ending.transmission) saves.addJournal(ending.transmission);
   }
 
   /** The won chapter's debrief (null until the chapter is won). */
@@ -730,6 +770,12 @@ class MissionManager {
         : null,
       boot: missionState.boot,
       boss: objective?.kind === "boss" && this.bossSpawned,
+      breath:
+        wind.enabled && !wind.calm && !evacOn
+          ? wind.phase === "gust"
+            ? { label: "GUST — GET IN THE LEE OF ROCK", remaining: wind.gustLeft, total: 6, gust: true }
+            : { label: "THE HEART BREATHES OUT IN", remaining: wind.toGust, total: wind.period, gust: false }
+          : null,
     };
   }
 

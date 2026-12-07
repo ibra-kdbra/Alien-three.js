@@ -9,10 +9,12 @@ import { events } from "../utils/EventBus";
 export const pauseState = {
   menu: false,
   deploy: false,
+  /** A decision is on screen; the world waits for it. */
+  choice: false,
 };
 
 export function isSimPaused(): boolean {
-  return pauseState.menu || pauseState.deploy;
+  return pauseState.menu || pauseState.deploy || pauseState.choice;
 }
 
 /**

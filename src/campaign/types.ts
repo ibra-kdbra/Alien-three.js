@@ -57,6 +57,8 @@ export interface Outcome {
   codex?: string[];
   /** A site that refills the suit from now on (a safe hub). */
   refuge?: string;
+  /** The wind stops breathing (the network went dark). */
+  calm?: boolean;
   logs?: LogLine[];
 }
 
@@ -81,6 +83,8 @@ interface ObjectiveBase {
   alarm?: boolean;
   /** Creatures that come for the player when the objective starts. */
   ambush?: { burrowers?: number; mites?: number; skitters?: number; spitters?: number };
+  /** Only played on this branch of a choice (skipped on the others). */
+  branch?: string;
   onComplete?: Outcome;
 }
 
@@ -178,7 +182,30 @@ export interface BossObjective extends ObjectiveBase {
   boss: "warden";
 }
 
+/** One answer to a choice: what it is called and what it will cost. */
+export interface ChoiceOption {
+  id: string;
+  label: string;
+  /** One line under the label: the consequence, said plainly. */
+  cost: string;
+}
+
+/**
+ * A decision. Reaching the target opens it; the game waits while the
+ * player chooses. The answer picks the branch: objectives tagged with
+ * another branch are skipped, and the chapter ends with that branch's ending.
+ */
+export interface ChoiceObjective extends ObjectiveBase {
+  kind: "choice";
+  target: TargetRef;
+  radius: number;
+  title: string;
+  body: string;
+  options: ChoiceOption[];
+}
+
 export type Objective =
+  | ChoiceObjective
   | ReachObjective
   | RelayObjective
   | EvacuateObjective
@@ -206,7 +233,7 @@ export interface DataPad {
 /** A chapter set piece placed in the world (src/ecs/factories/SiteFactory.ts). */
 export interface Site {
   id: string;
-  kind: "lander" | "shelf" | "console" | "ledge" | "echo" | "beacon" | "forest";
+  kind: "lander" | "shelf" | "console" | "ledge" | "echo" | "beacon" | "forest" | "windbreak" | "vasquez" | "vent";
   /** Surface direction. Consoles sit on their shelf's deck. */
   dir: THREE.Vector3;
   /** Consoles: what the machine is ("GENERATOR"). */
@@ -246,8 +273,12 @@ export interface Chapter {
     restored?: string[];
     /** A site that refills the suit from the start. */
     refuge?: string;
+    /** The storm breathes from here: gusts push outward on a cycle. */
+    wind?: { from: THREE.Vector3; lull: number; gust: number; strength: number; reach: number };
   };
   acts: Act[];
+  /** A branching chapter's endings, by branch id (else `ending`). */
+  endings?: Record<string, Chapter["ending"]>;
   /** The debrief once the chapter is won. */
   ending: {
     headline: string;

@@ -232,6 +232,7 @@ export const CHAPTER_3: Chapter = {
 
   ending: {
     launch: false,
+    next: "the-breathing-heart",
     title: "THE WARDEN FALLS",
     band: { eyebrow: "THE SCAR · FORTY METRES DOWN", title: "SOMEONE IS ALIVE" },
     headline: "Renn is in the crystal. The Warden is dead. Vasquez is alive, somewhere below.",

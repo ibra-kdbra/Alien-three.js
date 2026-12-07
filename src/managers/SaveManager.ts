@@ -30,6 +30,8 @@ export interface ChapterRecord {
   wins: number;
   /** Fastest win, in sim seconds. */
   bestTime?: number;
+  /** A branching chapter's endings reached (branch ids). */
+  endings?: string[];
 }
 
 export interface SaveData {
@@ -76,6 +78,7 @@ function sanitize(raw: any): SaveData {
         completed: !!rec?.completed,
         wins: Number.isFinite(rec?.wins) ? rec.wins : 0,
         bestTime: Number.isFinite(rec?.bestTime) ? rec.bestTime : undefined,
+        endings: Array.isArray(rec?.endings) ? rec.endings.filter((e: unknown) => typeof e === "string") : undefined,
       };
     }
   }
@@ -171,6 +174,15 @@ class SaveManager {
     if (rec.bestTime === undefined || time < rec.bestTime) rec.bestTime = time;
     this.data.chapters[chapter] = rec;
     this.data.checkpoint = null; // the next run of it is a fresh story
+    this.persist();
+  }
+
+  /** Remember which ending a chapter was won with. */
+  public recordEnding(chapter: string, ending: string) {
+    const rec = this.data.chapters[chapter];
+    if (!rec) return;
+    rec.endings ??= [];
+    if (!rec.endings.includes(ending)) rec.endings.push(ending);
     this.persist();
   }
 

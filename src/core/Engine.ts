@@ -24,6 +24,7 @@ import { updateDebrisSystem } from "../ecs/systems/DebrisSystem";
 import { updateWeaponSystem, updateWeaponVisuals } from "../ecs/systems/WeaponSystem";
 import { updateMissionSystem } from "../managers/MissionManager";
 import { updateTetherSystem, updateTetherVisuals } from "../ecs/systems/TetherSystem";
+import { updateWindSystem } from "../ecs/systems/WindSystem";
 import { updateSiteVisuals } from "../ecs/factories/SiteFactory";
 import { inputManager } from "../managers/InputManager";
 import { isSimPaused } from "./Pause";
@@ -85,6 +86,7 @@ export class Engine {
     this.fixedElapsed += dt;
 
     // 1. Character movement (kinematic controller, spherical gravity)
+    updateWindSystem(dt);
     updateTetherSystem(dt); // a pull overrides the controller this tick
     updateCharacterSystem(dt);
 
