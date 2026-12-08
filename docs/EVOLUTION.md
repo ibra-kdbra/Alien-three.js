@@ -635,6 +635,75 @@ vertex-coloured material without colours of their own, so they drew black.
 
 ---
 
+## Era 17 — Polish: the things nobody asks for
+
+A pass over everything that is felt rather than listed: how a fight
+lands, the first ten seconds, the ship you arrive in, the ground under
+your boots.
+
+- **A dodge roll** (`X`, B). A quick burst along the way you are moving
+  (or back, standing still) that eases into a walk over 0.42 s. Its first
+  0.3 s are a clean miss: a slam, a stalker's strike, a burrower coming up
+  and a spitter's bolt all pass through, the bolt flying on, and the world
+  slows for a breath so you see it. The cutter is tucked in mid-roll; the
+  roll animation, dust, a cloth swish and a dip of the camera sell it. A
+  prompt teaches it the first time something really hits you.
+- **Kills land.** The world holds still for a moment on each kill, longer
+  for bigger things (20 ms for a mite, 200 ms for the Warden) while
+  sparks, dust and the camera carry on in real time; the lens tightens
+  for an instant; slams and big deaths shake it, by distance. Creatures
+  throw up dust as they break the surface. The suit flinches when a real
+  hit lands and the body falls when the run ends (the model's own hit
+  and death animations).
+- **The first ten seconds.** The title used to be text on black; the game
+  then opened on a drop from 330 m where the small planet read as a lump,
+  with a waypoint already floating in the shot. Now the title is the
+  world, the camera slowly circling the landing site under the gas giant,
+  the text on the left and the pad in the open right half; BEGIN carries
+  that same camera down onto the shoulder in 3.6 s. Markers come in with
+  the HUD. A retry drops in from above instead.
+- **The AURA-9.** The lander was a box with two cylinders. It is now
+  lofted from superellipse sections (a tapered nose, a canopy over a lit
+  dash and two seats, swept pylons out to engine pods with open intakes,
+  fans and nozzle bells, canted fins, four splayed legs on pads, a ramp let
+  down from a lit doorway), painted by vertex colour (white, an orange
+  band, a scorched belly) with its name on the flanks. Red and green nav
+  lights, white strobes double-flashing on the fins, an amber beacon; the
+  pad's rim lamps chase round, fast once the evacuation opens it. A fuel
+  line runs across the deck from a tank. It is solid the way it looks: a
+  convex hull per part, capsules for the legs, and the ramp walkable.
+- **Cargo you can push.** Crates and gas canisters unloaded by the port
+  engine are real rigid bodies: walking into one slides it ahead of you,
+  a shot knocks it, the pulse and a slam throw it about, creatures barge
+  through, and a knock you can hear clanks.
+- **Ground.** About 11,000 stones over the whole planet, most in loose
+  patches of scree, drawn in 32 regions so the far side is culled (fewer
+  on Low). The terrain's texture no longer shows its tile grid from a
+  distance: a turned second reading where a noise picks, a coarse reading
+  far off, and wind-scoured and darker patches at two sizes. Boot prints
+  are pressed into the dust where each foot comes down (not on the deck or
+  rock) and fade over half a minute.
+- **Breathing.** Inside the helmet you hear yourself: slow at rest,
+  climbing fast when you sprint, roll or burn the jetpack and staying
+  heavy a while after, short and ragged on a low tank.
+
+**A movement bug under it all.** Standing on a slope steeper than about
+25°, the player could not walk uphill again. The stick-down that keeps
+the controller on the ground pressed straight down, and against a slope
+it cancelled the uphill part of each step; the stored speed was what the
+controller allowed, so from a standstill the walk never built up. Going
+down, the same press added speed past a walk. It showed at the foot of
+the new ramp. On walkable ground the press now follows the ground's own
+normal: up and down a slope take the same time, and standing still still
+does not drift.
+
+**Also:** the back of the helmet had a gap at the nape since the faces
+went in: a band round the lower head was hidden with the dummy head
+because its front lies behind the visor; its back half is kept now. The
+planet radius lives in one module instead of five.
+
+---
+
 ## Engineering lessons the history encodes
 
 1. **Fixed timestep + seeded procgen = testable game.** Determinism was built
@@ -661,6 +730,9 @@ vertex-coloured material without colours of their own, so they drew black.
    fraction of their rocks, a beam that went through walls and a trigger
    locked two thirds of the time. A stepped harness with real input and a
    bot that only uses the controls found every one of them in an afternoon.
+10. **New content is a probe.** A ramp, the first steep step built on
+    purpose, found a slope bug that open terrain had hidden for many eras:
+    gentle hills always let the walk keep its speed into the steep part.
 
 ## Stack
 
