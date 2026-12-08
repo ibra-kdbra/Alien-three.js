@@ -32,7 +32,7 @@ before your oxygen runs out.
 - **Survival pressure.** Oxygen drains all the time and faster when you sprint; storms roll in; jetpack fuel only refills on the ground.
 - **Combat that reads.** Storm-spawn that see and hear you, surround you and take turns to attack, fall back when hurt and come up behind you. They have bodies: they stand on what is under them, go round rock and keep out of your space, and the big ones are walls. An arc cutter whose beam hits their bodies and stops at rock, with sparks, a knock-back and a kill marker, a charged shot that pierces everything in line and a pulse that stuns and shoves, a ground ring under the guardian's slam, and edge arrows for wind-ups off screen.
 - **A codex and journal.** Sonar ping what you meet to unlock field notes; every transmission you hear is kept in the pause menu.
-- **Presentation.** Photo-textured terrain and rock (CC0), a sky computed against your own horizon with haze, sun glare and a lit gas giant, glassy crystal, a filmic grade (and ambient occlusion on High); a rigged astronaut, rigid-body debris and generative music.
+- **Presentation.** Photo-textured terrain and rock (CC0), a sky computed against your own horizon with haze, sun glare and a lit gas giant, glassy crystal, a filmic grade (and ambient occlusion on High); a rigged astronaut with a face behind a glass visor, rigid-body debris and generative music.
 - **A HUD you can read at a glance.** O₂ as a big number with how fast it is falling and why, one objective banner, damage direction around the crosshair, and controls taught in context instead of a permanent key list.
 - **Fair to play.** Fixed 60 Hz simulation (same behaviour at any frame rate), 1:1 mouse look (no smoothing), every shader compiled before the run starts (no hitch the first time something appears), a save after every objective (CONTINUE from the title screen), an assist mode and gamepad support.
 
@@ -88,7 +88,8 @@ src/
 ├── ecs/
 │   ├── World.ts         # miniplex world + queries
 │   ├── components/      # Entity type definitions
-│   ├── factories/       # Planet, player, beacons, hazards, dropship, chapter sites
+│   ├── factories/       # Planet, player, beacons, hazards, dropship, chapter sites,
+│   │                    # Helmet.ts: glass visors and the faces behind them
 │   └── systems/
 │       ├── CharacterSystem.ts  # Spherical-gravity KCC (fixed tick)
 │       ├── PhysicsSystem.ts    # Snapshot + interpolated transform sync

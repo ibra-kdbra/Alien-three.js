@@ -597,6 +597,42 @@ trigger, the pulse — no teleports.
   emptying the suit in one tick each announced a game over), and nothing
   completes or checkpoints after it.
 
+## Era 16 — Faces behind glass
+
+Up close the astronauts had no faces. The whole helmet dome was one opaque
+dark surface, and behind it the model carried a solid white dummy head, so
+the visor read as a blank hole on the player and on Vasquez alike.
+
+- **The dome is split.** The front of the dark dome (its face window,
+  found in the head bone's own space, so it holds for every pose and both
+  clones) is now glass: nearly clear head-on, a mirror at grazing angles,
+  its reflections added at full strength while what is behind is only
+  dimmed. The rest stays the opaque shell.
+- **The dummy head is gone.** Each helmet part is a set of separate
+  pieces; the ones that lie wholly inside the dome (the dummy head and an
+  inner neck ring) are hidden. Judging single triangles instead either
+  left the dummy head showing at an angle or bit holes in the frame.
+- **A face inside.** Sculpted from a fine sphere in the helmet's frame:
+  brow ridge, eye sockets, nose, cheekbones, lips, chin and a narrower jaw,
+  skin with flush, creases and grain, eyeballs with iris and pupil under
+  lids with a lash line, brows, and the two-tone comm cap astronauts wear
+  under the helmet, with earcups and a mic at the mouth. Vasquez's olive
+  skin has gone pale and grey; crystal breaks through her cheek, jaw and
+  temple, violet veins spread from it, and one eye glows.
+- **The suit softened.** Every part of the suit takes creased normals:
+  curved parts shade smooth, panel edges and bevels stay crisp.
+- **Crystal that reads as mineral.** Each facet catches the light its own
+  way, faint growth bands run through the body and the tips go milky;
+  Vasquez's shoulders grow clusters of small shards, not a few big blades.
+- **The suit lamp moved** a metre out and above: at the glass it washed
+  the face behind the visor out to white.
+
+Two bugs found on the way: the helmet's skinned meshes were measured
+before their bind matrices were refreshed (updateWorldMatrix does not do
+it; updateMatrixWorld does), so a model built away from the origin, like
+Vasquez, was measured 167 m off; and the eyelids shared the skin's
+vertex-coloured material without colours of their own, so they drew black.
+
 ---
 
 ## Engineering lessons the history encodes
