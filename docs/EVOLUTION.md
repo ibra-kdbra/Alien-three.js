@@ -528,6 +528,75 @@ end to end, each loading the next from its debrief.
   sit with her; "SILENCE", day one of forty. The save keeps every ending
   reached, and the chapter list shows them.
 
+## Era 15 — The Playtest: making it play
+
+The campaign was complete and the screenshots looked right, but it played at
+one or two out of ten. This era is what playing it showed, measured instead
+of guessed: a harness that stops the game's own loop and steps it at exactly
+1/60 s with real keyboard and mouse events between frames (so software
+rendering's 1 fps doesn't stretch the simulation or drop clicks), and a bot
+that plays Chapter 1 with inputs only — mouse to look and aim, WASD, the
+trigger, the pulse — no teleports.
+
+- **Latency.** Mouse look was smoothed by default: a flick reached 42% on
+  the first frame and settled after nine (150 ms). It is now 1:1, in one
+  frame; the camera's look-ahead (which drifted the view off the mouse while moving)
+  and its mouse-driven roll are gone. A click shorter than a tick now always
+  fires.
+- **Hitches.** WebGL compiles a shader the first time something is drawn:
+  the first wave, the first shot, the first shatter each stalled a frame
+  mid-fight. Every shader, including the shadow pass's, now compiles behind
+  the title screen; a full fight with every creature kind compiles none.
+  The quality tiers no longer switch shadows (that recompiled every lit
+  shader when the auto-detect stepped down nine seconds into the first run).
+- **GPU cost.** Seven full-screen passes became four (tone mapping, grade
+  and the O₂ warning are one pass; FXAA moved after it, where it belongs);
+  eight point lights became three (every lit pixel paid for all eight, five
+  of them dark); creature bodies are merged into four meshes each instead of
+  ~19, so a full fight draws 129 calls instead of 188. First runs start on
+  Medium; ambient occlusion is High only.
+- **Collision.** The landing pad sat 5 cm *under* the terrain at its centre:
+  the ground showed through the deck and the player walked on dirt. It is a
+  raised deck on a sloped skirt with a solid convex collider. Every rock had
+  a ball collider of 0.75 × its random scale whatever its size — you sank
+  into big boulders and floated over small ones; each rock now collides as a
+  convex hull of its own shape. Crystal shards are solid.
+- **Shooting.** The beam was a cone test around each creature's core that
+  ignored the world: it shot through rock, the ship and the ground, and
+  missed a body it visibly crossed. It is now a thin shape cast down the
+  crosshair against creature colliders and the world, with sparks and a
+  sound for what it hits (crystal or rock), a knock-back, a hit punch and a
+  red kill marker. Holding the trigger locked the cutter for 56–68% of a
+  fight; heat now sheds while firing and fast once you ease off, so bursts
+  never lock and a held trigger lasts about five seconds. Same fight, same
+  aim: 7.7 s and 29 O₂ before, 3.2 s and 1 O₂ after.
+- **Creatures.** They had no bodies: they slid through rocks, the pad, the
+  ship and the player. Each now has a kinematic collider the beam hits,
+  stands on whatever a ray down finds, treats a step taller than it can
+  climb as a wall and goes round it (a shelf's columns stay climbable),
+  keeps its distance from the others and from the player, leans and sways as
+  it runs, and a creature wedged in rock for 2.5 s sinks and vents again
+  near the player — the bot found a relay whose last creature was stuck, so
+  the wave never ended. Only the big ones (a brute, the Warden, its pillars)
+  are walls to the player: when every skitter was solid, a lunge that
+  overlapped the capsule by a few centimetres shoved a player standing at a
+  console six metres off it.
+- **Movement.** The default 7 m/s played the *walk* clip at 2.2× (a frantic
+  shuffle); it runs now. Jumps hold a leaping stride instead of a slow idle,
+  standing fire plays the recoil clip, and a release plants in 0.4 m instead
+  of skidding a metre. Standing still no longer slides you downhill: the push
+  that keeps the feet on the ground was slid along every tilt by the
+  controller, stored as velocity and fed back each tick. An idle player went
+  9.8 m in ten seconds down an 18° hill and 30 m down a 27° one; now none,
+  on anything walkable (steeper faces still creep, as designed).
+- **Bugs.** Chapter 4's decision panel frees the pointer to be clicked; the
+  pause menu read that as Esc, opened behind the panel, and the world stayed
+  paused under it after the answer. Dying mid-fight cleared the creatures,
+  which counted as the wave beaten: the relay came online after the death and the checkpoint saved it,
+  so a retry skipped the fight just lost. A run now ends once (two things
+  emptying the suit in one tick each announced a game over), and nothing
+  completes or checkpoints after it.
+
 ---
 
 ## Engineering lessons the history encodes
@@ -551,6 +620,11 @@ end to end, each loading the next from its debrief.
 8. **Match found art to your identity, not the other way round.** The one GLB
    that fit (the astronaut) went in; the creatures that didn't stay
    procedural. A worse-fitting "real" model is a downgrade.
+9. **Play it before you call it done, and measure what you feel.** Seven
+   green suites and good screenshots hid a pad under the ground, colliders a
+   fraction of their rocks, a beam that went through walls and a trigger
+   locked two thirds of the time. A stepped harness with real input and a
+   bot that only uses the controls found every one of them in an afternoon.
 
 ## Stack
 

@@ -30,11 +30,11 @@ before your oxygen runs out.
 - **A whole planet to walk on.** Seeded simplex terrain on a sphere, with true spherical gravity: walk all the way round and the camera never flips.
 - **A chaptered story.** Chapter 1: recover the MERIDIAN supply cache, bring three relays back online (the last one deep in the Scar, guarded by a brute) and get inside before the storm. Chapter 2: follow the trail to MERIDIAN's rim station on a basalt shelf, tether up, bring it back to life and hold it through a storm. Chapter 3: go down the open floor of the Scar, led by the crew's memories, to the Warden. Chapter 4: walk into the wind to where the storms begin, find Vasquez, and decide what the network is for. Two endings.
 - **Survival pressure.** Oxygen drains all the time and faster when you sprint; storms roll in; jetpack fuel only refills on the ground.
-- **Combat that reads.** Storm-spawn that see and hear you, surround you and take turns to attack, fall back when hurt and come up behind you. An arc cutter with a charged shot that pierces everything in line and a pulse that stuns and shoves, a ground ring under the guardian's slam, and edge arrows for wind-ups off screen.
+- **Combat that reads.** Storm-spawn that see and hear you, surround you and take turns to attack, fall back when hurt and come up behind you. They have bodies: they stand on what is under them, go round rock and keep out of your space, and the big ones are walls. An arc cutter whose beam hits their bodies and stops at rock, with sparks, a knock-back and a kill marker, a charged shot that pierces everything in line and a pulse that stuns and shoves, a ground ring under the guardian's slam, and edge arrows for wind-ups off screen.
 - **A codex and journal.** Sonar ping what you meet to unlock field notes; every transmission you hear is kept in the pause menu.
-- **Presentation.** Photo-textured terrain and rock (CC0), a sky computed against your own horizon with haze, sun glare and a lit gas giant, glassy crystal, ambient occlusion and a filmic grade; a rigged astronaut, rigid-body debris and generative music.
+- **Presentation.** Photo-textured terrain and rock (CC0), a sky computed against your own horizon with haze, sun glare and a lit gas giant, glassy crystal, a filmic grade (and ambient occlusion on High); a rigged astronaut, rigid-body debris and generative music.
 - **A HUD you can read at a glance.** O₂ as a big number with how fast it is falling and why, one objective banner, damage direction around the crosshair, and controls taught in context instead of a permanent key list.
-- **Fair to play.** Fixed 60 Hz simulation (same behaviour at any frame rate), a save after every objective (CONTINUE from the title screen), an assist mode and gamepad support.
+- **Fair to play.** Fixed 60 Hz simulation (same behaviour at any frame rate), 1:1 mouse look (no smoothing), every shader compiled before the run starts (no hitch the first time something appears), a save after every objective (CONTINUE from the title screen), an assist mode and gamepad support.
 
 Built with **Three.js**, **Rapier 3D** (WASM physics) and **miniplex** (ECS), in TypeScript.
 
@@ -80,7 +80,9 @@ src/
 │   └── codex.ts         # Field notes unlocked by sonar and story
 ├── core/
 │   ├── Engine.ts        # Fixed-timestep loop (60Hz sim) + render interpolation
-│   ├── Renderer.ts      # WebGL renderer, post-processing (bloom/FXAA/chromatic)
+│   ├── Renderer.ts      # WebGL renderer, quality tiers, post (bloom, final, FXAA)
+│   ├── FinalPass.ts     # Tone mapping, grade and the O₂ warning in one pass
+│   ├── Prewarm.ts       # Compiles every shader behind the title screen
 │   ├── GameState.ts     # boot → playing → gameover/won
 │   └── Sun.ts           # Player-following shadow frustum
 ├── ecs/
@@ -93,6 +95,7 @@ src/
 │       ├── CameraSystem.ts     # Third-person rig (render tick)
 │       ├── WaypointSystem.ts   # Screen-space navigation markers
 │       ├── WaveDirector.ts     # Perception, attack tokens, surround slots, morale
+│       ├── CreaturePhysics.ts  # Creature colliders, ground probes, walls, spacing
 │       ├── TetherSystem.ts     # Grapple: reel up cliffs, drag creatures
 │       ├── WindSystem.ts       # The Heart's breathing gusts and shelter
 │       └── ...                 # Oxygen, beacons, dropship, scanner, particles
@@ -115,6 +118,10 @@ src/
 - **One terrain source of truth**: `getPlanetHeight()` (seeded simplex noise on
   the unit sphere) drives the render mesh, the physics trimesh (the same
   geometry), and all entity placement.
+- **Creatures move analytically but live in the physics world**: each has a
+  kinematic collider shaped to its body (the cutter's beam is a shape cast
+  against them and the world), they stand on whatever a ray down finds, and a
+  step taller than they can climb is a wall they slide along.
 
 The full history, from physics demo to a chaptered campaign, is in
 [`docs/EVOLUTION.md`](docs/EVOLUTION.md); the campaign's plan, now complete, is in
