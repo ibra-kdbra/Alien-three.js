@@ -3,6 +3,7 @@ import { damageMultiplier } from "../../core/GameSettings";
 import { reportLoss } from "../../core/OxygenTelemetry";
 import { tetherVelocity } from "./TetherSystem";
 import { windAt } from "./WindSystem";
+import { dodge, DODGE_TIME, DODGE_COOLDOWN } from "./Dodge";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { queries } from "../World";
 import { inputManager } from "../../managers/InputManager";
@@ -10,7 +11,8 @@ import { renderer } from "../../core/Renderer";
 import { events } from "../../utils/EventBus";
 import { audioManager } from "../../managers/AudioManager";
 import { gameState, endRun } from "../../core/GameState";
-import { updatePlayerRig, type PlayerRig } from "../factories/PlayerRig";
+import { isSimPaused } from "../../core/Pause";
+import { updatePlayerRig, HIT_TIME, type PlayerRig } from "../factories/PlayerRig";
 import {
   ALL_GROUPS,
   GROUP_DEBRIS,
@@ -50,8 +52,14 @@ const JETPACK_DRAIN = 38.0; // fuel per second while thrusting
 const JETPACK_REGEN = 30.0; // fuel per second while grounded
 const JETPACK_MIN_ENGAGE = 10.0; // don't sputter on an empty tank
 
+// The roll: fast out of the blocks, slowing to a jog by its end
+const DODGE_SPEED = 13.5;
+const DODGE_END_SPEED = 4.5;
+
 // --- Single-player controller state ----------------------------------------
 let jumpBufferTimer = 0;
+let dodgeBuffer = 0;
+const dodgeDir = new THREE.Vector3();
 let coyoteTimer = 0;
 let wasJetpacking = false;
 const lastNormal = new THREE.Vector3();
@@ -86,6 +94,18 @@ const _wind = new THREE.Vector3();
 // How long since the cutter last fired (drives the recoil clip)
 let firedAgo = 9;
 events.on("player:fired", () => (firedAgo = 0));
+// A real hit (a bolt, a slam, a strike) flinches the body; the slow contact
+// drain doesn't. The end of a run drops it where it stands.
+let hurtAgo = 9;
+let downed = false;
+events.on("player:damaged", (amount) => {
+  if (amount >= 8) hurtAgo = 0;
+});
+events.on("game:over", () => (downed = true));
+events.on("game:start", () => {
+  downed = false;
+  hurtAgo = 9;
+});
 
 /** Diagnostics for the headless smoke test / debug overlay. */
 export const charDiag = {
@@ -105,6 +125,8 @@ export function pollCharacterInput() {
   if (inputManager.consumePressed("jump")) {
     jumpBufferTimer = JUMP_BUFFER_TIME;
   }
+  // Buffered like the jump: pressed a moment early (landing, mid-cooldown) still rolls
+  if (inputManager.consumePressed("dodge")) dodgeBuffer = 0.18;
 }
 
 /** One 60Hz simulation tick. */
@@ -192,6 +214,29 @@ export function updateCharacterSystem(dt: number) {
       ? GROUND_ACCEL_RATE
       : GROUND_DECEL_RATE;
   _horizontal.lerp(_targetVel, 1 - Math.exp(-accelRate * dt));
+
+  // --- The roll: the way you're moving, or back if you're standing ---
+  dodge.cooldown = Math.max(0, dodge.cooldown - dt);
+  dodgeBuffer = Math.max(0, dodgeBuffer - dt);
+  if (!playing) dodgeBuffer = 0;
+  if (dodgeBuffer > 0 && dodge.left <= 0 && dodge.cooldown <= 0 && playerControl.grounded && !tetherVelocity(_pos)) {
+    dodgeBuffer = 0;
+    dodge.left = DODGE_TIME;
+    dodge.cooldown = DODGE_TIME + DODGE_COOLDOWN;
+    if (hasInput) dodgeDir.copy(_moveDir);
+    else dodgeDir.copy(_forward).negate();
+    events.emit("player:dodge");
+  }
+  if (dodge.left > 0) {
+    dodge.left = Math.max(0, dodge.left - dt);
+    const k = 1 - dodge.left / DODGE_TIME;
+    const speed = THREE.MathUtils.lerp(DODGE_SPEED, DODGE_END_SPEED, 1 - (1 - k) * (1 - k));
+    _horizontal.copy(dodgeDir).projectOnPlane(_normal).normalize().multiplyScalar(speed);
+    jumpBufferTimer = 0; // committed: no jumping out of a roll
+    playerControl.isSprinting = false;
+    playerControl.isAiming = false;
+  }
+  playerControl.isRolling = dodge.left > 0;
 
   // --- Vertical: gravity, jump, jetpack ---
   let isJetpacking = false;
@@ -282,7 +327,13 @@ export function updateCharacterSystem(dt: number) {
   }
 
   // --- Move through the kinematic character controller ---
-  _vel.copy(_horizontal).addScaledVector(_normal, vertical);
+  // On walkable ground the stick-down presses into the ground along its own
+  // normal. Pressed straight down instead, it cancelled the uphill part of
+  // a step: from a standstill on anything over ~25° the walk could never
+  // build up speed again (stopped on a hill, or at the foot of the ramp).
+  const stickToSlope =
+    grounded && vertical < 0 && !pull && hasGroundContact && groundContactNormal.dot(_normal) > Math.cos(SLIDE_START);
+  _vel.copy(_horizontal).addScaledVector(stickToSlope ? groundContactNormal : _normal, vertical);
 
   kcc.setUp({ x: _normal.x, y: _normal.y, z: _normal.z });
   if (vertical > 0.1) {
@@ -410,7 +461,14 @@ export function updateCharacterSystem(dt: number) {
   // gun points where the shots actually go (the hitscan is camera-driven).
   // Without this you could visibly fire over your own shoulder — the beam
   // left the cutter pointing one way and hit something behind you.
-  if (playerControl.isAiming) {
+  if (dodge.left > 0) {
+    _basisFwd.copy(dodgeDir).projectOnPlane(_normal).normalize().negate();
+    _basisRight.crossVectors(_normal, _basisFwd).normalize();
+    _matrix.makeBasis(_basisRight, _normal, _basisFwd);
+    targetOrientation.setFromRotationMatrix(_matrix);
+    lastHeading.copy(targetOrientation);
+    hasHeading = true;
+  } else if (playerControl.isAiming) {
     _basisFwd.copy(_forward).negate(); // mesh faces -Z; _forward is the tangent camera fwd
     _basisRight.crossVectors(_normal, _basisFwd).normalize();
     _matrix.makeBasis(_basisRight, _normal, _basisFwd);
@@ -456,9 +514,10 @@ export function updateCharacterVisuals(delta: number) {
   // Aiming snaps the turn-to-camera faster than the walk heading blends —
   // a slow 180° while firing read as the gun lagging the crosshair.
   const aiming = !!playerControl.isAiming;
+  const rolling = !!playerControl.isRolling;
   object3d.quaternion.slerp(
     targetOrientation,
-    1 - Math.exp(-(aiming ? 26 : 14) * delta),
+    1 - Math.exp(-(aiming || rolling ? 26 : 14) * delta),
   );
 
   const rig = object3d.userData.rig as PlayerRig | undefined;
@@ -478,6 +537,20 @@ export function updateCharacterVisuals(delta: number) {
     aiming && horizontalSpeed > 0.5 && _horizontal.dot(_basisFwd) < -0.3 * horizontalSpeed;
 
   firedAgo += delta;
+  hurtAgo += delta;
+  // Breathing: how hard the body is working, and the air left
+  if (gameState.isPlaying && !isSimPaused()) {
+    const effort = rolling || playerControl.isSprinting
+      ? 1
+      : playerControl.isJetpacking
+        ? 0.75
+        : horizontalSpeed > 0.5
+          ? 0.3
+          : aiming
+            ? 0.25
+            : 0;
+    audioManager.breathe(delta, effort, playerControl.oxygen / (playerControl.maxOxygen || 100));
+  }
   const footstep = updatePlayerRig(
     rig,
     {
@@ -490,6 +563,9 @@ export function updateCharacterVisuals(delta: number) {
       isAiming: aiming,
       backpedaling,
       firing: firedAgo < 0.3,
+      rolling,
+      hurt: hurtAgo < HIT_TIME,
+      dead: downed,
     },
     delta,
   );

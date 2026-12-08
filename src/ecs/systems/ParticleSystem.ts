@@ -30,7 +30,7 @@ let burstParticles: THREE.Points | null = null;
 let burstPositions: Float32Array;
 let burstVelocities: Float32Array;
 let burstLifetimes: Float32Array;
-const BURST_COUNT = 180;
+const BURST_COUNT = 320;
 let burstIndex = 0;
 
 // Shot impacts: sparks off whatever the cutter hits (additive, bright)
@@ -81,14 +81,21 @@ const _bFeet = new THREE.Vector3();
 const _bTangentA = new THREE.Vector3();
 const _bTangentB = new THREE.Vector3();
 
-/** Kick a ring of dust out from the player's feet along the surface. */
-function spawnGroundBurst(count: number, speed: number) {
+/**
+ * Kick a ring of dust out along the surface: from the player's feet, or
+ * from `at` (a point on the ground). `lift` is how much it rises vs spreads.
+ */
+function spawnGroundBurst(count: number, speed: number, at?: { x: number; y: number; z: number }, lift = 0.5) {
   if (!burstParticles) return;
-  const player = queries.player.first;
-  if (!player) return;
-
-  _bNormal.copy(player.object3d.position).normalize();
-  _bFeet.copy(player.object3d.position).addScaledVector(_bNormal, -0.75);
+  if (at) {
+    _bFeet.set(at.x, at.y, at.z);
+    _bNormal.copy(_bFeet).normalize();
+  } else {
+    const player = queries.player.first;
+    if (!player) return;
+    _bNormal.copy(player.object3d.position).normalize();
+    _bFeet.copy(player.object3d.position).addScaledVector(_bNormal, -0.75);
+  }
 
   // Tangent basis on the sphere surface
   _bTangentA.set(0, 0, 1).cross(_bNormal);
@@ -109,13 +116,13 @@ function spawnGroundBurst(count: number, speed: number) {
 
     burstVelocities[idx * 3] =
       (_bTangentA.x * Math.cos(angle) + _bTangentB.x * Math.sin(angle)) * outSpeed +
-      _bNormal.x * outSpeed * 0.5;
+      _bNormal.x * outSpeed * lift;
     burstVelocities[idx * 3 + 1] =
       (_bTangentA.y * Math.cos(angle) + _bTangentB.y * Math.sin(angle)) * outSpeed +
-      _bNormal.y * outSpeed * 0.5;
+      _bNormal.y * outSpeed * lift;
     burstVelocities[idx * 3 + 2] =
       (_bTangentA.z * Math.cos(angle) + _bTangentB.z * Math.sin(angle)) * outSpeed +
-      _bNormal.z * outSpeed * 0.5;
+      _bNormal.z * outSpeed * lift;
 
     burstLifetimes[idx] = 0.7 + Math.random() * 0.3;
   }
@@ -337,6 +344,13 @@ export function initParticleSystem() {
     if (player?.playerControl?.isSprinting) spawnGroundBurst(3, 1.2);
   });
   events.on("player:jump", () => spawnGroundBurst(8, 2.0));
+  events.on("player:dodge", () => spawnGroundBurst(16, 2.6));
+  // Things coming up out of the ground, and heavy things landing on it
+  events.on("creature:surface", (pos, kind) => {
+    const big = kind === "brute" || kind === "warden" || kind === "pillar";
+    spawnGroundBurst(big ? 40 : kind === "mite" ? 8 : 18, big ? 4.5 : 2.6, pos, 0.9);
+  });
+  events.on("brute:slam", (pos) => spawnGroundBurst(36, 5.5, pos, 0.6));
 }
 
 export function updateParticleSystem(delta: number, elapsed: number) {

@@ -5,6 +5,7 @@ import { getMissionTarget, missionState } from "../../managers/MissionManager";
 import { gameState } from "../../core/GameState";
 import { relayBooting } from "./BeaconSystem";
 import { aliveCreatureCount } from "./CreatureSystem";
+import { introPlaying } from "./CameraSystem";
 
 /**
  * Screen-space waypoint markers (DOM overlay).
@@ -157,7 +158,9 @@ export function updateWaypointSystem() {
 
   // During a relay fight the objective is the wave, not the node
   const fighting = relayBooting() && aliveCreatureCount() > 0;
-  const target = gameState.isPlaying && !fighting ? getMissionTarget() : null;
+  // Nothing over the opening shot: the markers come in with the HUD
+  const cinematic = introPlaying();
+  const target = gameState.isPlaying && !fighting && !cinematic ? getMissionTarget() : null;
   if (target) {
     const marker = getMarker("target", target.label, "waypoint-objective");
     marker.label.textContent = target.label;
@@ -169,7 +172,7 @@ export function updateWaypointSystem() {
   }
 
   // Optional data pads: only nearby, only on screen, never mid-fight or mid-evacuation
-  const quiet = gameState.isPlaying && !fighting && !missionState.stormActive;
+  const quiet = gameState.isPlaying && !fighting && !cinematic && !missionState.stormActive;
   for (const entity of quiet ? queries.pickups : []) {
     const { pickup, object3d } = entity;
     if (pickup?.kind !== "datapad" || pickup.collected || !object3d) continue;

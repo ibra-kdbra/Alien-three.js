@@ -4,7 +4,8 @@ import { world } from "../World";
 import { renderer } from "../../core/Renderer";
 import { physicsManager } from "../../managers/PhysicsManager";
 import { getPlanetHeight } from "./PlanetFactory";
-import { hullTexture, deckTexture } from "../../utils/ProceduralTexture";
+import { deckTexture } from "../../utils/ProceduralTexture";
+import { buildDropship, blinkNavLights, type NavLight } from "./DropshipModel";
 import RAPIER from "@dimforge/rapier3d-compat";
 
 /**
@@ -14,6 +15,24 @@ import RAPIER from "@dimforge/rapier3d-compat";
 export const PAD_DECK = 0.45;
 const PAD_RADIUS = 8.0;
 const PAD_FOOT = 9.6; // the skirt's radius where it meets the ground
+const LAMP_COUNT = 12;
+
+/** What the landing site animates: the rim lamps and the ship's nav lights. */
+const site: { lamps: THREE.MeshStandardMaterial[]; lights: NavLight[] } = { lamps: [], lights: [] };
+
+/**
+ * Render tick: a chase round the rim (fast and all together once the
+ * evacuation opens the pad), the ship blinking its nav lights.
+ */
+export function updateLandingSiteVisuals(elapsed: number, extraction: boolean) {
+  const n = site.lamps.length;
+  for (let i = 0; i < n; i++) {
+    const phase = elapsed * (extraction ? 6 : 1.6) - (i / n) * Math.PI * 2;
+    const k = Math.max(0, Math.cos(phase)) ** (extraction ? 2 : 10);
+    site.lamps[i].emissiveIntensity = extraction ? 0.6 + 2.4 * k : 0.35 + 1.6 * k;
+  }
+  blinkNavLights(site.lights, elapsed);
+}
 
 export function createLandingZone(planetRadius: number) {
   const spawnDir = new THREE.Vector3(0, 1, 0); // North Pole
@@ -63,112 +82,65 @@ export function createLandingZone(planetRadius: number) {
   ring.position.y = PAD_DECK + 0.01;
   padGroup.add(ring);
 
-  // Landing lights around the pad rim — emissive only (no PointLights), so
-  // the pad reads from any distance/side without lighting cost.
+  // Landing lights round the rim: emissive only (no PointLights), each its
+  // own material so a slow chase can run round the ring
   const lampGeo = new THREE.SphereGeometry(0.14, 8, 8);
-  const lampMat = new THREE.MeshStandardMaterial({ color: 0x1a1812, emissive: 0xffcc55, emissiveIntensity: 0.5, roughness: 0.25 });
-  for (let i = 0; i < 8; i++) {
-    const angle = (i / 8) * Math.PI * 2;
-    const lamp = new THREE.Mesh(lampGeo, lampMat);
+  for (let i = 0; i < LAMP_COUNT; i++) {
+    const angle = (i / LAMP_COUNT) * Math.PI * 2;
+    const mat = new THREE.MeshStandardMaterial({ color: 0x1a1812, emissive: 0xffcc55, emissiveIntensity: 0.5, roughness: 0.25 });
+    const lamp = new THREE.Mesh(lampGeo, mat);
     lamp.position.set(Math.cos(angle) * 7.4, PAD_DECK + 0.07, Math.sin(angle) * 7.4);
     padGroup.add(lamp);
+    site.lamps.push(mat);
   }
 
-  // 2. Procedural Dropship Model Group
-  const shipGroup = new THREE.Group();
+  // 2. The ship
+  const model = buildDropship();
+  const shipGroup = model.group;
   shipGroup.position.y = PAD_DECK; // stands on the deck
-
-  // Cabin — riveted hull plating
-  const hull = hullTexture();
-  const cabinGeo = new RoundedBoxGeometry(3.0, 2.0, 5.0, 3, 0.12); // no razor edges
-  const cabinMat = new THREE.MeshStandardMaterial({
-    map: hull.map,
-    bumpMap: hull.bump,
-    bumpScale: 0.015,
-    color: 0xa9aaa6,
-    roughness: 0.55,
-    metalness: 0.6,
-  });
-  const cabin = new THREE.Mesh(cabinGeo, cabinMat);
-  cabin.position.y = 1.0;
-  cabin.castShadow = true;
-  shipGroup.add(cabin);
-
-  // Smoked cockpit glass: it reflects the sky rather than glowing blue
-  const visorGeo = new THREE.BoxGeometry(2.4, 0.8, 1.2);
-  const visorMat = new THREE.MeshPhysicalMaterial({
-    color: 0x0a0e12,
-    roughness: 0.04,
-    metalness: 0.0,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-    envMapIntensity: 2.2,
-  });
-  const visor = new THREE.Mesh(visorGeo, visorMat);
-  visor.position.set(0, 1.2, 2.0);
-  visor.castShadow = true;
-  shipGroup.add(visor);
-
-  // Left & Right Wings — same plating, darker tint
-  const wingGeo = new RoundedBoxGeometry(1.2, 0.6, 3.5, 3, 0.08);
-  const wingMat = new THREE.MeshStandardMaterial({
-    map: hull.map,
-    bumpMap: hull.bump,
-    bumpScale: 0.015,
-    color: 0x9aa3b2,
-    roughness: 0.5,
-    metalness: 0.7,
-  });
-  const leftWing = new THREE.Mesh(wingGeo, wingMat);
-  leftWing.position.set(-2.0, 0.8, -0.5);
-  leftWing.castShadow = true;
-  shipGroup.add(leftWing);
-
-  const rightWing = leftWing.clone();
-  rightWing.position.x = 2.0;
-  shipGroup.add(rightWing);
-
-  // Left & Right Engine Boosters
-  const engGeo = new THREE.CylinderGeometry(0.7, 0.7, 2.2, 16);
-  const engMat = new THREE.MeshStandardMaterial({
-    color: 0x3d4652,
-    roughness: 0.55,
-    metalness: 0.85,
-  });
-  const leftEng = new THREE.Mesh(engGeo, engMat);
-  leftEng.rotation.x = -Math.PI / 2;
-  leftEng.position.set(-2.0, 0.8, -1.8);
-  leftEng.castShadow = true;
-  shipGroup.add(leftEng);
-
-  const rightEng = leftEng.clone();
-  rightEng.position.x = 2.0;
-  shipGroup.add(rightEng);
-
-  // Rocket Nozzles
-  const nozzleGeo = new THREE.CylinderGeometry(0.5, 0.4, 0.4, 16);
-  const nozzleMat = new THREE.MeshBasicMaterial({
-    color: 0x0f3b4c, // Dim blue at start (off)
-  });
-  const leftNozzle = new THREE.Mesh(nozzleGeo, nozzleMat);
-  leftNozzle.rotation.x = -Math.PI / 2;
-  leftNozzle.position.set(-2.0, 0.8, -3.0);
-  shipGroup.add(leftNozzle);
-
-  const rightNozzle = leftNozzle.clone();
-  rightNozzle.position.x = 2.0;
-  shipGroup.add(rightNozzle);
-
   padGroup.add(shipGroup);
+  site.lights = model.lights;
+
+  // A fuel line snaking across the deck from a tank at the rim to the port pod
+  const tank = new THREE.Mesh(
+    new RoundedBoxGeometry(0.9, 1.0, 0.7, 2, 0.06),
+    new THREE.MeshStandardMaterial({ color: 0x5b6168, roughness: 0.6, metalness: 0.6 }),
+  );
+  tank.position.set(-6.3, PAD_DECK + 0.5, -3.6);
+  tank.rotation.y = 0.5;
+  tank.castShadow = true;
+  padGroup.add(tank);
+  const stripe = new THREE.Mesh(
+    new THREE.BoxGeometry(0.92, 0.12, 0.72),
+    new THREE.MeshStandardMaterial({ color: 0xc8641e, roughness: 0.5 }),
+  );
+  stripe.position.copy(tank.position).setY(PAD_DECK + 0.82);
+  stripe.rotation.y = tank.rotation.y;
+  padGroup.add(stripe);
+  const hose = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(-5.9, PAD_DECK + 0.35, -3.3),
+    new THREE.Vector3(-5.2, PAD_DECK + 0.06, -2.6),
+    new THREE.Vector3(-4.0, PAD_DECK + 0.06, -2.9),
+    new THREE.Vector3(-3.0, PAD_DECK + 0.07, -2.3),
+    new THREE.Vector3(-2.4, PAD_DECK + 0.35, -1.9),
+    new THREE.Vector3(-2.2, PAD_DECK + 0.62, -1.6),
+  ]);
+  const hoseMesh = new THREE.Mesh(
+    new THREE.TubeGeometry(hose, 40, 0.055, 8),
+    new THREE.MeshStandardMaterial({ color: 0x1b1c1e, roughness: 0.85 }),
+  );
+  hoseMesh.castShadow = true;
+  padGroup.add(hoseMesh);
+
   renderer.scene.add(padGroup);
 
-  // Store references in userData for animation / activation checks
-  // (The engines glow through the nozzle material: point lights here cost
-  // every lit pixel on screen, even switched off.)
+  // Store references for the extraction (the engines glow through the
+  // nozzle material: point lights here would cost every lit pixel)
   shipGroup.userData = {
-    leftNozzle,
-    rightNozzle,
+    leftNozzle: model.leftNozzle,
+    rightNozzle: model.rightNozzle,
   };
+  padGroup.userData.ship = shipGroup;
 
   // 3. Fixed physical collider for the landing pad
   const rigidBodyDesc = RAPIER.RigidBodyDesc.fixed().setTranslation(
@@ -183,20 +155,33 @@ export function createLandingZone(planetRadius: number) {
   const padHull = RAPIER.ColliderDesc.convexHull(new Float32Array(padGeo.getAttribute("position").array));
   if (padHull) physicsManager.world.createCollider(padHull, rigidBody);
 
-  // Solid hull for the ship itself — without these the player wades straight
-  // through the cabin. (Static; by the time the launch animation moves the
-  // visual ship, the player has boarded and the run is over.)
-  const shipY = PAD_DECK; // shipGroup offset above the pad origin
+  // The ship is solid: fuselage, pylons, pods, fins and the ramp as convex
+  // hulls of their own meshes, the legs as capsules, the fuel tank a box.
+  // (Static; by the time the launch moves the visual ship, the player has
+  // boarded and the run is over.)
+  for (const pts of model.hulls) {
+    const lifted = new Float32Array(pts);
+    for (let i = 1; i < lifted.length; i += 3) lifted[i] += PAD_DECK;
+    const desc = RAPIER.ColliderDesc.convexHull(lifted);
+    if (desc) physicsManager.world.createCollider(desc, rigidBody);
+  }
+  const _q = new THREE.Quaternion();
+  for (const st of model.struts) {
+    const half = st.from.distanceTo(st.to) / 2;
+    _q.setFromUnitVectors(new THREE.Vector3(0, 1, 0), st.to.clone().sub(st.from).normalize());
+    const mid = st.from.clone().add(st.to).multiplyScalar(0.5);
+    physicsManager.world.createCollider(
+      RAPIER.ColliderDesc.capsule(half, st.radius)
+        .setTranslation(mid.x, mid.y + PAD_DECK, mid.z)
+        .setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w }),
+      rigidBody,
+    );
+  }
+  _q.setFromEuler(new THREE.Euler(0, tank.rotation.y, 0));
   physicsManager.world.createCollider(
-    RAPIER.ColliderDesc.cuboid(1.5, 1.0, 2.5).setTranslation(0, shipY + 1.0, 0),
-    rigidBody,
-  );
-  physicsManager.world.createCollider(
-    RAPIER.ColliderDesc.cuboid(0.6, 0.35, 1.9).setTranslation(-2.0, shipY + 0.8, -0.9),
-    rigidBody,
-  );
-  physicsManager.world.createCollider(
-    RAPIER.ColliderDesc.cuboid(0.6, 0.35, 1.9).setTranslation(2.0, shipY + 0.8, -0.9),
+    RAPIER.ColliderDesc.cuboid(0.45, 0.5, 0.35)
+      .setTranslation(tank.position.x, tank.position.y, tank.position.z)
+      .setRotation({ x: _q.x, y: _q.y, z: _q.z, w: _q.w }),
     rigidBody,
   );
 

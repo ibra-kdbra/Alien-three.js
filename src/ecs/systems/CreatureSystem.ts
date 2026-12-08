@@ -20,6 +20,8 @@ import {
 import type { Entity } from "../components";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { groundRadius, walkToward, lungeStep, settleCreatures, segmentHitsWorld } from "./CreaturePhysics";
+import { dodge, playerInvulnerable } from "./Dodge";
+import { PLANET_RADIUS } from "../../core/Constants";
 
 /**
  * Storm-spawn: crystalline creatures the planet vents when a relay node
@@ -32,7 +34,6 @@ import { groundRadius, walkToward, lungeStep, settleCreatures, segmentHitsWorld 
  * than a single ragdoll.
  */
 
-const PLANET_RADIUS = 200;
 
 // --- Tuning ---
 const HP = 100;
@@ -428,6 +429,8 @@ interface Bolt {
   life: number;
   /** Where it was fired from, for the damage-direction ring. */
   from: THREE.Vector3;
+  /** Already rolled through once: it flies on past. */
+  evaded?: boolean;
 }
 const bolts: Bolt[] = [];
 let boltsFired = 0;
@@ -920,7 +923,7 @@ function burrowerTell(c: NonNullable<Entity["creature"]>, group: THREE.Group, el
   group.visible = true;
   hideRipple(group);
   events.emit("brute:slam", { x: t.x, y: t.y, z: t.z });
-  if (playing && playerPos.distanceTo(_v2) < BURROWER_HIT_RADIUS) {
+  if (playing && playerPos.distanceTo(_v2) < BURROWER_HIT_RADIUS && !evaded(_v2)) {
     const before = pc.oxygen;
     pc.oxygen = Math.max(0, pc.oxygen - BURROWER_DAMAGE * damageMultiplier());
     events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
@@ -1140,6 +1143,12 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         const depth = 0.9 * (ud.baseScale ?? 1);
         const p = Math.min(1, c.stateTime / burrowTime);
         surfacePlace(group as THREE.Group, _dir, depth * (1 - p));
+        // Breaking the crust: the burst as it comes through
+        const before = (c.stateTime - dt) / burrowTime;
+        if (before < 0.35 && p >= 0.35) {
+          const q = group.position;
+          events.emit("creature:surface", { x: q.x, y: q.y, z: q.z }, c.kind);
+        }
         if (p >= 1) {
           c.state = "hunt";
           c.stateTime = 0;
@@ -1325,7 +1334,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
             events.emit("brute:slam", { x: p.x, y: p.y, z: p.z });
             hideSlamRing();
           }
-          if (heavy(c.kind) && playing && distToPlayer < slamRadius(c.kind)) {
+          if (heavy(c.kind) && playing && distToPlayer < slamRadius(c.kind) && !evaded(group.position)) {
             const slamDamage = c.kind === "warden" ? WARDEN_SLAM_DAMAGE : BRUTE_SLAM_DAMAGE;
             const pc = player.playerControl;
             const before = pc.oxygen;
@@ -1338,7 +1347,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
               endRun(c.kind === "warden" ? "THE WARDEN CRUSHED YOU" : "CRUSHED BY THE SCAR'S GUARDIAN");
           }
           if (c.kind === "stalker") {
-            if (playing && distToPlayer < STALKER_HIT_RADIUS) {
+            if (playing && distToPlayer < STALKER_HIT_RADIUS && !evaded(group.position)) {
               const pc = player.playerControl;
               const before = pc.oxygen;
               pc.oxygen = Math.max(0, pc.oxygen - STALKER_STRIKE * damageMultiplier());
@@ -1462,7 +1471,8 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       c.kind !== "burrower" &&
       c.kind !== "pillar" &&
       (c.state === "hunt" || c.state === "lunge" || c.state === "telegraph") &&
-      distToPlayer < DRAIN_RANGE * (ud.baseScale ?? 1)
+      distToPlayer < DRAIN_RANGE * (ud.baseScale ?? 1) &&
+      !playerInvulnerable() // rolled through the swarm, nothing gets a grip
     ) {
       const pc = player.playerControl;
       const before = pc.oxygen;
@@ -1503,8 +1513,12 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       removeBolt(i);
       continue;
     }
-    // Player hit
-    if (playing && b.mesh.position.distanceTo(playerPos) < BOLT_HIT_RADIUS) {
+    // Player hit; a bolt rolled under flies on past
+    if (playing && !b.evaded && b.mesh.position.distanceTo(playerPos) < BOLT_HIT_RADIUS) {
+      if (evaded(b.mesh.position)) {
+        b.evaded = true;
+        continue;
+      }
       const pc = player.playerControl;
       const before = pc.oxygen;
       pc.oxygen = Math.max(0, pc.oxygen - BOLT_DAMAGE * damageMultiplier());
@@ -1518,6 +1532,14 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       removeBolt(i);
     }
   }
+}
+
+/** A hit that lands inside the roll's invulnerable window misses: counted, and felt. */
+function evaded(from: THREE.Vector3): boolean {
+  if (!playerInvulnerable()) return false;
+  dodge.evaded++;
+  events.emit("player:evaded", { x: from.x, y: from.y, z: from.z });
+  return true;
 }
 
 // Throttle the damage event so per-tick contact drain doesn't spam the

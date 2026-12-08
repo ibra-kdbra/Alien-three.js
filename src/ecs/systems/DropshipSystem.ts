@@ -42,7 +42,7 @@ export function updateDropshipSystem(delta: number, elapsed: number) {
     }
 
     // 1. Animate engine flare thrusters
-    const shipGroup = object3d.children.find((child) => child instanceof THREE.Group);
+    const shipGroup = object3d.userData.ship as THREE.Group | undefined;
     if (shipGroup) {
       const ud = shipGroup.userData;
       if (ud) {
@@ -84,7 +84,7 @@ export function updateDropshipSystem(delta: number, elapsed: number) {
 
 /** Sealed in on the pad: engines cold, one cabin light, the storm outside. */
 function animateShelter(padGroup: THREE.Object3D, elapsed: number) {
-  const shipGroup = padGroup.children.find((child) => child instanceof THREE.Group) as THREE.Group | undefined;
+  const shipGroup = padGroup.userData.ship as THREE.Group | undefined;
   const ud = shipGroup?.userData;
   if (!ud) return;
   const glow = 1.2 + Math.sin(elapsed * 1.3) * 0.4;
@@ -95,9 +95,7 @@ function animateShelter(padGroup: THREE.Object3D, elapsed: number) {
 }
 
 function animateLaunch(padGroup: THREE.Object3D, delta: number, elapsed: number) {
-  const shipGroup = padGroup.children.find((child) => child instanceof THREE.Group) as
-    | THREE.Group
-    | undefined;
+  const shipGroup = padGroup.userData.ship as THREE.Group | undefined;
   if (!shipGroup) return;
 
   const ud = shipGroup.userData;

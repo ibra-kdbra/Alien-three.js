@@ -10,6 +10,8 @@ import RAPIER from "@dimforge/rapier3d-compat";
 import { physicsManager } from "../../managers/PhysicsManager";
 import { creatureOf, SHOT_GROUPS } from "./CreaturePhysics";
 import { spawnImpact } from "./ParticleSystem";
+import { playerRolling } from "./Dodge";
+import { knockProp, shoveProps } from "./PropSystem";
 import type { Entity } from "../components";
 import { GROUP_PLAYER, GROUP_WORLD } from "../../core/CollisionGroups";
 
@@ -46,6 +48,7 @@ const CHARGE_BEAM_RADIUS = 0.3;
 
 // Pulse: a short-range shockwave that stuns, shoves and swats bolts.
 const PULSE_RADIUS = 6;
+const SHOT_KNOCK = 28; // N·s a bolt of the cutter hands to loose cargo
 const PULSE_STUN = 1.6;
 const PULSE_PUSH = 4;
 const PULSE_DAMAGE = 10;
@@ -115,7 +118,7 @@ function aimRay() {
 }
 
 /** What a beam swept down the aim ray hits first: a creature, the world, or nothing. */
-function traceShot(ball: RAPIER.Ball): { creature: Entity | null; dist: number; world: boolean } {
+function traceShot(ball: RAPIER.Ball): { creature: Entity | null; dist: number; world: boolean; collider?: RAPIER.Collider } {
   const w = physicsManager.world;
   const body = queries.player.first?.rigidBody;
   const hit = w?.castShape(
@@ -124,7 +127,7 @@ function traceShot(ball: RAPIER.Ball): { creature: Entity | null; dist: number; 
   );
   if (!hit) return { creature: null, dist: RANGE, world: false };
   const creature = creatureOf(hit.collider);
-  return { creature, dist: hit.time_of_impact, world: !creature };
+  return { creature, dist: hit.time_of_impact, world: !creature, collider: hit.collider };
 }
 
 /** Sparks, sound and the crosshair for a beam landing at _hitPoint. */
@@ -187,9 +190,10 @@ export const shotStats = { creature: 0, world: 0, miss: 0 };
 function fire() {
   aimRay();
   const pad = inputManager.lastDevice === "gamepad";
-  const { creature, dist, world } = traceShot(pad ? _padBall : _ball);
+  const { creature, dist, world, collider } = traceShot(pad ? _padBall : _ball);
   shotStats[creature ? "creature" : world ? "world" : "miss"]++;
   _hitPoint.copy(_origin).addScaledVector(_dirV, dist);
+  if (!creature && collider) knockProp(collider, _dirV, _hitPoint, SHOT_KNOCK);
   let killed = false;
   if (creature) {
     killed = damageCreature(creature, DAMAGE, false, _dirV);
@@ -270,6 +274,7 @@ function firePulse(at: THREE.Vector3) {
     }
   }
   clearBoltsNear(at, PULSE_RADIUS);
+  shoveProps(at, PULSE_RADIUS, 9);
   audioManager.playPulse();
   events.emit("player:fired"); // camera kick
   events.emit("tool:used", "pulse");
@@ -351,7 +356,8 @@ export function updateWeaponSystem(dt: number) {
   const wantsFire =
     gameState.isPlaying && (inputManager.getAction("fire") > 0 || queuedTap) && !overheated;
 
-  if (wantsFire && fireCooldown <= 0) {
+  // Mid-roll the cutter is tucked in; a click then fires on the way out
+  if (wantsFire && fireCooldown <= 0 && !playerRolling()) {
     fire();
     queuedTap = false;
     fireCooldown = FIRE_INTERVAL;

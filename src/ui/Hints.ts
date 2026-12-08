@@ -62,6 +62,9 @@ interface Ctx {
   /** Seconds spent in the Heart's gusts. */
   gustTime: number;
   gusting: boolean;
+  /** A creature landed a hit (not the slow contact drain). */
+  struck: boolean;
+  dodged: boolean;
 }
 
 interface Hint {
@@ -93,6 +96,13 @@ const HINTS: Hint[] = [
     ready: (c) => c.hasCutter > 0 && c.crowd >= 3,
     done: (c) => c.pulsed,
     timeout: 12,
+  },
+  {
+    id: "dodge",
+    text: (d) => `${d === "gamepad" ? key("B") : key("X")} roll <span class="note">· slams, strikes and bolts pass through you mid-roll</span>`,
+    ready: (c) => c.hasCutter > 0 && c.struck,
+    done: (c) => c.dodged,
+    timeout: 10,
   },
   {
     id: "shelter",
@@ -187,6 +197,7 @@ class Hints {
     collected: false, pinged: false, paused: false,
     crowd: 0, pulsed: false, charged: false, waveSize: 0,
     hasTether: 0, tethered: false, yanked: false, climb: false, spitter: false, falling: 0, braked: false, gustTime: 0, gusting: false,
+    struck: false, dodged: false,
   };
   private current: Hint | null = null;
   private shownFor = 0;
@@ -199,6 +210,10 @@ class Hints {
     events.on("creature:killed", () => (this.ctx.killed = true));
     events.on("pickup:collected", () => (this.ctx.collected = true));
     events.on("scanner:ping", () => (this.ctx.pinged = true));
+    events.on("player:dodge", () => (this.ctx.dodged = true));
+    events.on("player:damaged", (amount) => {
+      if (amount >= 5) this.ctx.struck = true;
+    });
     events.on("tool:used", (tool) => {
       if (tool === "pulse") this.ctx.pulsed = true;
       else if (tool === "charge") this.ctx.charged = true;

@@ -52,6 +52,7 @@ export type Entity = {
     hasCutter?: boolean; // arc cutter salvaged at the supply cache
     hasTether?: boolean; // tether rig from the pilot's lander (Chapter 2)
     isAiming?: boolean; // fire held with the cutter — combat stance
+    isRolling?: boolean; // mid dodge roll
   };
 
   // Respawn anchor + kill-radius for fell-through-world recovery

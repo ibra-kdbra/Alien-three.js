@@ -170,6 +170,7 @@ function hollowBehindVisor(mesh: THREE.SkinnedMesh, head: THREE.Bone) {
   }
   // Each piece's extent in head space
   const boxes = new Map<number, THREE.Box3>();
+  const depth = new Float32Array(tri); // each triangle's centre, front to back
   for (let t = 0; t < tri; t++) {
     const r = find(t);
     let box = boxes.get(r);
@@ -178,14 +179,18 @@ function hollowBehindVisor(mesh: THREE.SkinnedMesh, head: THREE.Bone) {
       mesh.getVertexPosition(t * 3 + k, _v);
       _v.applyMatrix4(mesh.matrixWorld);
       box.expandByPoint(head.worldToLocal(_v).multiplyScalar(REF_WS));
+      depth[t] += _v.z / 3;
     }
   }
   // Wholly inside the dome: narrower than its walls, behind the glass,
   // in front of its back
   const insideDome = (b: THREE.Box3) =>
     b.min.x > -0.097 && b.max.x < 0.097 && b.max.z < 0.12 && b.min.z > -0.1 && b.max.y < 0.23;
+  // ...but what lies behind the face of such a piece stays: the back of the
+  // band round the lower head is what closes the helmet at the nape
+  const BEHIND_FACE = -0.06;
   const hidden: boolean[] = [];
-  for (let t = 0; t < tri; t++) hidden.push(insideDome(boxes.get(find(t))!));
+  for (let t = 0; t < tri; t++) hidden.push(insideDome(boxes.get(find(t))!) && depth[t] > BEHIND_FACE);
   const order = [...Array(tri).keys()].sort((x, y) => Number(hidden[x]) - Number(hidden[y]));
   const keep = hidden.filter((h) => !h).length;
   const out = new THREE.BufferGeometry();
@@ -343,7 +348,9 @@ function headGeometry(skin: Skin): THREE.BufferGeometry {
     // Ellipsoid, then a narrower jaw and a flatter face
     const x0 = HEAD_C.x + p.x * HEAD_R.x;
     let y = HEAD_C.y + p.y * HEAD_R.y;
-    let z = HEAD_C.z + p.z * HEAD_R.z;
+    // The nape tucks in: the full egg poked out under the helmet's back rim
+    const nape = 1 - 0.35 * sstep(0.3, -0.4, p.y) * sstep(0, -0.5, p.z);
+    let z = HEAD_C.z + p.z * HEAD_R.z * nape;
     const jaw = sstep(0.04, -0.035, y);
     let x = x0 * (1 - 0.3 * jaw);
     z -= front * 0.01 * (1 - g2(x, y, 0, 0.06, 0.05, 0.08)); // flatter cheeks than an egg

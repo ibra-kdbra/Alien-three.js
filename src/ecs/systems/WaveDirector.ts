@@ -4,6 +4,7 @@ import { queries } from "../World";
 import { events } from "../../utils/EventBus";
 import { missionState } from "../../managers/MissionManager";
 import type { Entity } from "../components";
+import { PLANET_RADIUS } from "../../core/Constants";
 
 /**
  * The wave director: one coordinator for every storm-spawn on the field,
@@ -25,7 +26,6 @@ import type { Entity } from "../components";
  * Brutes ignore all of it: they walk at you and slam.
  */
 
-const PLANET_RADIUS = 200;
 
 export const MAX_ATTACKERS = 2;
 export const HOLD_RADIUS = 6.5; // where waiting skitters circle

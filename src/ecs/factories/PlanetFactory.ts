@@ -301,6 +301,22 @@ export function createPlanet(
               + texture2D(t, vGrainPos.xz * uTexScale) * triW.y
               + texture2D(t, vGrainPos.xy * uTexScale) * triW.z;
        }
+       // A second reading of the same texture, turned and scaled, for the
+       // places the noise below picks: the eye stops finding the tile grid
+       vec4 triSampleTurned(sampler2D t) {
+         float k = uTexScale * 0.77;
+         mat2 r = mat2(0.6, -0.8, 0.8, 0.6);
+         return texture2D(t, r * vGrainPos.zy * k + 0.37) * triW.x
+              + texture2D(t, r * vGrainPos.xz * k + 0.61) * triW.y
+              + texture2D(t, r * vGrainPos.xy * k + 0.13) * triW.z;
+       }
+       // ...and ~5x coarser, for ground far off where one tile is a pixel or two
+       vec4 triSampleCoarse(sampler2D t) {
+         float k = uTexScale * 0.2;
+         return texture2D(t, vGrainPos.zy * k) * triW.x
+              + texture2D(t, vGrainPos.xz * k) * triW.y
+              + texture2D(t, vGrainPos.xy * k) * triW.z;
+       }
        // The same textures ~4x finer: grit and pebbles underfoot
        vec4 triSampleFine(sampler2D t) {
          float k = uTexScale * 4.1;
@@ -311,6 +327,17 @@ export function createPlanet(
        #endif
        float astraHash(vec3 p) {
          return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+       }
+       // Smooth value noise: blotches of ground tens of metres across
+       float astraNoise(vec3 p) {
+         vec3 i = floor(p);
+         vec3 f = fract(p);
+         f = f * f * (3.0 - 2.0 * f);
+         float a = mix(astraHash(i), astraHash(i + vec3(1, 0, 0)), f.x);
+         float b = mix(astraHash(i + vec3(0, 1, 0)), astraHash(i + vec3(1, 1, 0)), f.x);
+         float c = mix(astraHash(i + vec3(0, 0, 1)), astraHash(i + vec3(1, 0, 1)), f.x);
+         float d = mix(astraHash(i + vec3(0, 1, 1)), astraHash(i + vec3(1, 1, 1)), f.x);
+         return mix(mix(a, b, f.y), mix(c, d, f.y), f.z);
        }`,
     );
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -320,9 +347,17 @@ export function createPlanet(
        triW = pow(abs(normalize(vWNormal)), vec3(4.0));
        triW /= (triW.x + triW.y + triW.z);
        vec3 triAlbedo = mix(triSample(uGroundC).rgb, triSample(uRockC).rgb, vRock);
+       float camDist = length(vGrainPos - cameraPosition);
+       // Tiling breakers: a turned second reading where the noise says,
+       // and the coarse reading taking over with distance
+       float turn = smoothstep(0.35, 0.65, astraNoise(vGrainPos * 0.06));
+       vec3 turned = mix(triSampleTurned(uGroundC).rgb, triSampleTurned(uRockC).rgb, vRock);
+       triAlbedo = mix(triAlbedo, turned, turn);
+       vec3 coarse = mix(triSampleCoarse(uGroundC).rgb, triSampleCoarse(uRockC).rgb, vRock);
+       triAlbedo = mix(triAlbedo, coarse, 0.65 * smoothstep(30.0, 110.0, camDist));
        // Fine layer fades in close to the camera (it would only shimmer far away)
        vec3 fine = mix(triSampleFine(uGroundC).rgb, triSampleFine(uRockC).rgb, vRock);
-       float nearK = 1.0 - smoothstep(6.0, 30.0, length(vGrainPos - cameraPosition));
+       float nearK = 1.0 - smoothstep(6.0, 30.0, camDist);
        triAlbedo *= mix(vec3(1.0), fine / max(dot(fine, vec3(0.333)), 0.05) * 0.5 + 0.5, 0.45 * nearK);
        // The biome palette tints the photo rather than dyeing it: keep its
        // light and dark, soften its hue so the ground reads as rock and dust
@@ -337,7 +372,14 @@ export function createPlanet(
        // also breaks the texture tiling repetition at distance.
        float g1 = astraHash(floor(vGrainPos * 3.0));
        float g2 = astraHash(floor(vGrainPos * 1.1) + 31.0);
-       diffuseColor.rgb *= 0.95 + 0.06 * g1 + 0.03 * g2;`,
+       diffuseColor.rgb *= 0.95 + 0.06 * g1 + 0.03 * g2;
+       // Weathering at two sizes, ~40 m and ~12 m: lighter wind-scoured
+       // patches and darker damp-looking hollows, a touch warmer or cooler
+       float m1 = astraNoise(vGrainPos * 0.025 + 7.0);
+       float m2 = astraNoise(vGrainPos * 0.085 + 19.0);
+       float macroK = (m1 - 0.5) * 0.32 + (m2 - 0.5) * 0.14;
+       diffuseColor.rgb *= 1.0 + macroK;
+       diffuseColor.rgb *= mix(vec3(1.03, 0.99, 0.95), vec3(0.97, 1.0, 1.04), m1);`,
     );
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <normal_fragment_maps>",

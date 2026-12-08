@@ -42,6 +42,7 @@ import type {
 import { transmissions } from "./TransmissionManager";
 import { feed } from "../ui/Feed";
 import { saves, type ObjectiveStatus } from "./SaveManager";
+import { PLANET_RADIUS } from "../core/Constants";
 
 /**
  * The mission director. It runs a chapter built from campaign data
@@ -57,7 +58,6 @@ import { saves, type ObjectiveStatus } from "./SaveManager";
  * clears it; winning the chapter records the win and clears it.
  */
 
-const PLANET_RADIUS = 200;
 
 const chapter = activeChapter();
 const steps = flattenObjectives(chapter);

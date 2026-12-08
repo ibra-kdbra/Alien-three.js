@@ -213,12 +213,14 @@ export function suitTexture() {
 }
 
 /** Supply crate: brushed metal, stencil, hazard stripe. */
-export function crateTexture() {
+export function crateTexture(
+  o: { base?: string; title?: string; line?: string; tag?: string; seed?: number } = {},
+) {
   const size = 256;
   const [canvas, ctx] = makeCanvas(size);
-  const rand = mulberry32(404);
+  const rand = mulberry32(o.seed ?? 404);
 
-  ctx.fillStyle = "#39404c";
+  ctx.fillStyle = o.base ?? "#39404c";
   ctx.fillRect(0, 0, size, size);
 
   // Brushed metal streaks
@@ -252,10 +254,10 @@ export function crateTexture() {
   // Stencils
   ctx.fillStyle = "rgba(220,228,236,0.8)";
   ctx.font = "bold 22px monospace";
-  ctx.fillText("MERIDIAN", 16, 40);
+  ctx.fillText(o.title ?? "MERIDIAN", 16, 40);
   ctx.font = "bold 12px monospace";
-  ctx.fillText("O₂ RESUPPLY // KEEP CLEAR", 16, 60);
-  ctx.fillText("CACHE 07-A", 16, size - 18);
+  ctx.fillText(o.line ?? "O₂ RESUPPLY // KEEP CLEAR", 16, 60);
+  ctx.fillText(o.tag ?? "CACHE 07-A", 16, size - 18);
 
   weather(ctx, size, rand, 90);
   return toTextures(canvas);

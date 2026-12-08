@@ -1274,7 +1274,8 @@ kbd {
   display: flex;
   overflow-y: auto;
   padding: 32px 16px;
-  background: radial-gradient(ellipse at 50% 40%, rgba(5, 8, 12, 0.82), rgba(5, 8, 12, 0.97) 70%);
+  /* The world shows behind the title: the camera circles the landing site */
+  background: radial-gradient(ellipse at 50% 42%, rgba(5, 8, 12, 0.78), rgba(5, 8, 12, 0.6) 75%);
   transition: opacity 0.6s ease;
 }
 
@@ -1282,6 +1283,29 @@ kbd {
   width: min(520px, 100%);
   margin: auto;
   text-align: center;
+}
+
+/* Wide screens: the title takes the left, the landing site the right */
+@media (min-width: 900px) and (min-height: 500px) {
+  #start-screen {
+    background: linear-gradient(
+      90deg,
+      rgba(5, 8, 12, 0.9) 0%,
+      rgba(5, 8, 12, 0.78) 30%,
+      rgba(5, 8, 12, 0.3) 58%,
+      rgba(5, 8, 12, 0.08) 100%
+    );
+  }
+  #start-screen .start-content {
+    margin: auto auto auto max(48px, 7vw);
+    text-align: left;
+  }
+  #start-screen .mission-brief {
+    margin-left: 0;
+  }
+  #start-screen .start-actions {
+    align-items: flex-start;
+  }
 }
 
 .game-title {

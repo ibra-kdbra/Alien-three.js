@@ -48,7 +48,13 @@ export interface GameEvents {
   "hud:flash": () => void;
   "creature:shatter": (pos: { x: number; y: number; z: number }, kind: string) => void;
   "brute:slam": (pos: { x: number; y: number; z: number }) => void;
+  /** A creature broke the surface (dust where it comes up). */
+  "creature:surface": (pos: { x: number; y: number; z: number }, kind: string) => void;
   "player:fired": () => void;
+  /** The player started a dodge roll. */
+  "player:dodge": () => void;
+  /** An attack passed through the roll's invulnerable window. */
+  "player:evaded": (pos: { x: number; y: number; z: number }) => void;
 
   // Game State
   /** `resume`: continue from the saved checkpoint instead of a new run. */

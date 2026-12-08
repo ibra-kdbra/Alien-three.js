@@ -3,6 +3,7 @@ import { clone as skeletonClone } from "three/addons/utils/SkeletonUtils.js";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { assetManager } from "../../managers/AssetManager";
 import { fitHelmet } from "./Helmet";
+import { DODGE_TIME } from "../systems/Dodge";
 import {
   AstronautRig,
   AstronautState,
@@ -30,6 +31,9 @@ type ClipKey =
   | "run"
   | "runBack"
   | "runShoot"
+  | "roll"
+  | "hit"
+  | "death"
   | "air";
 
 // GLB clip names (FBX2glTF prefixes them with the armature name).
@@ -42,11 +46,16 @@ const CLIP_SOURCES: Record<ClipKey, string> = {
   run: "CharacterArmature|Run",
   runBack: "CharacterArmature|Run_Back",
   runShoot: "CharacterArmature|Run_Shoot",
+  roll: "CharacterArmature|Roll",
+  hit: "CharacterArmature|HitRecieve",
+  death: "CharacterArmature|Death",
   // The pack has no jump: a run stride held still reads as a leap (built
   // from a renamed copy of the run clip, so it gets its own action)
   air: "CharacterArmature|Run",
 };
 const AIR_POSE = 0.3; // where in the stride the leap is frozen (fraction)
+/** How long the hit reaction plays (s); the clip is squeezed into it. */
+export const HIT_TIME = 0.4;
 
 export interface GltfAstronautRig {
   kind: "gltf";
@@ -200,6 +209,9 @@ export function createPlayerVisual(): { model: THREE.Group; rig: PlayerRig } {
 const RUN_FROM = 4.0;
 
 function pickClip(rig: GltfAstronautRig, state: AstronautState): ClipKey {
+  if (state.dead && rig.actions.death) return "death";
+  if (state.rolling && rig.actions.roll) return "roll";
+  if (state.hurt && state.grounded && rig.actions.hit) return "hit";
   const aiming = state.isAiming && state.hasCutter;
   // Short hops over bumps stay on the feet; a real jump or fall leaps
   if (!state.grounded && (Math.abs(state.verticalSpeed) > 2.5 || state.isJetpacking)) return "air";
@@ -242,8 +254,11 @@ export function updatePlayerRig(
     if (to) {
       to.reset().play();
       if (next === "air") to.time = to.getClip().duration * AIR_POSE;
-      // Into and out of the air fast: a slow blend there read as floating
-      const fade = next === "air" || rig.current === "air" ? 0.1 : 0.18;
+      // One-shots: play through once and hold the last frame
+      if (next === "roll" || next === "hit" || next === "death") to.setLoop(THREE.LoopOnce, 1).clampWhenFinished = true;
+      // Into and out of the air, a roll or a hit fast: a slow blend read as floating
+      const snappy = (k: ClipKey) => k === "air" || k === "roll" || k === "hit";
+      const fade = next === "roll" || next === "hit" ? 0.05 : snappy(next) || snappy(rig.current) ? 0.1 : 0.18;
       if (from && from !== to) from.crossFadeTo(to, fade, false);
     }
     rig.current = next;
@@ -260,6 +275,8 @@ export function updatePlayerRig(
     )
       act.timeScale = Math.max(0.6, state.horizontalSpeed / 8.0);
     else if (rig.current === "air") act.timeScale = 0; // the held leap
+    else if (rig.current === "roll") act.timeScale = act.getClip().duration / (DODGE_TIME * 1.05); // the whole roll in the roll
+    else if (rig.current === "hit") act.timeScale = act.getClip().duration / HIT_TIME; // a flinch, not a stagger
     else act.timeScale = 1.0;
   }
   rig.mixer.update(delta);

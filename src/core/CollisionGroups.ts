@@ -10,9 +10,10 @@ export const GROUP_PLAYER = 0x0002; // the kinematic player capsule
 export const GROUP_DEBRIS = 0x0004; // pooled dynamic chunks (visual-only)
 export const GROUP_CREATURE = 0x0008; // creature bodies: shot, and solid to the player
 export const GROUP_HITBOX = 0x0010; // creatures that can be shot but don't block (mites)
+export const GROUP_PROP = 0x0020; // loose cargo: solid, pushed by the player, shots and slams
 
-/** Everything a character or a camera treats as a wall: no debris, no creatures. */
-export const STATIC_ONLY = 0xffff & ~GROUP_DEBRIS & ~GROUP_CREATURE & ~GROUP_HITBOX;
+/** Everything a camera or a tether treats as a wall: no debris, creatures or loose cargo. */
+export const STATIC_ONLY = 0xffff & ~GROUP_DEBRIS & ~GROUP_CREATURE & ~GROUP_HITBOX & ~GROUP_PROP;
 
 export const ALL_GROUPS = 0xffff;
 

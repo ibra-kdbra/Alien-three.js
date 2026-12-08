@@ -22,6 +22,12 @@ export interface AstronautState {
   backpedaling?: boolean;
   /** A shot left the cutter in the last moment (recoil clip). */
   firing?: boolean;
+  /** Mid dodge roll. */
+  rolling?: boolean;
+  /** Just took a real hit (the flinch). */
+  hurt?: boolean;
+  /** The run ended: fall where you stand. */
+  dead?: boolean;
 }
 
 export interface AstronautRig {

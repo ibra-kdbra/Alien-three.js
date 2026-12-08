@@ -7,6 +7,9 @@ import { physicsManager } from "../../managers/PhysicsManager";
 import { events } from "../../utils/EventBus";
 import { cameraSettings, saveCameraSettings, CAMERA_LIMITS } from "../../core/CameraSettings";
 import { ALL_GROUPS, STATIC_ONLY, interactionGroups } from "../../core/CollisionGroups";
+import { gameState } from "../../core/GameState";
+import { getPlanetHeight } from "../factories/PlanetFactory";
+import { PLANET_RADIUS } from "../../core/Constants";
 
 /**
  * Third-person spherical camera rig, v2.
@@ -83,6 +86,31 @@ events.on("player:land", (impactSpeed) => {
   shakeAmp = Math.min(0.35, 0.04 + impactSpeed * 0.018);
   dipVel -= THREE.MathUtils.clamp(impactSpeed * 0.03, 0.1, 0.5);
 });
+// The roll ducks the camera with the body, then it springs back up
+events.on("player:dodge", () => {
+  dipVel -= 0.32;
+});
+
+// Kills and slams kick the lens: a short tighten of the FOV (the punch) and,
+// for the heavy ones, a jolt that falls off with distance
+let fovPunch = 0;
+let smoothedFov: number | null = null;
+const _ev = new THREE.Vector3();
+function nearPlayer(pos: { x: number; y: number; z: number }): number {
+  const p = queries.player.first?.object3d?.position;
+  if (!p) return 0;
+  const d = _ev.set(pos.x, pos.y, pos.z).distanceTo(p);
+  return THREE.MathUtils.clamp(1 - d / 30, 0, 1);
+}
+events.on("creature:shatter", (pos, kind) => {
+  const big = kind === "brute" || kind === "warden" || kind === "pillar";
+  const near = nearPlayer(pos);
+  fovPunch = Math.min(fovPunch, -(big ? 3.2 : 1.4) * (0.4 + 0.6 * near));
+  if (big) shakeAmp = Math.max(shakeAmp, 0.22 * near);
+});
+events.on("brute:slam", (pos) => {
+  shakeAmp = Math.max(shakeAmp, 0.3 * nearPlayer(pos));
+});
 
 // Head bob (speed-driven) and weapon-fire kick.
 let bobPhase = 0;
@@ -92,17 +120,77 @@ events.on("player:fired", () => {
   kickPitch = Math.min(kickPitch + 0.006, 0.03);
 });
 
-// Intro descent: the game opens ~330m above the pad and eases down onto the
-// shoulder — one uninterrupted shot that says "you are on a planet".
-const INTRO_DURATION = 7.0;
-const INTRO_HEIGHT = 330;
+// The opening: behind the title the camera circles the landing site; BEGIN
+// carries that same camera down onto the shoulder in one move, so the game
+// starts where the title was looking. A retry drops in from above instead.
+const INTRO_FRESH = 3.6;
+const INTRO_RETRY = 1.8;
+let introDuration = INTRO_FRESH;
 let introRemaining = 0;
-events.on("game:start", () => {
-  introRemaining = INTRO_DURATION;
+let introFromSet = false;
+const introFrom = new THREE.Vector3();
+const introFromTarget = new THREE.Vector3();
+events.on("game:start", (opts) => {
+  introDuration = opts?.resume ? INTRO_RETRY : INTRO_FRESH;
+  introRemaining = introDuration;
+  // A fresh start leaves from where the title camera is; a retry is placed
+  // on the first frame, once the player stands at the checkpoint
+  introFromSet = !opts?.resume && titleShotLive;
+  if (introFromSet) {
+    renderer.camera.getWorldPosition(introFrom);
+    introFromTarget.copy(titleTarget);
+  }
 });
+
+// Title orbit: slow, high enough to see the pad and the land round it,
+// kept clear of the hills it passes over
+const TITLE_RADIUS = 15.5;
+const TITLE_HEIGHT = 3.8;
+const TITLE_SPEED = 0.045; // rad/s
+let titleAngle = 2.2;
+const titleWide = window.matchMedia("(min-width: 900px) and (min-height: 500px)");
+let titleShotLive = false;
+const titleTarget = new THREE.Vector3();
+const _tA = new THREE.Vector3();
+const _tB = new THREE.Vector3();
+const _tPos = new THREE.Vector3();
+const _tDir = new THREE.Vector3();
+
+function placeCamera(worldPos: THREE.Vector3, target: THREE.Vector3, up: THREE.Vector3) {
+  const cam = renderer.camera;
+  cam.position.copy(cam.parent ? cam.parent.worldToLocal(_tPos.copy(worldPos)) : worldPos);
+  cam.up.copy(up);
+  cam.lookAt(target);
+}
+
+function titleShot(delta: number, center: THREE.Vector3, up: THREE.Vector3) {
+  titleAngle += delta * TITLE_SPEED;
+  _tA.set(0, 0, 1).cross(up);
+  if (_tA.lengthSq() < 0.01) _tA.set(1, 0, 0).cross(up);
+  _tA.normalize();
+  _tB.crossVectors(up, _tA);
+  _tDir.copy(_tA).multiplyScalar(Math.cos(titleAngle)).addScaledVector(_tB, Math.sin(titleAngle));
+  const pos = _tPos.copy(center).addScaledVector(_tDir, TITLE_RADIUS);
+  // Over a rise, climb with it
+  const ground = getPlanetHeight(_tA.copy(pos).normalize(), PLANET_RADIUS);
+  const above = pos.length() - ground;
+  pos.addScaledVector(up, TITLE_HEIGHT + Math.max(0, 3 - above));
+  titleTarget.copy(center).addScaledVector(up, 3.4); // over the pad, to take in the sky
+  // On a wide screen the title text takes the left: aim left of the pad so
+  // the pad sits in the open right half
+  if (titleWide.matches) {
+    _tDir.subVectors(titleTarget, pos).normalize().cross(up).normalize(); // camera right
+    titleTarget.addScaledVector(_tDir, -6.5);
+  }
+  placeCamera(_tB.copy(pos), titleTarget, up);
+  titleShotLive = true;
+}
 
 function easeOutCubic(t: number) {
   return 1 - Math.pow(1 - t, 3);
+}
+function easeInOutCubic(t: number) {
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
 }
 
 /** The opening descent is still playing (the HUD stays out of the shot). */
@@ -210,7 +298,9 @@ export function updateCameraSystem(delta: number) {
   const jetKick = playerControl.isJetpacking ? 4.0 : 0;
   camFov += speedKick + jetKick;
 
-  renderer.camera.fov = THREE.MathUtils.lerp(renderer.camera.fov, camFov, 1 - Math.exp(-5 * delta));
+  smoothedFov = THREE.MathUtils.lerp(smoothedFov ?? camFov, camFov, 1 - Math.exp(-5 * delta));
+  fovPunch *= Math.exp(-10 * delta);
+  renderer.camera.fov = smoothedFov + (cameraSettings.shake ? fovPunch : 0);
   renderer.camera.updateProjectionMatrix();
 
   // --- Rig placement: follow interpolated player position ---
@@ -317,17 +407,6 @@ export function updateCameraSystem(delta: number) {
     smoothedCamDist,
   );
 
-  // --- Intro descent: swoop in from altitude on a diagonal, drifting yaw ---
-  // (diagonal keeps the view direction off the up axis so lookAt never rolls)
-  if (introRemaining > 0) {
-    introRemaining = Math.max(0, introRemaining - delta);
-    const p = 1 - introRemaining / INTRO_DURATION;
-    const drop = (1 - easeOutCubic(p)) * INTRO_HEIGHT;
-    renderer.camera.position.y += drop;
-    renderer.camera.position.z += drop * 0.45;
-    playerControl.yaw += delta * 0.1;
-  }
-
   // --- Look target: the head, straight down the boom. (A look-ahead into
   // the movement direction used to drift the view off the mouse whenever
   // the player moved: the crosshair stopped being where the hand put it.)
@@ -339,5 +418,31 @@ export function updateCameraSystem(delta: number) {
   // hemisphere — the up hint must be the local planet normal every frame.
   renderer.camera.up.copy(_normal);
   renderer.camera.lookAt(_lookAt);
+
+  // --- Title: the orbit replaces the rig while the menu is up ---
+  if (gameState.phase === "boot") {
+    titleShot(delta, object3d.position, _normal);
+    return;
+  }
+  titleShotLive = false;
+
+  // --- Intro: carry the camera from where it was onto the shoulder ---
+  if (introRemaining > 0) {
+    if (!introFromSet) {
+      // From above and behind: a drop back in
+      renderer.camera.getWorldPosition(introFrom);
+      introFrom.addScaledVector(_normal, 22);
+      introFromTarget.copy(object3d.position);
+      introFromSet = true;
+    }
+    introRemaining = Math.max(0, introRemaining - delta);
+    const t = 1 - introRemaining / introDuration;
+    const e = easeInOutCubic(t);
+    const rigPos = renderer.camera.getWorldPosition(_tA);
+    // An arc, not a straight line: up and over what is between
+    _tB.lerpVectors(introFrom, rigPos, e).addScaledVector(_normal, Math.sin(Math.PI * t) * 4);
+    _tDir.lerpVectors(introFromTarget, _lookAt, easeOutCubic(t));
+    placeCamera(_tB, _tDir, _normal);
+  }
 
 }

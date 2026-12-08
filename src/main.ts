@@ -3,7 +3,9 @@ import { createPlayer } from "./ecs/factories/PlayerFactory";
 import { createPlanet, getPlanetHeight } from "./ecs/factories/PlanetFactory";
 import { createBeacons, BEACON_DIRECTIONS } from "./ecs/factories/BeaconFactory";
 import { createHazards } from "./ecs/factories/HazardFactory";
-import { createLandingZone } from "./ecs/factories/DropshipFactory";
+import { createLandingZone, PAD_DECK } from "./ecs/factories/DropshipFactory";
+import { unloadCargo } from "./ecs/systems/PropSystem";
+import { scatterGroundClutter } from "./ecs/factories/GroundClutter";
 import { createPickups, createDataPads } from "./ecs/factories/PickupFactory";
 import { createSupplyCache } from "./ecs/factories/CacheFactory";
 import { createSites } from "./ecs/factories/SiteFactory";
@@ -44,11 +46,7 @@ import "./styles/style.css";
 
 import skyboxVertexShader from "./shaders/skybox.vertex.glsl?raw";
 import skyboxFragmentShader from "./shaders/skybox.fragment.glsl?raw";
-
-// A 200m-radius planet: ~1.25km around the equator. Big enough to feel like
-// a world, small enough that every beacon is a purposeful 1–3 minute traverse
-// against the oxygen clock.
-const PLANET_RADIUS = 200;
+import { PLANET_RADIUS } from "./core/Constants";
 
 /**
  * Scatter rock formations across the spherical surface.
@@ -280,8 +278,25 @@ async function bootstrap() {
   const pit = activeChapter().world.pit;
   if (pit) setPit(pit); // shapes the terrain: before the planet is built
   createPlanet({ x: 0, y: 0, z: 0 }, PLANET_RADIUS);
-  createLandingZone(PLANET_RADIUS);
+  const pad = createLandingZone(PLANET_RADIUS);
+  // Cargo off the ship, on the deck by the port engine (real bodies)
+  const padAt = pad.dropship!.landingPadPos;
+  unloadCargo(new THREE.Vector3(padAt.x, padAt.y, padAt.z), new THREE.Vector3(0, 1, 0), PAD_DECK);
   createWorldClutter(PLANET_RADIUS);
+  // Stones underfoot everywhere but the deck, the relays and the sites
+  {
+    const w = activeChapter().world;
+    const swept = [
+      ...(w.cacheDir ? [w.cacheDir.clone().normalize()] : []),
+      ...(w.sites ?? []).map((x) => x.dir.clone().normalize()),
+    ];
+    const pole = new THREE.Vector3(0, 1, 0);
+    scatterGroundClutter(PLANET_RADIUS, (dir) =>
+      dir.dot(pole) < Math.cos(11 / PLANET_RADIUS) &&
+      BEACON_DIRECTIONS.every((b) => dir.dot(b) < Math.cos(9 / PLANET_RADIUS)) &&
+      swept.every((sd) => dir.dot(sd) < Math.cos(16 / PLANET_RADIUS)),
+    );
+  }
 
   // Gameplay entities
   createBeacons(PLANET_RADIUS, getPlanetHeight);

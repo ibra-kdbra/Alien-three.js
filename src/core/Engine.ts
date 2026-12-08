@@ -21,13 +21,19 @@ import { updateDropshipSystem } from "../ecs/systems/DropshipSystem";
 import { updateCreatureSystem } from "../ecs/systems/CreatureSystem";
 import { updateWaveDirector } from "../ecs/systems/WaveDirector";
 import { updateDebrisSystem } from "../ecs/systems/DebrisSystem";
+import { updatePropSystem } from "../ecs/systems/PropSystem";
 import { updateWeaponSystem, updateWeaponVisuals } from "../ecs/systems/WeaponSystem";
 import { updateMissionSystem } from "../managers/MissionManager";
 import { updateTetherSystem, updateTetherVisuals } from "../ecs/systems/TetherSystem";
 import { updateWindSystem } from "../ecs/systems/WindSystem";
 import { updateSiteVisuals } from "../ecs/factories/SiteFactory";
+import { updateLandingSiteVisuals } from "../ecs/factories/DropshipFactory";
+import { updateGroundClutter } from "../ecs/factories/GroundClutter";
+import { updateFootprints } from "../ecs/systems/FootprintSystem";
+import { missionState } from "../managers/MissionManager";
 import { inputManager } from "../managers/InputManager";
 import { isSimPaused } from "./Pause";
+import { simDelta } from "./TimeScale";
 import { endTick as endOxygenTick } from "./OxygenTelemetry";
 import { debugManager } from "../managers/DebugManager";
 import { updateSun } from "./Sun";
@@ -103,6 +109,7 @@ export class Engine {
     updateWeaponSystem(dt);
     updateMissionSystem(dt);
     updateDebrisSystem(dt);
+    updatePropSystem(dt);
     endOxygenTick(dt);
 
     // 3. Physics step + transform snapshot for render interpolation
@@ -126,6 +133,9 @@ export class Engine {
     updateWeaponVisuals(delta);
     updateTetherVisuals(delta);
     updateSiteVisuals(elapsed);
+    updateLandingSiteVisuals(elapsed, missionState.extractionOpen);
+    updateGroundClutter();
+    updateFootprints(delta);
     updateParticleSystem(delta, elapsed);
 
     // 4. Player-following sun shadows
@@ -167,7 +177,8 @@ export class Engine {
     if (isSimPaused()) {
       this.accumulator = 0;
     } else {
-      this.accumulator = Math.min(this.accumulator + delta, Engine.MAX_ACCUMULATED);
+      // Hit-stop and slow motion scale what the world gets, not the frame
+      this.accumulator = Math.min(this.accumulator + simDelta(delta), Engine.MAX_ACCUMULATED);
       while (this.accumulator >= Engine.FIXED_DT) {
         this.fixedUpdate(Engine.FIXED_DT);
         this.accumulator -= Engine.FIXED_DT;

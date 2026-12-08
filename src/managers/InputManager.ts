@@ -17,7 +17,9 @@ export type InputAction =
   /** Hold to charge the cutter (RMB, LB). */
   | "charge"
   /** Short-range stun (Q, RB). */
-  | "pulse";
+  | "pulse"
+  /** Roll out of the way (X, B). */
+  | "dodge";
 
 /** What the player last touched: hints show that device's buttons. */
 export type InputDevice = "keyboard" | "gamepad";
@@ -39,6 +41,7 @@ export class InputManager {
     KeyV: "camera_mode",
     KeyF: "scanner",
     KeyQ: "pulse",
+    KeyX: "dodge",
   };
 
   constructor() {
@@ -177,6 +180,7 @@ export class InputManager {
       [8, "scanner"], // Select
       [9, "pause"], // Start
       [5, "pulse"], // RB
+      [1, "dodge"], // B
     ];
     for (const [i, action] of edgeMap) {
       if (btn(i) && !this.gamepadPrevButtons[i]) this.pressedActions.add(action);

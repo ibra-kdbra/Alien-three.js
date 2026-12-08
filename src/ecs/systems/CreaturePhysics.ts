@@ -10,9 +10,11 @@ import {
   GROUP_DEBRIS,
   GROUP_HITBOX,
   GROUP_PLAYER,
+  GROUP_PROP,
   GROUP_WORLD,
   interactionGroups,
 } from "../../core/CollisionGroups";
+import { PLANET_RADIUS } from "../../core/Constants";
 
 /**
  * Creatures in the physical world.
@@ -31,7 +33,6 @@ import {
  *  - they keep their distance from each other and from the player.
  */
 
-const PLANET_RADIUS = 200;
 type Kind = NonNullable<Entity["creature"]>["kind"];
 
 /** Capsule per kind in body units: radius, half-length of the straight part, centre height. */
@@ -64,7 +65,7 @@ const byCollider = new Map<number, Entity>();
 
 /** Shots, ground probes: what each query may see. */
 // The player's beam: the world and every creature hitbox
-export const SHOT_GROUPS = interactionGroups(GROUP_PLAYER, GROUP_WORLD | GROUP_CREATURE | GROUP_HITBOX);
+export const SHOT_GROUPS = interactionGroups(GROUP_PLAYER, GROUP_WORLD | GROUP_CREATURE | GROUP_HITBOX | GROUP_PROP);
 // Feet on the ground: static world only (creatures and debris are not floor)
 const GROUND_GROUPS = interactionGroups(GROUP_WORLD, GROUP_WORLD);
 
@@ -90,7 +91,7 @@ function attach(e: Entity) {
     // pillars). The rest can be shot but never shove: a skitter's lunge
     // used to push a player standing at a console metres off it. They are
     // kept out of the player's space by settleCreatures instead.
-    .setCollisionGroups(interactionGroups(BLOCKS.has(c.kind) ? GROUP_CREATURE : GROUP_HITBOX, GROUP_PLAYER | GROUP_DEBRIS));
+    .setCollisionGroups(interactionGroups(BLOCKS.has(c.kind) ? GROUP_CREATURE : GROUP_HITBOX, GROUP_PLAYER | GROUP_DEBRIS | GROUP_PROP));
   const collider = physicsManager.world.createCollider(desc, body);
   bodies.set(e, { body, collider, radius: s.r * k });
   byCollider.set(collider.handle, e);

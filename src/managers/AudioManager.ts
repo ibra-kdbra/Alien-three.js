@@ -30,6 +30,8 @@ class AudioManager {
       this.playLanding(Math.min(1, impactSpeed / 20)),
     );
     events.on("player:jump", () => this.playJump());
+    events.on("player:dodge", () => this.playDodge());
+    events.on("player:evaded", () => this.playEvade());
     events.on("pickup:collected", () => this.playPickup());
     events.on("datapad:collected", () => this.playPickup());
     events.on("beacon:collected", () => this.playBeaconActivate());
@@ -334,6 +336,150 @@ class AudioManager {
     gain.connect(this.ctx.destination);
     src.start(t);
     src.stop(t + 0.2);
+  }
+
+  /** A roll: a low cloth-and-suit swish sweeping down, a soft shoulder thump. */
+  public playDodge() {
+    if (!this.ctx) return;
+    const buffer = this.getNoiseBuffer();
+    if (!buffer) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    const filter = this.ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.setValueAtTime(1400, t);
+    filter.frequency.exponentialRampToValueAtTime(260, t + 0.32);
+    filter.Q.value = 1.4;
+    const gain = this.ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.09, t + 0.05);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.ctx.destination);
+    src.start(t);
+    src.stop(t + 0.38);
+
+    const thump = this.ctx.createOscillator();
+    const tg = this.ctx.createGain();
+    thump.type = "sine";
+    thump.frequency.setValueAtTime(110, t + 0.16);
+    thump.frequency.exponentialRampToValueAtTime(48, t + 0.3);
+    tg.gain.setValueAtTime(0.0001, t);
+    tg.gain.setValueAtTime(0.14, t + 0.16);
+    tg.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
+    thump.connect(tg);
+    tg.connect(this.ctx.destination);
+    thump.start(t);
+    thump.stop(t + 0.34);
+  }
+
+  // --- Breathing inside the helmet ---
+  private breathEffort = 0; // 0 calm .. 1 winded, smoothed
+  private breathClock = 0; // seconds into the current breath
+  private breathLength = 4.2;
+
+  /**
+   * Per frame while playing: the breath follows effort (it climbs fast and
+   * stays heavy a while after a sprint) and the air left (short and ragged
+   * on a low tank). Quiet: it is the sound of the inside of a helmet.
+   */
+  public breathe(delta: number, effort: number, o2: number) {
+    if (!this.ctx) return;
+    const rate = effort > this.breathEffort ? 1.6 : 0.12;
+    this.breathEffort += (effort - this.breathEffort) * Math.min(1, rate * delta);
+    this.breathClock += delta;
+    if (this.breathClock < this.breathLength) return;
+    this.breathClock = 0;
+    const low = o2 < 0.25 ? (0.25 - Math.max(0, o2)) / 0.25 : 0;
+    const e = Math.max(this.breathEffort, low * 0.85);
+    this.breathLength = 4.4 - 2.7 * e + (Math.random() - 0.5) * (0.25 + low * 0.9);
+    const len = this.breathLength;
+    this.playBreath(len * 0.38, true, e, 0);
+    this.playBreath(len * 0.46, false, e, len * 0.4);
+  }
+
+  private playBreath(duration: number, inhale: boolean, effort: number, delay: number) {
+    const buffer = this.getNoiseBuffer();
+    if (!this.ctx || !buffer) return;
+    const t = this.ctx.currentTime + delay;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    src.playbackRate.value = 0.8 + Math.random() * 0.15;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 0.8;
+    bp.frequency.setValueAtTime(inhale ? 850 : 1150, t);
+    bp.frequency.linearRampToValueAtTime(inhale ? 1450 : 520, t + duration);
+    // Muffled by the helmet
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 2200;
+    const g = this.ctx.createGain();
+    const peak = (0.01 + 0.032 * effort) * (inhale ? 0.75 : 1);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + duration * 0.35);
+    g.gain.linearRampToValueAtTime(0.0001, t + duration);
+    src.connect(bp);
+    bp.connect(lp);
+    lp.connect(g);
+    g.connect(this.ctx.destination);
+    src.start(t);
+    src.stop(t + duration + 0.05);
+  }
+
+  /** Loose cargo knocked about: a hollow metal clank, louder the harder. */
+  public playClank(intensity: number) {
+    if (!this.ctx || intensity < 0.04) return;
+    const t = this.ctx.currentTime;
+    const buffer = this.getNoiseBuffer();
+    if (buffer) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 1800 + Math.random() * 900;
+      bp.Q.value = 3;
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.16 * intensity, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.ctx.destination);
+      src.start(t);
+      src.stop(t + 0.1);
+    }
+    // The box rings for a moment after
+    const ring = this.ctx.createOscillator();
+    const rg = this.ctx.createGain();
+    ring.type = "triangle";
+    ring.frequency.value = 260 + Math.random() * 160;
+    rg.gain.setValueAtTime(0.09 * intensity, t);
+    rg.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    ring.connect(rg);
+    rg.connect(this.ctx.destination);
+    ring.start(t);
+    ring.stop(t + 0.32);
+  }
+
+  /** Something passed right through where you were: a thin falling whistle. */
+  public playEvade() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(2200, t);
+    osc.frequency.exponentialRampToValueAtTime(700, t + 0.22);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(0.05, t + 0.02);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.26);
   }
 
   /** Bright two-note chime for oxygen canisters. */

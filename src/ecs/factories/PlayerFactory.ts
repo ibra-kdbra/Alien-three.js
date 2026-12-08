@@ -51,6 +51,8 @@ export function createPlayer(position: { x: number; y: number; z: number }) {
   characterController.setMaxSlopeClimbAngle(THREE.MathUtils.degToRad(55));
   characterController.setMinSlopeSlideAngle(THREE.MathUtils.degToRad(65));
   characterController.setApplyImpulsesToDynamicBodies(true);
+  // Pushes loose cargo like a suited body would, not like a feather
+  characterController.setCharacterMass(85);
 
   const spawnRadius = Math.sqrt(
     position.x * position.x + position.y * position.y + position.z * position.z,

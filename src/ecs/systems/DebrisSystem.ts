@@ -12,6 +12,7 @@ import {
   interactionGroups,
 } from "../../core/CollisionGroups";
 import { getPlanetHeight } from "../factories/PlanetFactory";
+import { PLANET_RADIUS } from "../../core/Constants";
 
 /**
  * Pooled dynamic rigid-body debris — the first (and only) dynamic bodies in
@@ -208,7 +209,7 @@ export function scatterPebbles(center: THREE.Vector3, count = 10) {
       .normalize()
       .multiplyScalar(10.5 + rand() * 7.5);
     const dir = center.clone().add(_v).normalize();
-    const h = getPlanetHeight(dir, 200); // planet radius (see main.ts PLANET_RADIUS)
+    const h = getPlanetHeight(dir, PLANET_RADIUS);
     dir.multiplyScalar(h + 0.1);
     s.body.setEnabled(true);
     s.body.setTranslation({ x: dir.x, y: dir.y, z: dir.z }, true);
