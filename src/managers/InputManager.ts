@@ -188,9 +188,15 @@ export class InputManager {
   public scrollDelta = 0;
 
   public lockPointer() {
+    // Already held: asking again drops it for a moment, and the pause menu
+    // reads that drop as the player pressing Esc
+    if (document.pointerLockElement === document.body) return;
     // Modern browsers return a promise that rejects without a fresh user
     // gesture (a slow frame can outlast the click). Not an error: the next
-    // click on the canvas locks it.
+    // click on the canvas locks it. (Asking for raw "unadjusted" movement
+    // was tried and dropped: where it is unsupported the rejected request
+    // still spends the click's activation, so a plain retry fails and the
+    // player has to click twice.)
     const request = document.body.requestPointerLock() as unknown as Promise<void> | undefined;
     request?.catch?.(() => {});
   }

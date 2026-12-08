@@ -99,6 +99,11 @@ export type Entity = {
     speed: number;
     phase: number; // animation phase offset
     lungeDir?: { x: number; y: number; z: number };
+    /** Seconds it has wanted to move and couldn't (wedged in rock). */
+    stuckFor?: number;
+    /** Knocked back by a hit: seconds left, and which way (world). */
+    flinch?: number;
+    flinchDir?: { x: number; y: number; z: number };
     hitFlash: number; // seconds of damage flash remaining
     spitCooldown?: number; // spitter: seconds until it can wind up again
 

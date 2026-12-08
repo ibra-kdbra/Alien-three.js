@@ -6,6 +6,12 @@ import { audioManager } from "../../managers/AudioManager";
 import { gameState } from "../../core/GameState";
 import { events } from "../../utils/EventBus";
 import { damageCreature, stunCreature, clearBoltsNear } from "./CreatureSystem";
+import RAPIER from "@dimforge/rapier3d-compat";
+import { physicsManager } from "../../managers/PhysicsManager";
+import { creatureOf, SHOT_GROUPS } from "./CreaturePhysics";
+import { spawnImpact } from "./ParticleSystem";
+import type { Entity } from "../components";
+import { GROUP_PLAYER, GROUP_WORLD } from "../../core/CollisionGroups";
 
 /**
  * The arc cutter — Vasquez's mining tool, salvaged at the supply cache.
@@ -13,26 +19,30 @@ import { damageCreature, stunCreature, clearBoltsNear } from "./CreatureSystem";
  * fire again. Overheating locks the trigger, so rhythm beats spam.
  */
 
-const FIRE_INTERVAL = 0.18; // ~5.5 shots/s held
+const FIRE_INTERVAL = 0.16; // ~6 shots/s held
 const DAMAGE = 34; // 3 hits per storm-spawn
-const RANGE = 60;
-// Aim assist cone: mild forgiveness that grows with distance (~2°). The v8
-// tuning halved the original values — the old cone was wide enough that
-// shots visibly snapped onto enemies nowhere near the crosshair, which read
-// as the gun aiming itself.
-const HIT_RADIUS_BASE = 0.5;
-const HIT_RADIUS_PER_M = 0.035;
-const HIT_RADIUS_MAX = 1.3;
-const HEAT_PER_SHOT = 12;
-const COOL_RATE = 30; // per second while not firing
-const OVERHEAT_LOCK_UNTIL = 35; // vent down to this before refire
+const RANGE = 70;
+// The beam is a thin ball swept down the crosshair ray, hitting creature
+// bodies and the world (rock, terrain, structures stop it). A stick gets a
+// fatter beam: thumbs can't flick onto a small target like a mouse.
+const BEAM_RADIUS = 0.12;
+const PAD_BEAM_RADIUS = 0.35;
+// Heat: holding the trigger used to lock the cutter for ~65% of a fight
+// (12 heat a shot, no cooling while firing, a long vent). Now it sheds heat
+// all the time and much faster once you ease off: about five seconds of
+// sustained fire before a short vent, and short bursts never lock.
+const HEAT_PER_SHOT = 7;
+const COOL_FIRING = 16; // per second, even while firing
+const COOL_IDLE = 48; // per second after a short pause
+const COOL_DELAY = 0.25;
+const OVERHEAT_LOCK_UNTIL = 40; // vent down to this before refire
 
 // Charged shot: hold to charge, release at full to pierce every creature on
 // the line. Costs a big bite of heat, so it is a choice, not a default.
 const CHARGE_TIME = 0.8;
 const CHARGE_DAMAGE = 90;
 const CHARGE_HEAT = 45;
-const CHARGE_HIT_RADIUS = 0.9;
+const CHARGE_BEAM_RADIUS = 0.3;
 
 // Pulse: a short-range shockwave that stuns, shoves and swats bolts.
 const PULSE_RADIUS = 6;
@@ -49,6 +59,8 @@ let pulseCooldown = 0;
 let pulseFx: { mesh: THREE.Mesh; life: number } | null = null;
 let fireCooldown = 0;
 let beamLife = 0;
+let sinceShot = 9;
+let queuedTap = false;
 
 let beamMesh: THREE.Mesh | null = null;
 let beamMat: THREE.MeshBasicMaterial | null = null;
@@ -79,94 +91,62 @@ function ensureBeam() {
 }
 
 
-function fire(playerUpDir: THREE.Vector3) {
+const IDENT = { x: 0, y: 0, z: 0, w: 1 };
+const _ball = new RAPIER.Ball(BEAM_RADIUS);
+const _padBall = new RAPIER.Ball(PAD_BEAM_RADIUS);
+const _chargeBall = new RAPIER.Ball(CHARGE_BEAM_RADIUS);
+const _head = new THREE.Vector3();
+const _back = new THREE.Vector3();
+const _ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+
+/**
+ * The aim ray, from the camera through the crosshair. It starts level with
+ * the player, so nothing between the lens and the character can eat a shot.
+ */
+function aimRay() {
   renderer.camera.getWorldPosition(_origin);
   renderer.camera.getWorldDirection(_dirV);
-
-  // Nearest creature along the beam
-  let best: (typeof queries.creatures.entities)[number] | null = null;
-  let bestT = Infinity;
-  for (const entity of queries.creatures) {
-    if (entity.creature.state === "dying") continue;
-    // Aim at the core, wherever the body carries it; big bodies are wider
-    if (!entity.object3d.visible) continue; // a burrower underground
-    const wide = aimPoint(entity, playerUpDir, _toTarget);
-    _toTarget.sub(_origin);
-    const t = _toTarget.dot(_dirV);
-    if (t < 0.5 || t > RANGE) continue;
-    const perpSq = _toTarget.lengthSq() - t * t;
-    let allowed = Math.min(HIT_RADIUS_BASE + t * HIT_RADIUS_PER_M, HIT_RADIUS_MAX);
-    allowed += wide; // physically wider, not magnetic
-    if (perpSq < allowed * allowed && t < bestT) {
-      best = entity;
-      bestT = t;
-    }
-  }
-
-  if (best) {
-    _hitPoint.copy(_origin).addScaledVector(_dirV, bestT);
-    damageCreature(best, DAMAGE);
-    // Hit confirm: retrigger the crosshair pulse (class re-add restarts it)
-    const ch = document.getElementById("crosshair");
-    if (ch) {
-      ch.classList.remove("hit");
-      void ch.offsetWidth; // reflow so the animation restarts
-      ch.classList.add("hit");
-    }
-  } else {
-    _hitPoint.copy(_origin).addScaledVector(_dirV, RANGE);
-  }
-
-  // Beam from the cutter's emitter tip (fallback: over-the-shoulder offset)
-  ensureBeam();
-  const rig = queries.player.first?.object3d?.userData.rig;
-  if (rig?.cutterTip) {
-    rig.cutterTip.getWorldPosition(_muzzle);
-  } else {
-    _muzzle.set(0.4, -0.3, -0.6).applyMatrix4(renderer.camera.matrixWorld);
-  }
-  _mid.copy(_muzzle).add(_hitPoint).multiplyScalar(0.5);
-  const len = _muzzle.distanceTo(_hitPoint);
-  _target.copy(_hitPoint).sub(_muzzle).normalize();
-  beamMesh!.position.copy(_mid);
-  beamMesh!.quaternion.setFromUnitVectors(UP, _target);
-  beamMesh!.scale.set(1, len, 1);
-  beamMesh!.visible = true;
-  beamLife = 1;
-
-  audioManager.playArcFire();
-
-  heat += HEAT_PER_SHOT;
-  if (heat >= 100) {
-    heat = 100;
-    overheated = true;
+  const p = queries.player.first?.object3d?.position;
+  if (p) {
+    _head.copy(p).addScaledVector(_toTarget.copy(p).normalize(), 1.4);
+    const skip = _head.sub(_origin).dot(_dirV) - 0.8;
+    if (skip > 0) _origin.addScaledVector(_dirV, skip);
   }
 }
 
-/** Release at full charge: one heavy beam through everything on the line. */
-function fireCharged(playerUpDir: THREE.Vector3) {
-  renderer.camera.getWorldPosition(_origin);
-  renderer.camera.getWorldDirection(_dirV);
+/** What a beam swept down the aim ray hits first: a creature, the world, or nothing. */
+function traceShot(ball: RAPIER.Ball): { creature: Entity | null; dist: number; world: boolean } {
+  const w = physicsManager.world;
+  const body = queries.player.first?.rigidBody;
+  const hit = w?.castShape(
+    _origin, IDENT, _dirV, ball, 0, RANGE, true,
+    RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, SHOT_GROUPS, undefined, body,
+  );
+  if (!hit) return { creature: null, dist: RANGE, world: false };
+  const creature = creatureOf(hit.collider);
+  return { creature, dist: hit.time_of_impact, world: !creature };
+}
 
-  let farthest = 0;
-  let hits = 0;
-  for (const entity of [...queries.creatures.entities]) {
-    if (entity.creature.state === "dying") continue;
-    if (!entity.object3d.visible) continue;
-    const wide = aimPoint(entity, playerUpDir, _toTarget);
-    _toTarget.sub(_origin);
-    const t = _toTarget.dot(_dirV);
-    if (t < 0.5 || t > RANGE) continue;
-    const perpSq = _toTarget.lengthSq() - t * t;
-    const allowed = CHARGE_HIT_RADIUS + wide;
-    if (perpSq < allowed * allowed) {
-      damageCreature(entity, CHARGE_DAMAGE);
-      hits++;
-      farthest = Math.max(farthest, t);
+/** Sparks, sound and the crosshair for a beam landing at _hitPoint. */
+function impact(creature: Entity | null, world: boolean, killed: boolean) {
+  _back.copy(_dirV).negate();
+  if (creature) {
+    const color = (creature.object3d?.userData.emissive as number | undefined) ?? 0xcc66ff;
+    spawnImpact(_hitPoint, _back, color, killed ? 22 : 10, killed ? 8 : 6);
+    audioManager.playShotImpact("crystal", killed);
+    const ch = document.getElementById("crosshair");
+    if (ch) {
+      ch.classList.remove("hit", "kill");
+      void ch.offsetWidth; // reflow so the animation restarts
+      ch.classList.add(killed ? "kill" : "hit");
     }
+  } else if (world) {
+    spawnImpact(_hitPoint, _back, 0xffa860, 6, 4.5);
+    audioManager.playShotImpact("rock");
   }
-  _hitPoint.copy(_origin).addScaledVector(_dirV, hits ? Math.max(farthest + 2, 12) : RANGE);
+}
 
+function drawBeam(thick: number, life: number) {
   ensureBeam();
   const rig = queries.player.first?.object3d?.userData.rig;
   if (rig?.cutterTip) rig.cutterTip.getWorldPosition(_muzzle);
@@ -176,24 +156,108 @@ function fireCharged(playerUpDir: THREE.Vector3) {
   _target.copy(_hitPoint).sub(_muzzle).normalize();
   beamMesh!.position.copy(_mid);
   beamMesh!.quaternion.setFromUnitVectors(UP, _target);
-  beamMesh!.scale.set(4, len, 4); // a thick beam reads as the heavy shot
+  beamMesh!.scale.set(thick, len, thick);
   beamMesh!.visible = true;
-  beamLife = 2.2;
+  beamLife = life;
+}
+
+/** Test-only: trace a shot down the crosshair without firing it. */
+export function debugTrace() {
+  aimRay();
+  const w = physicsManager.world;
+  const body = queries.player.first?.rigidBody;
+  const hit = w?.castShape(
+    _origin, IDENT, _dirV, _ball, 0, RANGE, true,
+    RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, SHOT_GROUPS, undefined, body,
+  );
+  return {
+    origin: { x: _origin.x, y: _origin.y, z: _origin.z },
+    toi: hit?.time_of_impact ?? null,
+    creature: hit ? !!creatureOf(hit.collider) : null,
+    shape: hit?.collider.shape.type ?? null,
+    bodyType: hit?.collider.parent()?.bodyType() ?? null,
+    groups: hit?.collider.collisionGroups() ?? null,
+    w1: hit ? hit.witness1 : null,
+  };
+}
+
+/** What shots have hit this run (tests and the debug overlay). */
+export const shotStats = { creature: 0, world: 0, miss: 0 };
+
+function fire() {
+  aimRay();
+  const pad = inputManager.lastDevice === "gamepad";
+  const { creature, dist, world } = traceShot(pad ? _padBall : _ball);
+  shotStats[creature ? "creature" : world ? "world" : "miss"]++;
+  _hitPoint.copy(_origin).addScaledVector(_dirV, dist);
+  let killed = false;
+  if (creature) {
+    killed = damageCreature(creature, DAMAGE, false, _dirV);
+  }
+  impact(creature, world, killed);
+  drawBeam(1, 1);
+
+  audioManager.playArcFire();
+  heat += HEAT_PER_SHOT;
+  sinceShot = 0;
+  if (heat >= 100) {
+    heat = 100;
+    overheated = true;
+  }
+}
+
+/** Release at full charge: one heavy beam through every creature on the line, stopped by rock. */
+function fireCharged() {
+  aimRay();
+  const w = physicsManager.world;
+  const body = queries.player.first?.rigidBody;
+  // Where the world stops it
+  const wall = w?.castShape(
+    _origin, IDENT, _dirV, _chargeBall, 0, RANGE, true,
+    RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, interactionGroupsWorld, undefined, body,
+  );
+  const stop = wall ? wall.time_of_impact : RANGE;
+  // Every creature before that point
+  const struck = new Set<Entity>();
+  _ray.origin = { x: _origin.x, y: _origin.y, z: _origin.z };
+  _ray.dir = { x: _dirV.x, y: _dirV.y, z: _dirV.z };
+  w?.intersectionsWithRay(_ray, stop, true, (h) => {
+    const e = creatureOf(h.collider);
+    if (e) struck.add(e);
+    return true;
+  }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, SHOT_GROUPS, undefined, body);
+  // ...and the ones the thick beam grazes
+  for (const e of queries.creatures) {
+    if (struck.has(e) || e.creature.state === "dying" || !e.object3d.visible) continue;
+    const wide = aimPoint(e as { object3d: THREE.Object3D }, e.object3d.position.clone().normalize(), _toTarget);
+    _toTarget.sub(_origin);
+    const t = _toTarget.dot(_dirV);
+    if (t < 0.5 || t > stop) continue;
+    const allowed = 0.6 + CHARGE_BEAM_RADIUS + wide;
+    if (_toTarget.lengthSq() - t * t < allowed * allowed) struck.add(e);
+  }
+  let hits = 0;
+  for (const e of struck) {
+    const killed = damageCreature(e, CHARGE_DAMAGE, false, _dirV);
+    hits++;
+    aimPoint(e as { object3d: THREE.Object3D }, e.object3d!.position.clone().normalize(), _hitPoint);
+    impact(e, false, killed);
+  }
+  _hitPoint.copy(_origin).addScaledVector(_dirV, stop);
+  if (wall) impact(null, true, false);
+  drawBeam(4, 2.2); // a thick beam reads as the heavy shot
 
   audioManager.playChargeShot();
   events.emit("tool:used", "charge");
   lastPierced = hits;
   heat = Math.min(100, heat + CHARGE_HEAT);
+  sinceShot = 0;
   if (heat >= 100) overheated = true;
-  if (hits) {
-    const ch = document.getElementById("crosshair");
-    ch?.classList.remove("hit");
-    void ch?.offsetWidth;
-    ch?.classList.add("hit");
-  }
 }
 
 let lastPierced = 0;
+// The charged beam's wall test: static world only
+const interactionGroupsWorld = (GROUP_PLAYER << 16) | GROUP_WORLD;
 
 /** Stun, shove and hurt everything close; swat bolts out of the air. */
 function firePulse(at: THREE.Vector3) {
@@ -274,24 +338,29 @@ export function updateWeaponSystem(dt: number) {
   if (charging) {
     charging = false;
     if (charge >= 1 && gameState.isPlaying) {
-      fireCharged(player.object3d.position.clone().normalize());
+      fireCharged();
       events.emit("player:fired");
     }
     charge = 0;
   }
 
+  // A click always fires, however short (a tap between two ticks used to
+  // be lost: only the held state was read)
+  const tapped = inputManager.consumePressed("fire");
+  if (tapped && fireCooldown <= 0.05) queuedTap = true;
   const wantsFire =
-    gameState.isPlaying && inputManager.getAction("fire") > 0 && !overheated;
+    gameState.isPlaying && (inputManager.getAction("fire") > 0 || queuedTap) && !overheated;
 
   if (wantsFire && fireCooldown <= 0) {
-    const upDir = player.object3d.position.clone().normalize();
-    fire(upDir);
+    fire();
+    queuedTap = false;
     fireCooldown = FIRE_INTERVAL;
     events.emit("player:fired"); // camera kick (render side)
-  } else if (!wantsFire || overheated) {
-    heat = Math.max(0, heat - COOL_RATE * dt);
-    if (overheated && heat <= OVERHEAT_LOCK_UNTIL) overheated = false;
   }
+  // Heat sheds all the time, faster once the trigger rests
+  sinceShot += dt;
+  heat = Math.max(0, heat - (sinceShot > COOL_DELAY ? COOL_IDLE : COOL_FIRING) * dt);
+  if (overheated && heat <= OVERHEAT_LOCK_UNTIL) overheated = false;
 
 }
 
@@ -316,7 +385,7 @@ export function cutterState(): {
 export function debugFireCharged(): number {
   const p = queries.player.first;
   if (!p?.object3d) return 0;
-  fireCharged(p.object3d.position.clone().normalize());
+  fireCharged();
   return lastPierced;
 }
 

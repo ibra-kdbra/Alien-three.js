@@ -4,9 +4,8 @@ import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 import { ShaderPass } from "three/addons/postprocessing/ShaderPass.js";
 import { FXAAShader } from "three/addons/shaders/FXAAShader.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
-import chromaticFragmentShader from "../shaders/chromatic.fragment.glsl?raw";
+import { FinalPass } from "./FinalPass";
 import { queries } from "../ecs/World";
 
 export type QualityPreset = "low" | "medium" | "high";
@@ -51,13 +50,14 @@ export class Renderer {
     });
 
     this.renderer.setSize(window.innerWidth, window.innerHeight);
-    // 1.5 cap: at DPR 2 the composer runs 4 full-screen passes over 4x the
-    // pixels — the single biggest fill-rate cost on high-DPI screens.
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
+    // The tier sets the real ratio (see setQuality); 1.0 until then
+    this.renderer.setPixelRatio(1);
 
-    // Enable shadow maps
+    // Shadows stay on in every quality tier: switching them off and on
+    // recompiles every lit shader, which froze the game mid-run when the
+    // auto-detect stepped down. (PCFSoft is deprecated in r182: same cost.)
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
 
     // Tone mapping for HDR-like visuals
     // AgX: photographic highlight roll-off (ACES pushed saturated hues to
@@ -90,125 +90,61 @@ export class Renderer {
     );
     this.composer.addPass(this.bloomPass);
 
-    // FXAA — smooth edges
+    // Tone mapping, grade and the O₂ warning in one pass, then FXAA on the
+    // display-space image (where it is meant to run)
+    this.finalPass = new FinalPass();
+    this.composer.addPass(this.finalPass);
+
     const fxaaPass = new ShaderPass(FXAAShader);
-    const pixelRatio = this.renderer.getPixelRatio();
-    fxaaPass.material.uniforms["resolution"].value.x =
-      1 / (window.innerWidth * pixelRatio);
-    fxaaPass.material.uniforms["resolution"].value.y =
-      1 / (window.innerHeight * pixelRatio);
     this.fxaaPass = fxaaPass;
     this.composer.addPass(fxaaPass);
 
-    // Chromatic Aberration — warning effect on low oxygen
-    const chromaticShader = {
-      uniforms: {
-        tDiffuse: { value: null },
-        offset: { value: 0.0 },
-        uWarningIntensity: { value: 0.0 },
-        uTime: { value: 0.0 },
-      },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: chromaticFragmentShader,
-    };
-    this.chromaticPass = new ShaderPass(chromaticShader);
-    this.composer.addPass(this.chromaticPass);
-
-    // Output pass (color space)
-    const outputPass = new OutputPass();
-    this.composer.addPass(outputPass);
-
-    // Grade after tone mapping: a gentle filmic curve, a little less
-    // saturation, cool shadows and warm highlights, a soft vignette and
-    // fine animated grain (which also hides gradient banding in the haze)
-    this.gradePass = new ShaderPass({
-      uniforms: { tDiffuse: { value: null }, uTime: { value: 0 }, uGrain: { value: 0.035 } },
-      vertexShader: `
-        varying vec2 vUv;
-        void main() {
-          vUv = uv;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }
-      `,
-      fragmentShader: `
-        uniform sampler2D tDiffuse;
-        uniform float uTime;
-        uniform float uGrain;
-        varying vec2 vUv;
-        void main() {
-          vec3 c = texture2D(tDiffuse, vUv).rgb;
-          float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-          c = mix(vec3(l), c, 0.9);
-          c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
-          c += vec3(-0.008, 0.0, 0.01) * (1.0 - l) + vec3(0.01, 0.004, -0.008) * l;
-          vec2 q = vUv - 0.5;
-          c *= 1.0 - dot(q, q) * 0.5;
-          float n = fract(sin(dot(floor(gl_FragCoord.xy) + fract(uTime * 7.3) * 113.0, vec2(12.9898, 78.233))) * 43758.5453);
-          c += (n - 0.5) * uGrain * (1.0 - l * 0.6);
-          gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);
-        }
-      `,
-    });
-    this.composer.addPass(this.gradePass);
-
     window.addEventListener("resize", this.onResize.bind(this));
 
-    // Restore the player's saved quality tier (auto-detect only runs when
-    // nothing is stored — see main.ts)
+    // The player's saved tier, or medium: the auto-detect in main.ts only
+    // steps down from there, and only when nothing is stored
+    let stored: QualityPreset | null = null;
     try {
-      const stored = localStorage.getItem("astra.quality") as QualityPreset | null;
-      if (stored === "low" || stored === "medium" || stored === "high") {
-        // Defer: the sun light doesn't exist yet during construction
-        setTimeout(() => this.setQuality(stored), 0);
-      }
+      const v = localStorage.getItem("astra.quality");
+      if (v === "low" || v === "medium" || v === "high") stored = v;
     } catch {
       /* private browsing */
     }
+    this.aoPass.enabled = false;
+    // Defer: the sun light doesn't exist yet during construction
+    setTimeout(() => this.setQuality(stored ?? "medium", !!stored), 0);
   }
 
   private bloomPass: UnrealBloomPass;
   private aoPass: GTAOPass;
-  private gradePass: ShaderPass;
+  private finalPass: FinalPass;
   private fxaaPass: ShaderPass;
-  private chromaticPass: ShaderPass;
   public performanceMode = false; // true when quality === "low" (legacy flag)
-  public quality: QualityPreset = "high";
+  public quality: QualityPreset = "medium";
   private elapsed = 0;
 
   /**
-   * Quality tiers — each step trades the most expensive remaining feature:
-   *   high:   DPR ≤1.5, bloom, chromatic, 2048² soft shadows
-   *   medium: DPR ≤1.25, bloom, chromatic, 1024² shadows
-   *   low:    DPR ≤1.0, FXAA only, no shadows
+   * Quality tiers. None of them changes a shader (shadows stay on, the
+   * light count is fixed), so switching mid-run never stalls on a
+   * recompile; they trade resolution and the full-screen passes:
+   *   high:   DPR ≤1.5, ambient occlusion, bloom, 2048² shadows
+   *   medium: DPR ≤1.0, bloom, 1024² shadows (the default)
+   *   low:    render at 75% resolution, no bloom, 1024² shadows
    */
-  public setQuality(preset: QualityPreset) {
+  public setQuality(preset: QualityPreset, persist = true) {
     this.quality = preset;
     this.performanceMode = preset === "low";
-    const low = preset === "low";
 
-    // Pixel ratio (the single biggest fill-rate lever)
-    const dprCap = preset === "high" ? 1.5 : preset === "medium" ? 1.25 : 1.0;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, dprCap));
-    this.composer.setPixelRatio(this.renderer.getPixelRatio());
+    const dpr = preset === "high" ? Math.min(window.devicePixelRatio, 1.5) : preset === "medium" ? 1.0 : 0.75;
+    this.renderer.setPixelRatio(dpr);
+    this.composer.setPixelRatio(dpr);
     this.onResize();
 
-    // Post chain
-    if (this.bloomPass) this.bloomPass.enabled = !low;
+    if (this.bloomPass) this.bloomPass.enabled = preset !== "low";
     if (this.aoPass) this.aoPass.enabled = preset === "high";
-    if (this.chromaticPass) this.chromaticPass.enabled = !low;
-    if (this.fxaaPass) this.fxaaPass.enabled = true; // cheap, always worth it
 
-    // Shadows
-    this.renderer.shadowMap.enabled = !low;
     const sunLight = this.scene.getObjectByName("SunLight");
     if (sunLight instanceof THREE.DirectionalLight) {
-      sunLight.castShadow = !low;
       const size = preset === "high" ? 2048 : 1024;
       if (sunLight.shadow.mapSize.x !== size) {
         sunLight.shadow.mapSize.set(size, size);
@@ -216,10 +152,12 @@ export class Renderer {
         sunLight.shadow.map = null;
       }
     }
-    try {
-      localStorage.setItem("astra.quality", preset);
-    } catch {
-      /* private browsing */
+    if (persist) {
+      try {
+        localStorage.setItem("astra.quality", preset);
+      } catch {
+        /* private browsing */
+      }
     }
     console.log(`Quality: ${preset.toUpperCase()}`);
   }
@@ -248,28 +186,19 @@ export class Renderer {
       this.elapsed += delta;
     }
 
-    // Dynamic Chromatic Aberration based on Player Suit Oxygen
-    if (this.gradePass) this.gradePass.uniforms["uTime"].value = this.elapsed;
-    if (this.chromaticPass) {
-      this.chromaticPass.uniforms["uTime"].value = this.elapsed;
-      
-      const playerEntity = queries.player.entities[0];
-      if (playerEntity && playerEntity.playerControl) {
-        const oxygenPercent = playerEntity.playerControl.oxygen / playerEntity.playerControl.maxOxygen;
-        if (oxygenPercent < 0.3) {
-          // Warning threshold: Pulse offset as a rhythmic warning heartbeat
-          const intensity = 1.0 - (oxygenPercent / 0.3); // 0 at 30%, 1 at 0%
-          const pulse = 0.5 + Math.sin(this.elapsed * 10.0) * 0.5; // fast warning pulse
-          this.chromaticPass.uniforms["offset"].value = intensity * 0.006 * pulse;
-          this.chromaticPass.uniforms["uWarningIntensity"].value = intensity;
-        } else {
-          this.chromaticPass.uniforms["offset"].value = 0.0;
-          this.chromaticPass.uniforms["uWarningIntensity"].value = 0.0;
-        }
-      } else {
-        this.chromaticPass.uniforms["offset"].value = 0.0;
-        this.chromaticPass.uniforms["uWarningIntensity"].value = 0.0;
-      }
+    // Low oxygen: a chromatic split and a red heartbeat at the edges
+    const f = this.finalPass.uniforms;
+    f.uTime.value = this.elapsed;
+    const pc = queries.player.entities[0]?.playerControl;
+    const o2 = pc ? pc.oxygen / pc.maxOxygen : 1;
+    if (o2 < 0.3) {
+      const intensity = 1.0 - o2 / 0.3; // 0 at 30%, 1 at 0%
+      const pulse = 0.5 + Math.sin(this.elapsed * 10.0) * 0.5;
+      f.uOffset.value = intensity * 0.006 * pulse;
+      f.uWarn.value = intensity;
+    } else {
+      f.uOffset.value = 0;
+      f.uWarn.value = 0;
     }
 
     this.composer.render();

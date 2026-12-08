@@ -56,6 +56,22 @@ const PLANET_RADIUS = 200;
  */
 function createWorldClutter(planetRadius: number) {
   const count = 160;
+  // Seeded: the same rocks in the same places every run (a solid boulder
+  // is part of the level now, not set dressing that moved on each load)
+  let seed = 4242;
+  const rnd = () => {
+    seed |= 0;
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  // Clear ground where the play happens: the cache and every chapter site
+  const world = activeChapter().world;
+  const keepClear = [
+    ...(world.cacheDir ? [world.cacheDir.clone().normalize()] : []),
+    ...(world.sites ?? []).map((x) => x.dir.clone().normalize()),
+  ];
 
   // Weathered boulders (noise-shaped, smooth-shaded, photo-textured)
   // instead of faceted polyhedra
@@ -71,8 +87,20 @@ function createWorldClutter(planetRadius: number) {
     for (const beaconDir of BEACON_DIRECTIONS) {
       if (dir.dot(beaconDir) > 0.997) return false; // ~15m around each beacon
     }
+    for (const site of keepClear) {
+      if (dir.dot(site) > 0.9955) return false; // ~19 m around the cache and sites
+    }
     return true;
   };
+
+  // Collision shape per boulder type: the same noise sampled more coarsely
+  // (42 points instead of 642), close enough to the drawn rock
+  const hullPoints = new Map<THREE.BufferGeometry, Float32Array>();
+  [1.3, 4.7, 8.1].forEach((seed, i) => {
+    const coarse = boulderGeometry(seed, 1);
+    hullPoints.set(geometries[i], new Float32Array(coarse.getAttribute("position").array));
+    coarse.dispose();
+  });
 
   geometries.forEach((geo) => {
     const mesh = new THREE.InstancedMesh(geo, material, rocksPerType);
@@ -81,9 +109,9 @@ function createWorldClutter(planetRadius: number) {
       let dir;
       do {
         dir = new THREE.Vector3(
-          Math.random() - 0.5,
-          Math.random() - 0.5,
-          Math.random() - 0.5
+          rnd() - 0.5,
+          rnd() - 0.5,
+          rnd() - 0.5
         ).normalize();
       } while (!isClearOf(dir));
 
@@ -95,22 +123,29 @@ function createWorldClutter(planetRadius: number) {
       const uprightQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
       dummy.quaternion.copy(uprightQuat);
 
-      dummy.rotateY(Math.random() * Math.PI * 2);
-      dummy.rotateX((Math.random() - 0.5) * 0.3);
-      dummy.rotateZ((Math.random() - 0.5) * 0.3);
+      dummy.rotateY(rnd() * Math.PI * 2);
+      dummy.rotateX((rnd() - 0.5) * 0.3);
+      dummy.rotateZ((rnd() - 0.5) * 0.3);
 
-      const scale = 0.4 + Math.random() * 1.8;
+      const scale = 0.4 + rnd() * 1.8;
       dummy.scale.setScalar(scale);
       dummy.updateMatrix();
       mesh.setMatrixAt(i, dummy.matrix);
 
-      // Physical collider for each rock
-      const rigidBodyDesc = RAPIER.RigidBodyDesc.fixed()
-        .setTranslation(pos.x, pos.y, pos.z)
-        .setRotation(uprightQuat);
-      const rockBody = physicsManager.world.createRigidBody(rigidBodyDesc);
-      const colliderDesc = RAPIER.ColliderDesc.ball(scale * 0.75);
-      physicsManager.world.createCollider(colliderDesc, rockBody);
+      // The rock's own shape as its collider: a convex hull of the boulder,
+      // scaled and turned exactly like the instance. (It used to be a ball
+      // of 0.75 × scale for every size of boulder: you walked into the big
+      // ones and floated over the small ones.)
+      const rockBody = physicsManager.world.createRigidBody(
+        RAPIER.RigidBodyDesc.fixed()
+          .setTranslation(pos.x, pos.y, pos.z)
+          .setRotation(dummy.quaternion),
+      );
+      const pts = hullPoints.get(geo)!;
+      const scaled = new Float32Array(pts.length);
+      for (let k = 0; k < pts.length; k++) scaled[k] = pts[k] * scale;
+      const hull = RAPIER.ColliderDesc.convexHull(scaled) ?? RAPIER.ColliderDesc.ball(scale * 0.75);
+      physicsManager.world.createCollider(hull, rockBody);
     }
 
     mesh.castShadow = true;
@@ -118,8 +153,9 @@ function createWorldClutter(planetRadius: number) {
     renderer.scene.add(mesh);
   });
 
-  // Emissive crystal clusters — night-side landmarks and pure eye candy.
-  // Visual only: no colliders, players walk straight through.
+  // Emissive crystal clusters — night-side landmarks. Each shard is solid
+  // (a cylinder along it): walking through glowing rock read as scenery
+  // painted on the ground.
   const crystalGeo = crystalGeometry();
   const crystalMat = crystalMaterial("amethyst", 0x22152f, 0x7a4ac0, 0.07);
 
@@ -136,9 +172,9 @@ function createWorldClutter(planetRadius: number) {
     let dir;
     do {
       dir = new THREE.Vector3(
-        Math.random() - 0.5,
-        Math.random() - 0.5,
-        Math.random() - 0.5,
+        rnd() - 0.5,
+        rnd() - 0.5,
+        rnd() - 0.5,
       ).normalize();
     } while (!isClearOf(dir));
 
@@ -153,9 +189,9 @@ function createWorldClutter(planetRadius: number) {
         .clone()
         .add(
           new THREE.Vector3(
-            (Math.random() - 0.5) * 0.012,
-            (Math.random() - 0.5) * 0.012,
-            (Math.random() - 0.5) * 0.012,
+            (rnd() - 0.5) * 0.012,
+            (rnd() - 0.5) * 0.012,
+            (rnd() - 0.5) * 0.012,
           ),
         )
         .normalize();
@@ -164,12 +200,22 @@ function createWorldClutter(planetRadius: number) {
 
       dummy.position.copy(pos);
       dummy.quaternion.copy(clusterUpright);
-      dummy.rotateX((Math.random() - 0.5) * 0.9);
-      dummy.rotateZ((Math.random() - 0.5) * 0.9);
-      const girth = 0.3 + Math.random() * 0.28;
-      dummy.scale.set(girth, 0.8 + Math.random() * 1.8, girth);
+      dummy.rotateX((rnd() - 0.5) * 0.9);
+      dummy.rotateZ((rnd() - 0.5) * 0.9);
+      const girth = 0.3 + rnd() * 0.28;
+      const tall = 0.8 + rnd() * 1.8;
+      dummy.scale.set(girth, tall, girth);
       dummy.updateMatrix();
       crystalMesh.setMatrixAt(ci++, dummy.matrix);
+
+      // The geometry's base is at y=0 and it is ~1 tall, ~0.5 radius
+      const mid = new THREE.Vector3(0, tall * 0.45, 0).applyQuaternion(dummy.quaternion).add(pos);
+      physicsManager.world.createCollider(
+        RAPIER.ColliderDesc.cylinder(tall * 0.45, girth * 0.5),
+        physicsManager.world.createRigidBody(
+          RAPIER.RigidBodyDesc.fixed().setTranslation(mid.x, mid.y, mid.z).setRotation(dummy.quaternion),
+        ),
+      );
     }
   }
   varyInstances(crystalMesh, 0.76, 0.35);
@@ -201,8 +247,9 @@ async function bootstrap() {
   const hemiLight = new THREE.HemisphereLight(0x7f8ea6, 0x4a3b31, 0.55);
   renderer.scene.add(hemiLight);
 
-  // Sun with a player-following shadow frustum
+  // Sun with a player-following shadow frustum (the tier sizes its map)
   createSun(renderer.scene);
+  renderer.setQuality(renderer.quality, false);
 
   // Haze; its colour and density follow the sky (src/core/Atmosphere.ts)
   renderer.scene.fog = new THREE.FogExp2(0x403530, 0.0032);
@@ -251,14 +298,19 @@ async function bootstrap() {
   scatterPebbles(new THREE.Vector3(0, PLANET_RADIUS, 0), 10);
 
   // Spawn player on the landing pad next to the dropship. Height is derived
-  // from the pad surface (which sits at pole height − 0.05), not the noise
-  // field under the spawn point, so the capsule always drops cleanly onto it.
+  // from the pole's ground height (the deck stands 0.45 m above it), not
+  // the noise field under the spawn point, so the capsule always drops
+  // cleanly onto the deck.
   const poleHeight = getPlanetHeight(new THREE.Vector3(0, 1, 0), PLANET_RADIUS);
   const spawnDir = new THREE.Vector3(0.02, 1.0, 0.0).normalize();
   const spawnPos = spawnDir.clone().multiplyScalar(poleHeight + 1.5);
   createPlayer({ x: spawnPos.x, y: spawnPos.y, z: spawnPos.z });
 
   console.log("ASTRA: LOST SIGNAL — Game initialized");
+
+  // Compile every shader now, behind the title, not mid-fight
+  const { prewarmShaders } = await import("./core/Prewarm");
+  await prewarmShaders();
 
   // Auto quality: if the player never chose a tier, measure real frame cost
   // after the intro settles and step down until the machine keeps up.
@@ -273,24 +325,25 @@ async function bootstrap() {
     events.on("game:start", () => {
       // Measure REAL frames per second (frame-counter deltas) — main-thread
       // frameMs misses GPU-bound stalls, which is exactly what weak
-      // integrated GPUs produce.
-      const stepDown = (to: "medium" | "low") => {
-        renderer.setQuality(to);
-        console.info(`ASTRA: render quality auto-set to ${to}`);
-      };
+      // integrated GPUs produce. A GPU-bound browser also queues frames, so
+      // a slow frame rate is felt as input lag long before it looks choppy.
+      // Tiers never recompile shaders, so stepping down mid-run is smooth.
       const fpsOver = (seconds: number): Promise<number> =>
         new Promise((resolve) => {
           const f0 = engine.frames;
           window.setTimeout(() => resolve((engine.frames - f0) / seconds), seconds * 1000);
         });
+      const lower = { high: "medium", medium: "low", low: null } as const;
       window.setTimeout(async () => {
-        if (document.hidden) return; // backgrounded tabs throttle rAF
-        const fps1 = await fpsOver(5);
-        if (fps1 >= 40 || document.hidden) return;
-        stepDown("medium");
-        const fps2 = await fpsOver(5);
-        if (fps2 < 40 && !document.hidden) stepDown("low");
-      }, 9000); // let the intro descent finish first
+        for (let i = 0; i < 2; i++) {
+          if (document.hidden) return; // backgrounded tabs throttle rAF
+          const fps = await fpsOver(4);
+          const to = lower[renderer.quality];
+          if (fps >= 50 || document.hidden || !to) return;
+          renderer.setQuality(to);
+          console.info(`ASTRA: render quality auto-set to ${to}`);
+        }
+      }, 3000);
     });
   }
 
@@ -338,6 +391,15 @@ async function bootstrap() {
     async tetherAt(target: { x: number; y: number; z: number }) {
       const { debugTetherAt } = await import("./ecs/systems/TetherSystem");
       return debugTetherAt(target);
+    },
+    /** Test-only: fire the tether at a creature's core, aimed and fired in one step. */
+    async tetherAtCreature(kind: string) {
+      const { debugTetherAt } = await import("./ecs/systems/TetherSystem");
+      const e = queries.creatures.entities.find((c) => c.creature.kind === kind && c.creature.state !== "dying");
+      const core = e?.object3d.userData.core as THREE.Object3D | undefined;
+      if (!core) return "none";
+      const p = core.getWorldPosition(new THREE.Vector3());
+      return debugTetherAt({ x: p.x, y: p.y, z: p.z });
     },
     async tetherState() {
       const { tetherState } = await import("./ecs/systems/TetherSystem");
@@ -572,16 +634,15 @@ async function bootstrap() {
       const player = queries.player.first;
       if (!player?.playerControl || !player.object3d) return null;
       const pc = player.playerControl;
-      const p = player.object3d.position;
-      const n = p.clone().normalize();
+      const n = player.object3d.position.clone().normalize();
       const camPos = new THREE.Vector3();
       renderer.camera.getWorldPosition(camPos);
-      const target = new THREE.Vector3(x, y, z);
-
-      // Yaw: rotate the tangent-plane forward onto the target bearing
-      const dT = target.clone().sub(p).projectOnPlane(n);
       const f = new THREE.Vector3();
       renderer.camera.getWorldDirection(f);
+      // From the lens, not the player: the crosshair is the camera ray, and
+      // the camera rides over the shoulder
+      const d = new THREE.Vector3(x, y, z).sub(camPos);
+      const dT = d.clone().projectOnPlane(n);
       let yawErr = 0;
       if (dT.lengthSq() > 1e-6) {
         dT.normalize();
@@ -589,15 +650,10 @@ async function bootstrap() {
         yawErr = Math.atan2(fT.clone().cross(dT).dot(n), fT.dot(dT));
         pc.yaw = (pc.yaw ?? 0) + yawErr;
       }
-
-      // Pitch: match the beam's elevation to the target's elevation as seen
-      // from the camera (elevations measured against the planet normal)
-      const dFull = target.clone().sub(camPos).normalize();
-      const elTarget = Math.asin(THREE.MathUtils.clamp(dFull.dot(n), -1, 1));
+      const elTarget = Math.asin(THREE.MathUtils.clamp(d.normalize().dot(n), -1, 1));
       const elBeam = Math.asin(THREE.MathUtils.clamp(f.dot(n), -1, 1));
       const pitchErr = elTarget - elBeam;
       pc.pitch = THREE.MathUtils.clamp((pc.pitch ?? 0) + pitchErr, -1.25, 1.15);
-
       return Math.max(Math.abs(yawErr), Math.abs(pitchErr));
     },
     getBeaconPos(index: number) {
@@ -638,6 +694,33 @@ async function bootstrap() {
       player.rigidBody.setTranslation({ x, y, z }, true);
       if (player.playerControl) player.playerControl.velocity = { x: 0, y: 0, z: 0 };
       snapTransform(player);
+    },
+    /** Test-only: what static geometry a line between two points hits first. */
+    rayProbe(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }) {
+      const a = new THREE.Vector3(from.x, from.y, from.z);
+      const d = new THREE.Vector3(to.x, to.y, to.z).sub(a);
+      const len = d.length();
+      d.normalize();
+      const hit = physicsManager.world.castRay(
+        new RAPIER.Ray(a, d),
+        len,
+        true,
+        RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+        undefined,
+        undefined,
+        queries.player.first?.rigidBody,
+      );
+      if (!hit) return null;
+      const c = hit.collider;
+      const t = c.translation();
+      return {
+        at: +hit.timeOfImpact.toFixed(2),
+        of: +len.toFixed(2),
+        shape: c.shape.type,
+        body: c.parent()?.bodyType(),
+        groups: c.collisionGroups(),
+        centre: { x: +t.x.toFixed(1), y: +t.y.toFixed(1), z: +t.z.toFixed(1) },
+      };
     },
     getPlayerState() {
       const player = queries.player.first;

@@ -80,15 +80,46 @@ await untilSim(
   10,
 );
 {
-  const before = await ev(async () => {
-    const c = await window.__astra.getCombat();
-    const p = window.__astra.getPlayerState().position;
-    const s = c.positions.find((q) => q.kind === "spitter");
-    const r = Math.hypot(s.x, s.y, s.z);
-    return { core: { x: s.x * (1 + 0.85 / r), y: s.y * (1 + 0.85 / r), z: s.z * (1 + 0.85 / r) }, d: Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z) };
-  });
-  const caught = await ev((c) => window.__astra.tetherAt(c), before.core);
-  if (caught !== "creature") throw new Error(`tether at a spitter caught: ${caught}`);
+  // 11 m out, on a bearing the hand can see: the ground rolls, and from a
+  // spitter's firing distance a rise in between hides it (that is a real
+  // miss, not the tether failing)
+  const sight = () =>
+    ev(async () => {
+      const c = await window.__astra.getCombat();
+      const p = window.__astra.getPlayerState().position;
+      const s = c.positions.find((q) => q.kind === "spitter");
+      const r = Math.hypot(s.x, s.y, s.z);
+      const pr = Math.hypot(p.x, p.y, p.z);
+      const core = { x: s.x * (1 + 0.85 / r), y: s.y * (1 + 0.85 / r), z: s.z * (1 + 0.85 / r) };
+      const hand = { x: p.x * (1 + 1.2 / pr), y: p.y * (1 + 1.2 / pr), z: p.z * (1 + 1.2 / pr) };
+      return { core, d: Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z), blocked: window.__astra.rayProbe(hand, core) };
+    });
+  let before = null;
+  for (let k = 0; k < 8 && !before; k++) {
+    await ev(() => window.__astra.placeAhead(0, 11));
+    const t0 = await sim();
+    while ((await sim()) - t0 < 0.15) await sleep(100);
+    const s = await sight();
+    if (!s.blocked && s.d > 8) before = s;
+    else {
+      await ev(() => window.__astra.addYaw(Math.PI / 4));
+      const t1 = await sim();
+      while ((await sim()) - t1 < 0.1) await sleep(100);
+    }
+  }
+  if (!before) throw new Error("no clear line to the spitter on any bearing");
+  // Aim and fire in one step: across two calls the spitter can move on
+  const caught = await ev(() => window.__astra.tetherAtCreature("spitter"));
+  if (caught !== "creature") {
+    const blocker = await ev((c) => {
+      const p = window.__astra.getPlayerState().position;
+      const r = Math.hypot(p.x, p.y, p.z);
+      const hand = { x: p.x * (1 + 1.2 / r), y: p.y * (1 + 1.2 / r), z: p.z * (1 + 1.2 / r) };
+      return window.__astra.rayProbe(hand, c);
+    }, before.core);
+    const spitter = await ev(async () => (await window.__astra.getCombat()).positions.find((q) => q.kind === "spitter"));
+    throw new Error(`tether at a spitter caught: ${caught} ${JSON.stringify({ d: before.d.toFixed(1), blocker, spitter })}`);
+  }
   // Read at the moment the line lets go: the stun is short and the spitter
   // heads straight back for its perch
   const after = await untilSim(async () => (await window.__astra.tetherState()).lastYank, "yank finished", 3);

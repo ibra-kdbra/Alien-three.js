@@ -120,8 +120,21 @@ await untilSim(
   10,
 );
 const jams0 = await ev(() => window.__astra.scannerJams());
+const beforePing = await ev(() => window.__astra.getPlayerState().position);
 await ping();
-await untilSim(async (j) => (await window.__astra.scannerJams()) > j, "sonar jammed", 4, jams0);
+await untilSim(async (j) => (await window.__astra.scannerJams()) > j, "sonar jammed", 4, jams0).catch(async (e) => {
+  const why = await ev(async () => {
+    const pp = window.__astra.getPlayerState().position;
+    const mites = (await window.__astra.getCombat()).positions
+      .filter((p) => p.kind === "mite")
+      .map((p) => `${p.state}@${Math.hypot(p.x - pp.x, p.y - pp.y, p.z - pp.z).toFixed(1)}`);
+    const open = [...document.querySelectorAll(".open, .visible")].map((el) => el.id).filter(Boolean);
+    const st = window.__astra.getPlayerState();
+    return { mites, pings: await window.__astra.scannerPings(), open, locked: !!document.pointerLockElement, player: st.position, r: st.radialDistance, grounded: st.grounded, v: st.velocity };
+  });
+  why.beforePing = beforePing;
+  throw new Error(`${e.message}: ${JSON.stringify(why)}`);
+});
 if (await ev(async () => (await window.__astra.echoState("echo-1")).read)) throw new Error("a jammed ping read the crystal");
 await shot("c3-mites");
 await untilSim(

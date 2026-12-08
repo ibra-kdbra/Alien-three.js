@@ -24,6 +24,7 @@ type ClipKey =
   | "idle"
   | "idleGun"
   | "aim"
+  | "shoot"
   | "walk"
   | "run"
   | "runBack"
@@ -35,12 +36,16 @@ const CLIP_SOURCES: Record<ClipKey, string> = {
   idle: "CharacterArmature|Idle",
   idleGun: "CharacterArmature|Idle_Gun",
   aim: "CharacterArmature|Idle_Gun_Pointing",
+  shoot: "CharacterArmature|Idle_Gun_Shoot",
   walk: "CharacterArmature|Walk",
   run: "CharacterArmature|Run",
   runBack: "CharacterArmature|Run_Back",
   runShoot: "CharacterArmature|Run_Shoot",
-  air: "CharacterArmature|Idle",
+  // The pack has no jump: a run stride held still reads as a leap (built
+  // from a renamed copy of the run clip, so it gets its own action)
+  air: "CharacterArmature|Run",
 };
+const AIR_POSE = 0.3; // where in the stride the leap is frozen (fraction)
 
 export interface GltfAstronautRig {
   kind: "gltf";
@@ -147,7 +152,11 @@ function createGltfAstronaut(gltf: GLTF): {
   const mixer = new THREE.AnimationMixer(model);
   const actions: Partial<Record<ClipKey, THREE.AnimationAction>> = {};
   for (const key of Object.keys(CLIP_SOURCES) as ClipKey[]) {
-    const clip = gltf.animations.find((a) => a.name === CLIP_SOURCES[key]);
+    let clip = gltf.animations.find((a) => a.name === CLIP_SOURCES[key]);
+    if (clip && key === "air") {
+      clip = clip.clone();
+      clip.name += "_Air";
+    }
     if (clip) actions[key] = mixer.clipAction(clip);
   }
   const idle = actions.idle;
@@ -181,17 +190,24 @@ export function createPlayerVisual(): { model: THREE.Group; rig: PlayerRig } {
   return createAstronaut();
 }
 
+// Above this the body runs. The walk clip covers ~1.5 m/s of real stride;
+// at the old threshold (8 m/s) the 7 m/s default speed played the walk at
+// 2.2x, a frantic shuffle that read as the movement itself being wrong.
+const RUN_FROM = 4.0;
+
 function pickClip(rig: GltfAstronautRig, state: AstronautState): ClipKey {
   const aiming = state.isAiming && state.hasCutter;
-  if (!state.grounded) return "air";
+  // Short hops over bumps stay on the feet; a real jump or fall leaps
+  if (!state.grounded && (Math.abs(state.verticalSpeed) > 2.5 || state.isJetpacking)) return "air";
   if (aiming && state.horizontalSpeed > 0.5) {
     // Facing is camera-locked while aiming: pick the locomotion clip that
     // matches how the body actually moves relative to that facing.
     if (state.backpedaling && rig.actions.runBack) return "runBack";
     if (rig.actions.runShoot) return "runShoot";
   }
-  if (state.horizontalSpeed > 8) return "run";
+  if (state.horizontalSpeed > RUN_FROM) return "run";
   if (state.horizontalSpeed > 0.5) return "walk";
+  if (aiming && state.firing && rig.actions.shoot) return "shoot";
   if (aiming && rig.actions.aim) return "aim";
   if (state.hasCutter && rig.actions.idleGun) return "idleGun";
   return "idle";
@@ -221,7 +237,10 @@ export function updatePlayerRig(
     const to = rig.actions[next];
     if (to) {
       to.reset().play();
-      if (from && from !== to) from.crossFadeTo(to, 0.18, false);
+      if (next === "air") to.time = to.getClip().duration * AIR_POSE;
+      // Into and out of the air fast: a slow blend there read as floating
+      const fade = next === "air" || rig.current === "air" ? 0.1 : 0.18;
+      if (from && from !== to) from.crossFadeTo(to, fade, false);
     }
     rig.current = next;
   }
@@ -229,14 +248,14 @@ export function updatePlayerRig(
   // Feet track the ground: loop speed follows actual horizontal velocity.
   const act = rig.actions[rig.current];
   if (act) {
-    if (rig.current === "walk") act.timeScale = state.horizontalSpeed / 3.2;
+    if (rig.current === "walk") act.timeScale = Math.max(0.5, state.horizontalSpeed / 2.4);
     else if (
       rig.current === "run" ||
       rig.current === "runShoot" ||
       rig.current === "runBack"
     )
-      act.timeScale = state.horizontalSpeed / 9.0;
-    else if (rig.current === "air") act.timeScale = 0.4;
+      act.timeScale = Math.max(0.6, state.horizontalSpeed / 8.0);
+    else if (rig.current === "air") act.timeScale = 0; // the held leap
     else act.timeScale = 1.0;
   }
   rig.mixer.update(delta);

@@ -582,6 +582,17 @@ kbd {
   animation: crosshair-hit 0.18s ease-out;
 }
 
+/* The killing blow: bigger, hostile red */
+#crosshair.kill {
+  animation: crosshair-kill 0.3s ease-out;
+}
+
+@keyframes crosshair-kill {
+  0% { transform: scale(1.7) rotate(45deg); color: var(--crit); }
+  60% { color: var(--crit); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
 @keyframes crosshair-hit {
   0% { transform: scale(1.35) rotate(45deg); color: var(--sys); }
   100% { transform: scale(1) rotate(0deg); }
@@ -2267,6 +2278,7 @@ kbd {
   #objective.evac.urgent .obj-timer,
   #vitals.critical .o2-value,
   #crosshair.hit,
+  #crosshair.kill,
   #kill-mark.show,
   .toast {
     animation: none !important;

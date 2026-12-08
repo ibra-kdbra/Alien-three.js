@@ -9,11 +9,12 @@ import { inputManager } from "../../managers/InputManager";
 import { renderer } from "../../core/Renderer";
 import { events } from "../../utils/EventBus";
 import { audioManager } from "../../managers/AudioManager";
-import { gameState } from "../../core/GameState";
+import { gameState, endRun } from "../../core/GameState";
 import { updatePlayerRig, type PlayerRig } from "../factories/PlayerRig";
 import {
   ALL_GROUPS,
   GROUP_DEBRIS,
+  GROUP_HITBOX,
   GROUP_PLAYER,
   interactionGroups,
 } from "../../core/CollisionGroups";
@@ -34,8 +35,8 @@ const TERMINAL_SPEED = 45.0; // max fall speed
 const JUMP_SPEED = 8.2; // initial jump velocity — apex height ≈ unchanged (v²/2g), arc timing snappier
 const JUMP_BUFFER_TIME = 0.15; // press jump slightly before landing → still jumps
 const COYOTE_TIME = 0.12; // jump slightly after walking off a ledge → still jumps
-const GROUND_ACCEL_RATE = 10.0; // exponential approach rate toward target velocity
-const GROUND_DECEL_RATE = 7.0; // slower on release: a short momentum skid instead of a hard stop
+const GROUND_ACCEL_RATE = 12.0; // exponential approach rate toward target velocity
+const GROUND_DECEL_RATE = 12.0; // a short plant on release (~0.6 m at a run), not a skid
 const AIR_ACCEL_RATE = 6.0; // air control: agile steering to pair with the heavier gravity
 const GROUND_STICK_SPEED = 2.5; // constant downward bias to hug slopes
 const SLIDE_START = THREE.MathUtils.degToRad(42); // slopes steeper than this start creeping downhill
@@ -81,6 +82,10 @@ const _basisFwd = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 let tetherClimbing = false;
 const _wind = new THREE.Vector3();
+
+// How long since the cutter last fired (drives the recoil clip)
+let firedAgo = 9;
+events.on("player:fired", () => (firedAgo = 0));
 
 /** Diagnostics for the headless smoke test / debug overlay. */
 export const charDiag = {
@@ -298,7 +303,8 @@ export function updateCharacterSystem(dt: number) {
       z: _vel.z * dt,
     },
     RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-    interactionGroups(GROUP_PLAYER, ALL_GROUPS & ~GROUP_DEBRIS),
+    // Creatures are solid (GROUP_CREATURE stays in), mites and debris not
+    interactionGroups(GROUP_PLAYER, ALL_GROUPS & ~GROUP_DEBRIS & ~GROUP_HITBOX),
   );
 
   // Capture the steepest ground-like contact for next tick's slope creep.
@@ -329,6 +335,28 @@ export function updateCharacterSystem(dt: number) {
   }
 
   const moved = kcc.computedMovement();
+  // Standing still on walkable ground: no drift. Pressing the ground with
+  // the stick-down speed made the controller slide that push along any
+  // tilt, the slide was stored as velocity and fed back every tick, and an
+  // idle player crept downhill (2.5 m in 10 s on the near-flat pad).
+  // Steep faces still creep (the slope code above), and walking is untouched.
+  let settled = false;
+  if (grounded && kcc.computedGrounded() && !hasInput && !pull && !gust && !isJetpacking) {
+    const slope = hasGroundContact
+      ? Math.acos(THREE.MathUtils.clamp(groundContactNormal.dot(_normal), -1, 1))
+      : 0;
+    if (slope < SLIDE_START && _horizontal.lengthSq() < 0.6 * 0.6) {
+      // Stand still. Only an upward part survives (the controller lifting
+      // out of the ground): keeping the downward part of a slide, without
+      // its sideways part, pressed the player into the slope a little every
+      // tick until they tunnelled through it.
+      const along = Math.max(0, moved.x * _normal.x + moved.y * _normal.y + moved.z * _normal.z);
+      moved.x = _normal.x * along;
+      moved.y = _normal.y * along;
+      moved.z = _normal.z * along;
+      settled = true;
+    }
+  }
   rigidBody.setNextKinematicTranslation({
     x: _pos.x + moved.x,
     y: _pos.y + moved.y,
@@ -349,7 +377,7 @@ export function updateCharacterSystem(dt: number) {
       events.emit("o2:delta", playerControl.oxygen - before);
       reportLoss("fall", before - playerControl.oxygen);
       events.emit("log:message", "HARD LANDING — SUIT DAMAGED", "danger");
-      if (playerControl.oxygen <= 0) events.emit("game:over", "THE FALL CRACKED THE SUIT");
+      if (playerControl.oxygen <= 0) endRun("THE FALL CRACKED THE SUIT");
     }
   }
 
@@ -370,6 +398,7 @@ export function updateCharacterSystem(dt: number) {
   const actualVertical = _vel.dot(_normal);
   _horizontal.copy(_vel).addScaledVector(_normal, -actualVertical);
   if (gust && !pull) _horizontal.sub(gust); // the wind moved them; it isn't their speed
+  if (settled) _horizontal.set(0, 0, 0);
   if (playerControl.grounded) vertical = -GROUND_STICK_SPEED;
 
   playerControl.velocity.x = _horizontal.x + _normal.x * vertical;
@@ -448,6 +477,7 @@ export function updateCharacterVisuals(delta: number) {
   const backpedaling =
     aiming && horizontalSpeed > 0.5 && _horizontal.dot(_basisFwd) < -0.3 * horizontalSpeed;
 
+  firedAgo += delta;
   const footstep = updatePlayerRig(
     rig,
     {
@@ -459,6 +489,7 @@ export function updateCharacterVisuals(delta: number) {
       hasCutter: !!playerControl.hasCutter,
       isAiming: aiming,
       backpedaling,
+      firing: firedAgo < 0.3,
     },
     delta,
   );

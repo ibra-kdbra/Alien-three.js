@@ -5,6 +5,8 @@ import { renderer } from "../../core/Renderer";
 import { missionState, currentWave } from "../../managers/MissionManager";
 import { spawnWave, spawnBrute, aliveCreatureCount } from "./CreatureSystem";
 import { audioManager } from "../../managers/AudioManager";
+import { relayLight } from "../factories/BeaconFactory";
+import { gameState } from "../../core/GameState";
 
 let totalBeacons = 3;
 let collectedCount = 0;
@@ -14,8 +16,13 @@ let signalStrength = 0;
 // target burns at full so the horizon always tells you where to go next.
 const IDLE_DIM = 0.22;
 
+const _lightAt = new THREE.Vector3();
+let litThisTick = false;
+
 export function updateBeaconSystem(delta: number, elapsed: number) {
   if (queries.player.entities.length === 0) return;
+  if (!litThisTick) relayLight.intensity = 0; // no live relay: dark
+  litThisTick = false;
   const player = queries.player.entities[0];
   const playerPos = player.object3d.position;
 
@@ -51,9 +58,12 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
       ud.outerRing.rotation.z -= delta * 0.8;
     }
 
-    // Light intensity pulsing
-    if (ud.light) {
-      ud.light.intensity = (6 + Math.sin(t * 3.0) * 4) * dim;
+    // The shared relay light sits on the live relay and pulses
+    if (isCurrent) {
+      group.localToWorld(_lightAt.set(0, 2, 0));
+      relayLight.position.copy(_lightAt);
+      relayLight.intensity = 6 + Math.sin(t * 3.0) * 4;
+      litThisTick = true;
     }
 
     // Beam opacity pulsing
@@ -86,7 +96,10 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
       beacon.booting = true;
     }
 
-    if (beacon.booting && aliveCreatureCount() === 0) {
+    // Only a live run brings a relay online: at a game over the creatures
+    // are cleared, which used to count as the wave being beaten (and the
+    // checkpoint then skipped the fight the player had just lost)
+    if (beacon.booting && gameState.isPlaying && aliveCreatureCount() === 0) {
       // Collect the beacon
       beacon.collected = true;
       collectedCount++;

@@ -17,16 +17,13 @@ export function createPlayer(position: { x: number; y: number; z: number }) {
   mesh.position.y = -0.8;
   container.userData.rig = rig;
 
-  // Soft cool key from the visor side + warm rim from behind, so the suit
-  // reads in silhouette even on the planet's night side.
-  const visorLight = new THREE.PointLight(0x44aaff, 1.2, 6);
+  // Soft cool key from the visor side, so the suit reads on the planet's
+  // night side. (Every point light is paid for by every lit pixel on
+  // screen, so the scene keeps three: this, the jetpack, the live relay.)
+  const visorLight = new THREE.PointLight(0x44aaff, 1.3, 6);
   visorLight.position.set(0, 1.5, -0.5);
   visorLight.castShadow = false;
   mesh.add(visorLight);
-
-  const backLight = new THREE.PointLight(0xffaa44, 0.6, 4);
-  backLight.position.set(0, 1, 0.5);
-  mesh.add(backLight);
 
   container.add(mesh);
   renderer.scene.add(container);

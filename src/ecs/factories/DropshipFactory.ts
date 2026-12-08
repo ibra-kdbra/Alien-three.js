@@ -10,17 +10,28 @@ import RAPIER from "@dimforge/rapier3d-compat";
 /**
  * Creates the Sci-Fi Landing Pad and the procedurally constructed Dropship at the North Pole.
  */
+/** The deck stands this far above the mesa: a platform you step up onto. */
+export const PAD_DECK = 0.45;
+const PAD_RADIUS = 8.0;
+const PAD_FOOT = 9.6; // the skirt's radius where it meets the ground
+
 export function createLandingZone(planetRadius: number) {
   const spawnDir = new THREE.Vector3(0, 1, 0); // North Pole
   const height = getPlanetHeight(spawnDir, planetRadius);
-  // Sink the pad slightly so its edge beds into the terrain undulation
-  const position = spawnDir.clone().multiplyScalar(height - 0.3);
+  // The group's origin is the ground at the pad's centre. The old pad sat
+  // 5 cm BELOW the terrain there, so the ground showed through the middle
+  // of the deck and the player walked on dirt, not on the pad.
+  const position = spawnDir.clone().multiplyScalar(height);
 
   const padGroup = new THREE.Group();
   padGroup.position.copy(position);
 
-  // 1. Landing Pad Cylinder Mesh — deck plating on top, plain rim sides
-  const padGeo = new THREE.CylinderGeometry(8.0, 8.5, 0.5, 32);
+  // 1. A raised deck on a sloped skirt that beds into the ground: the
+  // planet curves away under a flat pad, so the skirt reaches 0.45 m below
+  // the ground to meet it all round (the edge drops ~16 cm over 8 m).
+  const skirtH = PAD_DECK + 0.45;
+  const padGeo = new THREE.CylinderGeometry(PAD_RADIUS, PAD_FOOT, skirtH, 48);
+  padGeo.translate(0, PAD_DECK - skirtH / 2, 0);
   const deck = deckTexture();
   const padTopMat = new THREE.MeshStandardMaterial({
     map: deck.map,
@@ -49,7 +60,7 @@ export function createLandingZone(planetRadius: number) {
   });
   const ring = new THREE.Mesh(ringGeo, ringMat);
   ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.26;
+  ring.position.y = PAD_DECK + 0.01;
   padGroup.add(ring);
 
   // Landing lights around the pad rim — emissive only (no PointLights), so
@@ -59,13 +70,13 @@ export function createLandingZone(planetRadius: number) {
   for (let i = 0; i < 8; i++) {
     const angle = (i / 8) * Math.PI * 2;
     const lamp = new THREE.Mesh(lampGeo, lampMat);
-    lamp.position.set(Math.cos(angle) * 7.4, 0.32, Math.sin(angle) * 7.4);
+    lamp.position.set(Math.cos(angle) * 7.4, PAD_DECK + 0.07, Math.sin(angle) * 7.4);
     padGroup.add(lamp);
   }
 
   // 2. Procedural Dropship Model Group
   const shipGroup = new THREE.Group();
-  shipGroup.position.y = 0.25; // Sits on top of the landing pad
+  shipGroup.position.y = PAD_DECK; // stands on the deck
 
   // Cabin — riveted hull plating
   const hull = hullTexture();
@@ -148,24 +159,15 @@ export function createLandingZone(planetRadius: number) {
   rightNozzle.position.x = 2.0;
   shipGroup.add(rightNozzle);
 
-  // Glowing Point Lights for engine exhaust (initially off)
-  const leftLight = new THREE.PointLight(0x00ffcc, 0, 10);
-  leftLight.position.set(-2.0, 0.8, -3.5);
-  shipGroup.add(leftLight);
-
-  const rightLight = leftLight.clone();
-  rightLight.position.x = 2.0;
-  shipGroup.add(rightLight);
-
   padGroup.add(shipGroup);
   renderer.scene.add(padGroup);
 
   // Store references in userData for animation / activation checks
+  // (The engines glow through the nozzle material: point lights here cost
+  // every lit pixel on screen, even switched off.)
   shipGroup.userData = {
     leftNozzle,
     rightNozzle,
-    leftLight,
-    rightLight,
   };
 
   // 3. Fixed physical collider for the landing pad
@@ -176,15 +178,15 @@ export function createLandingZone(planetRadius: number) {
   );
   const rigidBody = physicsManager.world.createRigidBody(rigidBodyDesc);
 
-  const padIndices = new Uint32Array(padMesh.geometry.getIndex()!.array);
-  const padVertices = new Float32Array(padMesh.geometry.getAttribute("position").array);
-  const colliderDesc = RAPIER.ColliderDesc.trimesh(padVertices, padIndices);
-  physicsManager.world.createCollider(colliderDesc, rigidBody);
+  // A solid convex frustum, exactly the visible deck and skirt (a
+  // trimesh is hollow: the KCC could catch on its inside edges)
+  const padHull = RAPIER.ColliderDesc.convexHull(new Float32Array(padGeo.getAttribute("position").array));
+  if (padHull) physicsManager.world.createCollider(padHull, rigidBody);
 
   // Solid hull for the ship itself — without these the player wades straight
   // through the cabin. (Static; by the time the launch animation moves the
   // visual ship, the player has boarded and the run is over.)
-  const shipY = 0.25; // shipGroup offset above the pad
+  const shipY = PAD_DECK; // shipGroup offset above the pad origin
   physicsManager.world.createCollider(
     RAPIER.ColliderDesc.cuboid(1.5, 1.0, 2.5).setTranslation(0, shipY + 1.0, 0),
     rigidBody,

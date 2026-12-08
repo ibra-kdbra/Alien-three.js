@@ -27,3 +27,13 @@ class GameState {
 }
 
 export const gameState = new GameState();
+
+/**
+ * End the run, once. Several things can empty the suit in the same tick (a
+ * slam and a drain); each used to announce its own game over, and the
+ * second one landed after the run had already ended.
+ */
+export function endRun(reason: string) {
+  if (gameState.phase !== "playing") return;
+  events.emit("game:over", reason);
+}

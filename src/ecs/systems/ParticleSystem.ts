@@ -33,6 +33,49 @@ let burstLifetimes: Float32Array;
 const BURST_COUNT = 180;
 let burstIndex = 0;
 
+// Shot impacts: sparks off whatever the cutter hits (additive, bright)
+let sparkParticles: THREE.Points | null = null;
+let sparkPositions: Float32Array;
+let sparkVelocities: Float32Array;
+let sparkLifetimes: Float32Array;
+let sparkColors: Float32Array;
+const SPARK_COUNT = 160;
+let sparkIndex = 0;
+const _sCol = new THREE.Color();
+const _sUp = new THREE.Vector3();
+const _sDir = new THREE.Vector3();
+
+/**
+ * Sparks where a shot lands: a hot spray back toward the shooter and up,
+ * tinted by what was hit (crystal glows its own colour; rock is ember).
+ */
+export function spawnImpact(at: THREE.Vector3, back: THREE.Vector3, color: number, count = 10, speed = 6) {
+  if (!sparkParticles) return;
+  _sCol.setHex(color);
+  _sUp.copy(at).normalize();
+  for (let i = 0; i < count; i++) {
+    const idx = sparkIndex;
+    sparkIndex = (sparkIndex + 1) % SPARK_COUNT;
+    _sDir
+      .set(Math.random() * 2 - 1, Math.random() * 2 - 1, Math.random() * 2 - 1)
+      .multiplyScalar(0.8)
+      .addScaledVector(back, 0.9)
+      .addScaledVector(_sUp, 0.6)
+      .normalize()
+      .multiplyScalar(speed * (0.35 + Math.random() * 0.75));
+    sparkPositions[idx * 3] = at.x;
+    sparkPositions[idx * 3 + 1] = at.y;
+    sparkPositions[idx * 3 + 2] = at.z;
+    sparkVelocities[idx * 3] = _sDir.x;
+    sparkVelocities[idx * 3 + 1] = _sDir.y;
+    sparkVelocities[idx * 3 + 2] = _sDir.z;
+    sparkColors[idx * 3] = _sCol.r;
+    sparkColors[idx * 3 + 1] = _sCol.g;
+    sparkColors[idx * 3 + 2] = _sCol.b;
+    sparkLifetimes[idx] = 0.6 + Math.random() * 0.4;
+  }
+}
+
 const _bNormal = new THREE.Vector3();
 const _bFeet = new THREE.Vector3();
 const _bTangentA = new THREE.Vector3();
@@ -237,6 +280,50 @@ export function initParticleSystem() {
   burstParticles.frustumCulled = false;
   renderer.scene.add(burstParticles);
 
+  // 4. Shot impact sparks
+  const sparkGeometry = new THREE.BufferGeometry();
+  sparkPositions = new Float32Array(SPARK_COUNT * 3);
+  sparkVelocities = new Float32Array(SPARK_COUNT * 3);
+  sparkLifetimes = new Float32Array(SPARK_COUNT);
+  sparkColors = new Float32Array(SPARK_COUNT * 3);
+  sparkGeometry.setAttribute("position", new THREE.BufferAttribute(sparkPositions, 3));
+  sparkGeometry.setAttribute("lifetime", new THREE.BufferAttribute(sparkLifetimes, 1));
+  sparkGeometry.setAttribute("tint", new THREE.BufferAttribute(sparkColors, 3));
+  const sparkMaterial = new THREE.ShaderMaterial({
+    vertexShader: `
+      attribute float lifetime;
+      attribute vec3 tint;
+      varying float vLife;
+      varying vec3 vTint;
+      void main() {
+        vLife = lifetime;
+        vTint = tint;
+        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        gl_PointSize = clamp((2.0 + 5.0 * lifetime) * (60.0 / -mvPosition.z), 1.0, 14.0);
+        gl_Position = projectionMatrix * mvPosition;
+      }
+    `,
+    fragmentShader: `
+      varying float vLife;
+      varying vec3 vTint;
+      void main() {
+        if (vLife <= 0.0) discard;
+        float d = length(gl_PointCoord - vec2(0.5));
+        if (d > 0.5) discard;
+        float core = smoothstep(0.5, 0.0, d);
+        // White-hot when fresh, cooling to its tint
+        vec3 c = mix(vTint, vec3(1.0), clamp(vLife - 0.55, 0.0, 1.0)) * 2.4;
+        gl_FragColor = vec4(c * core * vLife, 1.0);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  sparkParticles = new THREE.Points(sparkGeometry, sparkMaterial);
+  sparkParticles.frustumCulled = false;
+  renderer.scene.add(sparkParticles);
+
   // Feel events → dust
   events.on("player:land", (impactSpeed) => {
     spawnGroundBurst(
@@ -382,4 +469,32 @@ export function updateParticleSystem(delta: number, elapsed: number) {
     posAttr.needsUpdate = true;
     lifeAttr.needsUpdate = true;
   }
+
+  // --- 4. Sparks: fly, fall toward the planet, cool ---
+  if (sparkParticles) {
+    let any = false;
+    for (let i = 0; i < SPARK_COUNT; i++) {
+      if (sparkLifetimes[i] <= 0) continue;
+      any = true;
+      sparkLifetimes[i] = Math.max(0, sparkLifetimes[i] - 2.6 * delta);
+      const px = sparkPositions[i * 3];
+      const py = sparkPositions[i * 3 + 1];
+      const pz = sparkPositions[i * 3 + 2];
+      const inv = 1 / Math.hypot(px, py, pz);
+      const g = 14 * delta;
+      sparkVelocities[i * 3] -= px * inv * g;
+      sparkVelocities[i * 3 + 1] -= py * inv * g;
+      sparkVelocities[i * 3 + 2] -= pz * inv * g;
+      sparkPositions[i * 3] += sparkVelocities[i * 3] * delta;
+      sparkPositions[i * 3 + 1] += sparkVelocities[i * 3 + 1] * delta;
+      sparkPositions[i * 3 + 2] += sparkVelocities[i * 3 + 2] * delta;
+    }
+    if (any || sparkDirty) {
+      sparkDirty = any;
+      sparkParticles.geometry.getAttribute("position").needsUpdate = true;
+      sparkParticles.geometry.getAttribute("lifetime").needsUpdate = true;
+      sparkParticles.geometry.getAttribute("tint").needsUpdate = true;
+    }
+  }
 }
+let sparkDirty = false;

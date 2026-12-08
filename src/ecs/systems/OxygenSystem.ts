@@ -2,7 +2,7 @@ import { queries } from "../World";
 import { missionState, refugeRadius } from "../../managers/MissionManager";
 import { events } from "../../utils/EventBus";
 import { audioManager } from "../../managers/AudioManager";
-import { gameState } from "../../core/GameState";
+import { gameState, endRun } from "../../core/GameState";
 import { damageMultiplier } from "../../core/GameSettings";
 import { reportLoss, reportRate } from "../../core/OxygenTelemetry";
 
@@ -109,7 +109,7 @@ export function updateOxygenSystem(delta: number) {
     // Game over — gameState flips to "gameover" via this event, which
     // stops this system from ticking again.
     if (o2 <= 0) {
-      events.emit("game:over", "OXYGEN DEPLETED");
+      endRun("OXYGEN DEPLETED");
     }
   }
 }

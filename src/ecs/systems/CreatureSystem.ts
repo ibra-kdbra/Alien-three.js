@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { world, queries } from "../World";
 import { renderer } from "../../core/Renderer";
 import { events } from "../../utils/EventBus";
-import { gameState } from "../../core/GameState";
+import { gameState, endRun } from "../../core/GameState";
 import { audioManager } from "../../managers/AudioManager";
 import { getPlanetHeight } from "../factories/PlanetFactory";
 import { shelfLift } from "../factories/SiteFactory";
@@ -18,6 +18,8 @@ import {
   RETREAT_TIME,
 } from "./WaveDirector";
 import type { Entity } from "../components";
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { groundRadius, walkToward, lungeStep, settleCreatures, segmentHitsWorld } from "./CreaturePhysics";
 
 /**
  * Storm-spawn: crystalline creatures the planet vents when a relay node
@@ -41,6 +43,29 @@ const TELEGRAPH_TIME = 0.45; // wind-up — the player's dodge window
 const LUNGE_TIME = 0.45;
 const BURROW_TIME = 0.9; // rise-from-ground intro
 const DIE_TIME = 0.45;
+const SCALE_POSED = new Set(["hunt", "telegraph", "windup", "retreat", "dying"]);
+const WALKERS = new Set(["skitter", "spitter", "brute", "mite"]);
+const STUCK_LIMIT = 2.5; // seconds without progress before it goes under
+
+/** Sink a creature and bring it up again 7–11 m from the player. */
+function revent(entity: Entity, playerPos: THREE.Vector3) {
+  const c = entity.creature!;
+  const group = entity.object3d as THREE.Group;
+  const dir = scatter(playerPos, 7 + rand() * 4);
+  const base = group.userData.baseScale ?? 1;
+  surfacePlace(group, dir, 0.9 * base);
+  group.quaternion.setFromUnitVectors(UP, dir);
+  group.scale.setScalar(base);
+  group.userData.detour = 0;
+  group.userData.prevPos = undefined;
+  group.userData.facing = undefined;
+  c.state = "burrow";
+  c.stateTime = 0;
+  c.stuckFor = 0;
+  c.token = false;
+}
+const FLINCH_TIME = 0.12; // a hit shoves a creature back...
+const FLINCH_SPEED = 3.0; // ...this fast (~0.35 m)
 const DRAIN_RANGE = 1.7; // suit drain radius while hunting/lunging
 const DRAIN_RATE = 7.0; // O₂ per second on contact
 const MAX_ALIVE = 12;
@@ -158,6 +183,42 @@ function addShardRing(
 }
 
 type Kind = "skitter" | "spitter" | "brute" | "stalker" | "burrower" | "mite" | "warden" | "pillar";
+
+/**
+ * Bake a body's static parts (the shard rings, the column, the root
+ * collar) into one mesh per material. A skitter was ~19 separate meshes,
+ * so a wave of twelve cost ~230 draw calls before the world was drawn;
+ * merged it is four. Shapes are deterministic per kind, so the merged
+ * geometry is built once and shared.
+ */
+const mergedBodies = new Map<string, THREE.BufferGeometry>();
+function mergeBody(group: THREE.Group, kind: Kind, shardMat: THREE.Material, rootMat: THREE.Material) {
+  for (const [mat, tag] of [[shardMat, "shard"], [rootMat, "root"]] as const) {
+    const parts = group.children.filter(
+      (c): c is THREE.Mesh => c instanceof THREE.Mesh && c.material === mat,
+    );
+    if (parts.length < 2) continue;
+    const key = `${kind}:${tag}`;
+    let geo = mergedBodies.get(key);
+    if (!geo) {
+      geo = mergeGeometries(
+        parts.map((m) => {
+          m.updateMatrix();
+          const g = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
+          for (const name of Object.keys(g.attributes)) if (name !== "position" && name !== "normal" && name !== "uv") g.deleteAttribute(name);
+          return g;
+        }),
+      );
+      mergedBodies.set(key, geo);
+    }
+    for (const m of parts) group.remove(m);
+    const merged = new THREE.Mesh(geo, mat);
+    // The crystals throw a shadow: without one they read as stuck on the
+    // ground instead of standing on it
+    merged.castShadow = tag === "shard";
+    group.add(merged);
+  }
+}
 
 function buildBody(kind: Kind): THREE.Group {
   if (!shardGeo) shardGeo = new THREE.ConeGeometry(0.16, 0.85, 5);
@@ -319,10 +380,17 @@ function buildBody(kind: Kind): THREE.Group {
   group.userData.coreMat = coreMat;
   group.userData.shardMat = shardMat;
   group.userData.emissive = emissive;
+  mergeBody(group, kind, shardMat, rootMat);
   // The state machine animates scale relative to this (brutes are 2.6x)
   group.userData.baseScale = warden ? WARDEN_SCALE : brute ? BRUTE_SCALE : mite ? 0.45 : 1;
 
   return group;
+}
+
+/** One body of every kind, for the shader prewarm (src/core/Prewarm.ts). */
+export function prewarmBodies(): THREE.Object3D[] {
+  const kinds: Kind[] = ["skitter", "spitter", "brute", "stalker", "burrower", "mite", "warden", "pillar"];
+  return kinds.map((k) => buildBody(k));
 }
 
 /** The Scar's guardian — one brute, venting right at the final relay. */
@@ -450,6 +518,9 @@ function hideSlamRing() {
 }
 
 const _zAxis = new THREE.Vector3(0, 0, 1);
+const _euler = new THREE.Euler();
+const _tilt = new THREE.Quaternion();
+const _boltFrom = new THREE.Vector3();
 const _goalDir = new THREE.Vector3();
 const _stepAxis = new THREE.Vector3();
 const _stepQuat = new THREE.Quaternion();
@@ -458,7 +529,16 @@ const _stepQuat = new THREE.Quaternion();
  * Turn the surface direction `dir` toward `goal` by at most `maxArc`
  * radians along the great circle, stopping `stopArc` short.
  */
+// The creature being updated: its moves go through the physical world
+let current: Entity | null = null;
+
 function stepToward(dir: THREE.Vector3, goal: THREE.Vector3, maxArc: number, stopArc = 0.4 / PLANET_RADIUS) {
+  if (current?.creature && current.creature.state !== "tunnel") {
+    // On the surface: walls and steps apply, and it goes round them
+    const side = current.creature.phase > Math.PI ? 1 : -1;
+    walkToward(current, dir, goal, maxArc * PLANET_RADIUS, stopArc * PLANET_RADIUS, side);
+    return;
+  }
   const total = dir.angleTo(goal);
   if (total <= stopArc) return;
   _stepAxis.crossVectors(dir, goal);
@@ -469,9 +549,8 @@ function stepToward(dir: THREE.Vector3, goal: THREE.Vector3, maxArc: number, sto
 }
 
 function surfacePlace(group: THREE.Group, dir: THREE.Vector3, sink = 0) {
-  const g = getPlanetHeight(dir, PLANET_RADIUS);
-  // Shelves raise the ground: creatures climb the columns
-  group.position.copy(dir).multiplyScalar(g + shelfLift(dir, g) - sink);
+  // Whatever is really underfoot: terrain, the pad, a rock, a shelf deck
+  group.position.copy(dir).multiplyScalar(groundRadius(dir) - sink);
 }
 
 export function aliveCreatureCount(): number {
@@ -852,7 +931,7 @@ function burrowerTell(c: NonNullable<Entity["creature"]>, group: THREE.Group, el
     const up = playerPos.clone().normalize().multiplyScalar(BURROWER_THROW);
     pc.velocity = { x: pc.velocity.x + up.x, y: pc.velocity.y + up.y, z: pc.velocity.z + up.z };
     pc.grounded = false;
-    if (pc.oxygen <= 0) events.emit("game:over", "TAKEN FROM BELOW");
+    if (pc.oxygen <= 0) endRun("TAKEN FROM BELOW");
   }
   c.state = "exposed";
   c.stateTime = 0;
@@ -924,11 +1003,17 @@ events.on("scanner:ping", () => {
   }
 });
 
-export function damageCreature(entity: Entity, amount: number, force = false): boolean {
+export function damageCreature(entity: Entity, amount: number, force = false, push?: THREE.Vector3): boolean {
   const c = entity.creature;
   if (!c || c.state === "dying") return false;
   c.hitFlash = 0.12;
   c.engaged = true;
+  if (entity.object3d) entity.object3d.userData.punch = 1;
+  // The cutter shoves the small ones back a step: hits you can see land
+  if (push && !heavy(c.kind) && c.kind !== "pillar" && c.state !== "tunnel") {
+    c.flinch = FLINCH_TIME;
+    c.flinchDir = { x: push.x, y: push.y, z: push.z };
+  }
   if (c.shielded && !force) return false; // the pillars hold its shield up
   if (c.state === "tunnel" && !force) return false; // under the ground
   c.hp -= amount;
@@ -1022,6 +1107,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
 
   for (const entity of [...queries.creatures.entities]) {
     const { creature: c, object3d: group } = entity;
+    current = entity;
     c.stateTime += dt;
     c.hitFlash = Math.max(0, c.hitFlash - dt);
 
@@ -1034,6 +1120,13 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
     if (ud.shardMat) {
       ud.shardMat.emissive.setHex(c.hitFlash > 0 ? 0xffffff : (ud.emissive ?? 0x7733cc));
       ud.shardMat.emissiveIntensity = c.hitFlash > 0 ? 2.2 : 0.25;
+    }
+
+    // Knocked back by the last hit
+    if (c.flinch && c.flinch > 0 && c.flinchDir && c.state !== "dying") {
+      c.flinch = Math.max(0, c.flinch - dt);
+      _fwd.set(c.flinchDir.x, c.flinchDir.y, c.flinchDir.z).projectOnPlane(_v2.copy(group.position).normalize());
+      if (_fwd.lengthSq() > 1e-6) lungeStep(entity, group.position, _fwd.normalize().multiplyScalar(FLINCH_SPEED * dt));
     }
 
     _dir.copy(group.position).normalize();
@@ -1217,10 +1310,9 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           showSlamRing(group.position.clone().addScaledVector(_fwd, SLAM_LUNGE_DIST), 1, slamRadius(c.kind));
         }
         if (c.lungeDir) {
-          group.position.addScaledVector(
-            _fwd.set(c.lungeDir.x, c.lungeDir.y, c.lungeDir.z),
-            lungeSpeed * dt,
-          );
+          _fwd.set(c.lungeDir.x, c.lungeDir.y, c.lungeDir.z).multiplyScalar(lungeSpeed * dt);
+          // A lunge into rock stops at the rock
+          if (!lungeStep(entity, group.position, _fwd)) c.lungeDir = undefined;
           // Keep clamped to the surface
           _dir.copy(group.position).normalize();
           surfacePlace(group as THREE.Group, _dir);
@@ -1243,7 +1335,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
             events.emit("o2:delta", pc.oxygen - before);
             damageFeedback(slamDamage, group.position, true);
             if (pc.oxygen <= 0)
-              events.emit("game:over", c.kind === "warden" ? "THE WARDEN CRUSHED YOU" : "CRUSHED BY THE SCAR'S GUARDIAN");
+              endRun(c.kind === "warden" ? "THE WARDEN CRUSHED YOU" : "CRUSHED BY THE SCAR'S GUARDIAN");
           }
           if (c.kind === "stalker") {
             if (playing && distToPlayer < STALKER_HIT_RADIUS) {
@@ -1254,7 +1346,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
               reportLoss("stalker", before - pc.oxygen);
               events.emit("o2:delta", pc.oxygen - before);
               damageFeedback(STALKER_STRIKE, group.position, true);
-              if (pc.oxygen <= 0) events.emit("game:over", "TAKEN BY A STALKER IN THE STORM");
+              if (pc.oxygen <= 0) endRun("TAKEN BY A STALKER IN THE STORM");
             }
             // Strike and fade: back off into the storm before the next one
             c.state = "retreat";
@@ -1310,7 +1402,17 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         _basisRight.crossVectors(_dir, _fwd).normalize();
         _matrix.makeBasis(_basisRight, _dir, _fwd.negate());
         _quat.setFromRotationMatrix(_matrix);
-        group.quaternion.slerp(_quat, 1 - Math.exp(-10 * dt));
+        const facing = (ud.facing ??= group.quaternion.clone()) as THREE.Quaternion;
+        facing.slerp(_quat, 1 - Math.exp(-10 * dt));
+        // Gait: lean into the run and sway with each stride, so they
+        // scuttle instead of sliding across the ground like pucks
+        let speed = 0;
+        if (ud.prevPos) speed = _v2.copy(group.position).sub(ud.prevPos).projectOnPlane(_dir).length() / dt;
+        const gait = (ud.gait = THREE.MathUtils.lerp(ud.gait ?? 0, Math.min(1, speed / 5), 1 - Math.exp(-8 * dt)));
+        const heavyBody = heavy(c.kind) || c.kind === "pillar";
+        const sway = Math.sin(elapsed * (heavyBody ? 5 : 15) + c.phase) * (heavyBody ? 0.05 : 0.11) * gait;
+        _euler.set(-0.2 * gait, 0, sway);
+        group.quaternion.copy(facing).multiply(_tilt.setFromEuler(_euler));
       }
       // Telegraph crouch (relative to the kind's base scale)
       const base = ud.baseScale ?? 1;
@@ -1322,6 +1424,33 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         group.scale.setScalar(base);
       }
     }
+    // Hit punch: a quick swell that settles, on top of whatever pose (the
+    // states that don't pose the scale each tick start from the base)
+    if (ud.punch > 0.01 && c.kind !== "burrower") {
+      const posed = SCALE_POSED.has(c.state);
+      if (!posed) group.scale.setScalar(ud.baseScale ?? 1);
+      group.scale.multiplyScalar(1 + 0.14 * ud.punch);
+      ud.punch *= Math.exp(-dt / 0.05);
+      if (ud.punch <= 0.01 && !posed) group.scale.setScalar(ud.baseScale ?? 1);
+    }
+
+    // Wedged: it wants to get somewhere and the rock won't let it. A
+    // crystal creature can go under: it sinks and vents again near the
+    // player. (A wave whose last creature was stuck never ended, and the
+    // relay it guarded never came online.)
+    if ((c.state === "hunt" || c.state === "retreat") && c.goal && WALKERS.has(c.kind)) {
+      _v2.set(c.goal.x, c.goal.y, c.goal.z);
+      const wants = _v2.distanceTo(group.position) > 2.5;
+      let moved = c.speed * dt;
+      if (ud.prevPos) {
+        _fwd.copy(group.position).sub(ud.prevPos);
+        moved = _fwd.projectOnPlane(_dir).length();
+      }
+      if (wants && moved < c.speed * dt * 0.25) c.stuckFor = (c.stuckFor ?? 0) + dt;
+      else c.stuckFor = Math.max(0, (c.stuckFor ?? 0) - dt * 2);
+      if (c.stuckFor > STUCK_LIMIT) revent(entity, playerPos);
+    }
+    (ud.prevPos ??= new THREE.Vector3()).copy(group.position);
 
     if (c.kind === "stalker") stalkerVisibility(c, ud, dt, elapsed);
 
@@ -1344,25 +1473,33 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       reportLoss("contact", before - pc.oxygen);
       damageFeedback(rate * dt, group.position);
       if (pc.oxygen <= 0) {
-        events.emit("game:over", "SUIT BREACHED BY STORM-SPAWN");
+        endRun("SUIT BREACHED BY STORM-SPAWN");
       }
     }
   }
+
+  current = null;
+  // Spread out, keep out of the player, and move the bodies to match
+  settleCreatures(playing ? playerPos : null, (e) => {
+    _dir.copy(e.object3d!.position).normalize();
+    surfacePlace(e.object3d as THREE.Group, _dir);
+  });
 
   // --- Bolts: integrate, collide with player or ground, expire ---
   for (let i = bolts.length - 1; i >= 0; i--) {
     const b = bolts[i];
     b.life -= dt;
+    _boltFrom.copy(b.mesh.position);
     b.mesh.position.addScaledVector(b.vel, dt);
 
     if (b.life <= 0) {
       removeBolt(i);
       continue;
     }
-    // Ground impact (spherical surface)
+    // Ground and anything built on it: a rock or the pad stops a bolt
     _dir.copy(b.mesh.position).normalize();
     const groundR = getPlanetHeight(_dir, PLANET_RADIUS);
-    if (b.mesh.position.length() <= groundR + 0.15) {
+    if (b.mesh.position.length() <= groundR + 0.15 || segmentHitsWorld(_boltFrom, b.mesh.position)) {
       removeBolt(i);
       continue;
     }
@@ -1376,7 +1513,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       events.emit("o2:delta", pc.oxygen - before);
       damageFeedback(BOLT_DAMAGE, b.from, true);
       if (pc.oxygen <= 0) {
-        events.emit("game:over", "SUIT BREACHED BY STORM-SPAWN");
+        endRun("SUIT BREACHED BY STORM-SPAWN");
       }
       removeBolt(i);
     }

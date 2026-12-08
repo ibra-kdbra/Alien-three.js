@@ -93,7 +93,10 @@ class PauseMenu {
   }
 
   private canPause(): boolean {
-    return this.started && gameState.isPlaying && !pauseState.deploy;
+    // Not over a decision: the choice panel frees the pointer to be
+    // clicked, and the menu used to read that as Esc and open behind it
+    // (the world then stayed paused under the menu after the answer)
+    return this.started && gameState.isPlaying && !pauseState.deploy && !pauseState.choice;
   }
 
   public open(mode: "game" | "title") {

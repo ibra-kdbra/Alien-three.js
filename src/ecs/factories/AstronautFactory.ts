@@ -20,6 +20,8 @@ export interface AstronautState {
   isAiming: boolean;
   /** Moving against the (camera-locked) facing while aiming. */
   backpedaling?: boolean;
+  /** A shot left the cutter in the last moment (recoil clip). */
+  firing?: boolean;
 }
 
 export interface AstronautRig {

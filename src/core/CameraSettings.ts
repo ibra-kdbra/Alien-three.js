@@ -24,8 +24,10 @@ export const CAMERA_DEFAULTS: CameraSettingsData = {
   sensitivity: 1.0,
   invertY: false,
   fov: 72,
-  distance: 5.5,
-  smoothing: 0.35,
+  distance: 4.6,
+  // Raw 1:1 look by default: the old 0.35 took 9 frames (150 ms) to finish
+  // a flick, which read as input lag on every turn and every aim correction
+  smoothing: 0,
   shake: true,
   bob: true,
 };
@@ -37,12 +39,22 @@ export const CAMERA_LIMITS = {
   smoothing: { min: 0, max: 1, step: 0.05 },
 } as const;
 
-const STORAGE_KEY = "astra.camera.v1";
+const STORAGE_KEY = "astra.camera.v2";
+const LEGACY_KEY = "astra.camera.v1";
 
 function load(): CameraSettingsData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return { ...CAMERA_DEFAULTS, ...JSON.parse(raw) };
+    // v1 settings carry over, except values left at the old defaults
+    // (smoothed look, the long boom), which move to the new ones
+    const legacy = localStorage.getItem(LEGACY_KEY);
+    if (legacy) {
+      const old = JSON.parse(legacy) as Partial<CameraSettingsData>;
+      if (old.smoothing === 0.35) delete old.smoothing;
+      if (old.distance === 5.5) delete old.distance;
+      return { ...CAMERA_DEFAULTS, ...old };
+    }
   } catch {
     // Corrupt/blocked storage falls back to defaults.
   }

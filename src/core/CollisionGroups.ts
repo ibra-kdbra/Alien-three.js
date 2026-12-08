@@ -8,6 +8,11 @@
 export const GROUP_WORLD = 0x0001; // terrain, rocks, structures (default)
 export const GROUP_PLAYER = 0x0002; // the kinematic player capsule
 export const GROUP_DEBRIS = 0x0004; // pooled dynamic chunks (visual-only)
+export const GROUP_CREATURE = 0x0008; // creature bodies: shot, and solid to the player
+export const GROUP_HITBOX = 0x0010; // creatures that can be shot but don't block (mites)
+
+/** Everything a character or a camera treats as a wall: no debris, no creatures. */
+export const STATIC_ONLY = 0xffff & ~GROUP_DEBRIS & ~GROUP_CREATURE & ~GROUP_HITBOX;
 
 export const ALL_GROUPS = 0xffff;
 

@@ -6,12 +6,7 @@ import { renderer } from "../../core/Renderer";
 import { physicsManager } from "../../managers/PhysicsManager";
 import { events } from "../../utils/EventBus";
 import { cameraSettings, saveCameraSettings, CAMERA_LIMITS } from "../../core/CameraSettings";
-import { gameState } from "../../core/GameState";
-import {
-  ALL_GROUPS,
-  GROUP_DEBRIS,
-  interactionGroups,
-} from "../../core/CollisionGroups";
+import { ALL_GROUPS, STATIC_ONLY, interactionGroups } from "../../core/CollisionGroups";
 
 /**
  * Third-person spherical camera rig, v2.
@@ -41,16 +36,18 @@ const _camWorld = new THREE.Vector3();
 const _rayOrigin = new THREE.Vector3();
 const _rayDir = new THREE.Vector3();
 const _lookAt = new THREE.Vector3();
-const _lead = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const IDENTITY_ROT = { x: 0, y: 0, z: 0, w: 1 };
 
 const HEAD_HEIGHT = 1.8;
 const BASE_SENSITIVITY = 0.0022;
 
-// Focus mode: close over-the-shoulder framing.
+// Explore keeps the character a little left of centre, so the crosshair
+// sits over the world instead of on the back of the helmet. Focus (and
+// aiming) pulls in tight over the shoulder.
+const EXPLORE_SHOULDER = 0.45;
 const FOCUS_DIST = 2.7;
-const FOCUS_SHOULDER = 0.5;
+const FOCUS_SHOULDER = 0.6;
 const FOCUS_FOV_DELTA = -6;
 
 // Sphere-cast lens radius — keeps a real margin between camera and geometry.
@@ -87,10 +84,9 @@ events.on("player:land", (impactSpeed) => {
   dipVel -= THREE.MathUtils.clamp(impactSpeed * 0.03, 0.1, 0.5);
 });
 
-// Head bob (speed-driven), strafe lean, and weapon-fire kick.
+// Head bob (speed-driven) and weapon-fire kick.
 let bobPhase = 0;
 let bobAmp = 0;
-let leanRoll = 0;
 let kickPitch = 0;
 events.on("player:fired", () => {
   kickPitch = Math.min(kickPitch + 0.006, 0.03);
@@ -200,8 +196,8 @@ export function updateCameraSystem(delta: number) {
   let camFov = cameraSettings.fov + (isFocus ? FOCUS_FOV_DELTA : 0);
   smoothedShoulder = THREE.MathUtils.lerp(
     smoothedShoulder,
-    isFocus ? FOCUS_SHOULDER : 0,
-    1 - Math.exp(-8 * delta),
+    isFocus ? FOCUS_SHOULDER : EXPLORE_SHOULDER,
+    1 - Math.exp(-10 * delta),
   );
 
   // --- Speed FOV kick: sprinting and jetpacking widen the lens for a sense
@@ -257,9 +253,9 @@ export function updateCameraSystem(delta: number) {
       rayLen,
       true,
       RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-      // Ignore debris: a chunk rolling behind the player must not yank the
-      // boom in.
-      interactionGroups(ALL_GROUPS, ALL_GROUPS & ~GROUP_DEBRIS),
+      // Ignore debris and creatures: a chunk rolling or a skitter running
+      // behind the player must not yank the boom in.
+      interactionGroups(ALL_GROUPS, STATIC_ONLY),
       undefined,
       rigidBody,
     );
@@ -295,9 +291,9 @@ export function updateCameraSystem(delta: number) {
   let bobTarget = !bobbing
     ? 0
     : horizSpeed > 8
-      ? 0.055
+      ? 0.03
       : horizSpeed > 0.5
-        ? 0.035
+        ? 0.018
         : 0;
   // Aiming steadies the sway — full bob under the crosshair hurt tracking
   if (isAiming) bobTarget *= 0.35;
@@ -332,16 +328,11 @@ export function updateCameraSystem(delta: number) {
     playerControl.yaw += delta * 0.1;
   }
 
-  // --- Look target: head position, leading into the movement direction.
-  // The lead is zeroed while aiming — it shifts the whole view with strafe
-  // velocity, which dragged the crosshair off target while circling enemies.
+  // --- Look target: the head, straight down the boom. (A look-ahead into
+  // the movement direction used to drift the view off the mouse whenever
+  // the player moved: the crosshair stopped being where the hand put it.)
   _lookAt.set(smoothedShoulder + shakeX * 0.5, HEAD_HEIGHT + shakeY * 0.5, 0);
   cameraPivot.localToWorld(_lookAt);
-  if (!isAiming) {
-    _lead.copy(_horiz);
-    const leadLen = Math.min(_lead.length() * 0.06, 0.6);
-    if (leadLen > 0.001) _lookAt.addScaledVector(_lead.normalize(), leadLen);
-  }
 
   // lookAt() orients the roll axis toward camera.up, which defaults to world
   // +Y. On a spherical planet that inverts the view in the southern
@@ -349,15 +340,4 @@ export function updateCameraSystem(delta: number) {
   renderer.camera.up.copy(_normal);
   renderer.camera.lookAt(_lookAt);
 
-  // --- Strafe lean: a few hundredths of a radian of roll into lateral
-  // motion and fast pans. Applied about the view axis AFTER lookAt so it
-  // composes cleanly with the spherical up hint.
-  // Roll under an active crosshair reads as drift, so aiming levels it out.
-  const strafe = gameState.isPlaying ? inputManager.getDirection().x : 0;
-  const leanTarget =
-    cameraSettings.bob && !isAiming
-      ? -strafe * 0.03 - THREE.MathUtils.clamp(lookVelYaw, -8, 8) * 0.002
-      : 0;
-  leanRoll = THREE.MathUtils.lerp(leanRoll, leanTarget, 1 - Math.exp(-8 * delta));
-  if (Math.abs(leanRoll) > 0.0005) renderer.camera.rotateZ(leanRoll);
 }

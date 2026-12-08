@@ -594,6 +594,61 @@ class AudioManager {
     gain.connect(this.ctx.destination);
     osc.start(t);
     osc.stop(t + 0.12);
+
+    // A crack of noise and a low thump under the zap: weight, not a beep
+    const noise = this.getNoiseBuffer();
+    if (noise) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = noise;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.setValueAtTime(3200, t);
+      bp.Q.value = 0.8;
+      const ng = this.ctx.createGain();
+      ng.gain.setValueAtTime(0.12, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+      src.connect(bp);
+      bp.connect(ng);
+      ng.connect(this.ctx.destination);
+      src.start(t);
+      src.stop(t + 0.06);
+    }
+    const body = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    body.type = "sine";
+    body.frequency.setValueAtTime(140, t);
+    body.frequency.exponentialRampToValueAtTime(55, t + 0.08);
+    bg.gain.setValueAtTime(0.11, t);
+    bg.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+    body.connect(bg);
+    bg.connect(this.ctx.destination);
+    body.start(t);
+    body.stop(t + 0.1);
+  }
+
+  /** The cutter connecting: a glassy tick on crystal, a dull knock on rock. */
+  public playShotImpact(kind: "crystal" | "rock", killed = false) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const g = this.ctx.createGain();
+    if (kind === "crystal") {
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(killed ? 2600 : 2200, t);
+      osc.frequency.exponentialRampToValueAtTime(killed ? 900 : 1500, t + 0.06);
+      g.gain.setValueAtTime(killed ? 0.13 : 0.08, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    } else {
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(220, t);
+      osc.frequency.exponentialRampToValueAtTime(90, t + 0.05);
+      g.gain.setValueAtTime(0.05, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+    }
+    osc.connect(g);
+    g.connect(this.ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.1);
   }
 
   /** Low dissonant rumble-chirp when storm-spawn vent from the ground. */

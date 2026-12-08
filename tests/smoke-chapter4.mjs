@@ -136,7 +136,15 @@ await untilSim(onObjective, "broadcast branch", 6, "broadcast-hold");
 await untilSim(async () => window.__astra.getMission().stormActive, "the planet wakes", 6);
 log("BROADCAST: the planet wakes");
 await ev(() => window.__astra.setEvacRemaining(1));
-await waitFor(page, () => window.__astra.getPlayerState().phase === "won", "broadcast won", 120000);
+await waitFor(page, () => window.__astra.getPlayerState().phase === "won", "broadcast won", 120000).catch(async (e) => {
+  const st = await ev(() => {
+    const m = window.__astra.getMission();
+    const p = window.__astra.getPlayerState();
+    const open = [...document.querySelectorAll(".open, .visible")].map((el) => el.id).filter(Boolean);
+    return { phase: p.phase, o2: p.oxygen, objective: m.objectiveId, evac: m.evacRemaining, storm: m.stormActive, sim: m.stats.time, open, locked: !!document.pointerLockElement };
+  });
+  throw new Error(`${e.message}: ${JSON.stringify(st)}`);
+});
 await waitFor(page, () => !document.getElementById("btn-replay").disabled, "debrief", 60000);
 {
   const d = await ev(() => ({

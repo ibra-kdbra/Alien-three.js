@@ -8,7 +8,7 @@ import { physicsManager } from "../../managers/PhysicsManager";
 import { gameState } from "../../core/GameState";
 import { events } from "../../utils/EventBus";
 import { audioManager } from "../../managers/AudioManager";
-import { ALL_GROUPS, GROUP_DEBRIS, interactionGroups } from "../../core/CollisionGroups";
+import { ALL_GROUPS, STATIC_ONLY, interactionGroups } from "../../core/CollisionGroups";
 import { damageCreature, stunCreature } from "./CreatureSystem";
 import { tetherLanding } from "../factories/SiteFactory";
 
@@ -134,7 +134,7 @@ function fire(origin: THREE.Vector3, dir: THREE.Vector3): "creature" | "anchor" 
     RANGE + origin.distanceTo(me) + 1,
     true,
     RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-    interactionGroups(ALL_GROUPS, ALL_GROUPS & ~GROUP_DEBRIS),
+    interactionGroups(ALL_GROUPS, STATIC_ONLY),
     undefined,
     player.rigidBody,
   );

@@ -201,11 +201,12 @@ export function scatterPebbles(center: THREE.Vector3, count = 10) {
   for (let i = 0; i < count; i++) {
     const s = acquire();
     if (!s) return;
-    // Random tangent offset 3-14m from the center point
+    // Random tangent offset 10.5-18m from the center point: off the
+    // landing pad (its skirt reaches 9.6 m), never inside its collider
     _v.set(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1)
       .projectOnPlane(centerDir)
       .normalize()
-      .multiplyScalar(3 + rand() * 11);
+      .multiplyScalar(10.5 + rand() * 7.5);
     const dir = center.clone().add(_v).normalize();
     const h = getPlanetHeight(dir, 200); // planet radius (see main.ts PLANET_RADIUS)
     dir.multiplyScalar(h + 0.1);

@@ -55,6 +55,9 @@ export class Engine {
 
   private skybox: THREE.Mesh | null = null;
 
+  /** Skip drawing (the shader prewarm holds the frame while it compiles). */
+  public holdRender = false;
+
   // Rolling frame-time stats for the perf probe (window.__astra.getPerf()).
   public frameMs = 0;
   public frameMsMax = 0;
@@ -142,7 +145,7 @@ export class Engine {
     }
 
     debugManager.update();
-    renderer.render(delta);
+    if (!this.holdRender) renderer.render(delta);
   }
 
   private loop = () => {

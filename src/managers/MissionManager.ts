@@ -3,7 +3,7 @@ import { atmosphere } from "../core/Atmosphere";
 import { choiceUI } from "../ui/Choice";
 import { wind } from "../ecs/systems/WindSystem";
 import { events } from "../utils/EventBus";
-import { gameState } from "../core/GameState";
+import { gameState, endRun } from "../core/GameState";
 import { queries } from "../ecs/World";
 import { audioManager } from "./AudioManager";
 import { evacSecondsTotal, gameSettings } from "../core/GameSettings";
@@ -371,7 +371,8 @@ class MissionManager {
   /** Finish objective `i`: apply its outcome, save, move on. */
   private complete(i: number) {
     const { objective } = steps[i];
-    if (this.status[objective.id]) return;
+    // Nothing completes after the run ended (and nothing is checkpointed)
+    if (this.ended || this.status[objective.id]) return;
     this.status[objective.id] = "done";
     if (objective.onComplete) this.applyOutcome(objective.onComplete);
     this.syncState();
@@ -522,7 +523,7 @@ class MissionManager {
 
     if (missionState.evacRemaining <= 0) {
       missionState.evacActive = false;
-      events.emit("game:over", objective.failReason);
+      endRun(objective.failReason);
       this.log(objective.failLog);
       return true;
     }

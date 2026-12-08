@@ -14,6 +14,10 @@ import RAPIER from "@dimforge/rapier3d-compat";
  * Scar... Last node."). Its 300m beam rises out of the basin like a marker
  * over a grave.
  */
+/** The live relay's glow (BeaconSystem moves it to the current relay). */
+export const relayLight = new THREE.PointLight(0x00ffcc, 0, 25);
+relayLight.castShadow = false;
+
 export const BEACON_DIRECTIONS = [
   new THREE.Vector3(0.5, 0.4, 0.77).normalize(),
   new THREE.Vector3(0.6, -0.17, 0.78).normalize(), // Scar floor
@@ -91,11 +95,9 @@ function createBeacon(
   outerRing.position.y = 0.05;
   group.add(outerRing);
 
-  // Point light — beacon glow
-  const light = new THREE.PointLight(0x00ffcc, 8, 25);
-  light.position.y = 2.0;
-  light.castShadow = false;
-  group.add(light);
+  // The glow comes from one shared light that sits on the live relay
+  // (relayLight below): a light per relay was paid for on every pixel.
+  if (!relayLight.parent) renderer.scene.add(relayLight);
 
   // Vertical light beam. 300m tall: the horizon on a 200m-radius planet is
   // only ~27m away at eye height, and a beacon half the planet away needs a
@@ -140,7 +142,7 @@ function createBeacon(
     core,
     ring,
     outerRing,
-    light,
+    light: null,
     beam,
     beamCore,
     crystalMat,

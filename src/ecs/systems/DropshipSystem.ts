@@ -3,6 +3,7 @@ import { queries } from "../World";
 import { events } from "../../utils/EventBus";
 import { gameState } from "../../core/GameState";
 import { missionManager, missionState } from "../../managers/MissionManager";
+import { PAD_DECK } from "../factories/DropshipFactory";
 
 /**
  * Dropship extraction: while the chapter's evacuation runs, the pad powers
@@ -107,7 +108,7 @@ function animateLaunch(padGroup: THREE.Object3D, delta: number, elapsed: number)
   }
 
   // Slow, heavy rise that keeps accelerating — 2m at 2s, ~100m at 10s
-  shipGroup.position.y = 0.25 + 0.5 * t * t;
+  shipGroup.position.y = PAD_DECK + 0.5 * t * t;
 
   // Gentle sway and a slight nose-up as it climbs
   shipGroup.rotation.z = Math.sin(t * 1.7) * 0.02;
