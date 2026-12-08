@@ -7,6 +7,7 @@ import { getPlanetHeight, getPit } from "./PlanetFactory";
 import { basaltMaterial, boulderGeometry, boulderMaterial, crystalGeometry, crystalMaterial, deckMaterial, varyInstances } from "../../core/Surfaces";
 import { clone as skeletonClone } from "three/addons/utils/SkeletonUtils.js";
 import { assetManager } from "../../managers/AssetManager";
+import { fitHelmet } from "./Helmet";
 import { wind } from "../systems/WindSystem";
 import type { Chapter, Site } from "../../campaign/types";
 
@@ -915,6 +916,8 @@ function buildVasquez(site: Site) {
     // The source model is ~1.9 m tall facing +Z; the game faces -Z
     model.rotation.y = Math.PI;
     group.add(model);
+    // Her face, behind cracked glass, half grown over with crystal
+    fitHelmet(model, "vasquez");
     const idle = gltf.animations.find((a) => /Idle_Neutral/i.test(a.name)) ?? gltf.animations.find((a) => /Idle/i.test(a.name));
     if (idle) {
       vasquezMixer = new THREE.AnimationMixer(model);
@@ -925,20 +928,33 @@ function buildVasquez(site: Site) {
     body.position.y = 0.95;
     group.add(body);
   }
-  // Crystal breaking out of her shoulders and back
-  const quartz = new THREE.InstancedMesh(crystalGeometry(), crystalMaterial("vasquez", 0x1e1430, 0x8a5ad0, 0.25), 7);
-  const m4 = new THREE.Matrix4();
+  // Crystal breaking out of her shoulders and back: clusters of small
+  // shards growing out of the suit, not a few big blades (which read as
+  // wings at any distance)
   const spots: [number, number, number, number, number][] = [
-    [0.18, 1.45, -0.22, 0.5, 0.12],
-    [-0.16, 1.5, -0.2, 0.38, 0.1],
-    [0.0, 1.25, -0.3, 0.6, 0.14],
-    [0.26, 1.35, 0.0, 0.3, 0.08],
-    [-0.27, 1.32, -0.05, 0.34, 0.09],
-    [0.08, 0.95, -0.26, 0.28, 0.08],
-    [-0.1, 1.05, -0.28, 0.32, 0.08],
+    // position (x, y, z), length, girth
+    [0.2, 1.47, -0.16, 0.24, 0.07],
+    [0.15, 1.42, -0.22, 0.17, 0.05],
+    [0.25, 1.4, -0.08, 0.13, 0.045],
+    [0.12, 1.5, -0.12, 0.11, 0.035],
+    [-0.17, 1.48, -0.18, 0.2, 0.06],
+    [-0.22, 1.42, -0.1, 0.14, 0.045],
+    [-0.12, 1.44, -0.24, 0.12, 0.04],
+    [0.02, 1.3, -0.27, 0.28, 0.08],
+    [0.08, 1.22, -0.26, 0.16, 0.05],
+    [-0.06, 1.18, -0.26, 0.19, 0.055],
+    [0.05, 1.02, -0.24, 0.12, 0.04],
+    [-0.09, 1.07, -0.24, 0.1, 0.035],
   ];
+  const quartz = new THREE.InstancedMesh(crystalGeometry(), crystalMaterial("vasquez", 0x1a1128, 0x7a4cc0, 0.16), spots.length);
+  const m4 = new THREE.Matrix4();
   spots.forEach(([x, y, z, len, girth], i) => {
-    const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.6 - rand() * 0.5, rand() * 6, (rand() - 0.5) * 0.8));
+    // Out of the body and a little up, each at its own angle
+    const out = new THREE.Vector3(x, 0, z).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(
+      new THREE.Vector3(0, 1, 0),
+      out.multiplyScalar(0.85).add(new THREE.Vector3((rand() - 0.5) * 0.4, 0.45 + rand() * 0.3, (rand() - 0.5) * 0.4)).normalize(),
+    );
     m4.compose(new THREE.Vector3(x, y, z), q, new THREE.Vector3(girth, len, girth));
     quartz.setMatrixAt(i, m4);
   });

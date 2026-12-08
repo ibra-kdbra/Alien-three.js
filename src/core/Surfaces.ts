@@ -176,10 +176,10 @@ export function crystalMaterial(
     color: body,
     emissive: glow,
     emissiveIntensity: glowIntensity,
-    roughness: 0.14,
+    roughness: 0.12,
     metalness: 0.0,
-    clearcoat: 0.6,
-    clearcoatRoughness: 0.1,
+    clearcoat: 0.9,
+    clearcoatRoughness: 0.06,
     ior: 1.55,
     specularIntensity: 1.0,
     // A uniform dusty sky reflected on every facet washes crystal out to
@@ -194,24 +194,34 @@ export function crystalMaterial(
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRim = { value: glowColor };
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying float vCrystalH;")
-      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvCrystalH = clamp(position.y, 0.0, 1.0);");
+      .replace("#include <common>", "#include <common>\nvarying float vCrystalH;\nvarying vec3 vCrystalN;\nvarying vec3 vCrystalP;")
+      .replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nvCrystalH = clamp(position.y, 0.0, 1.0);\nvCrystalN = normal;\nvCrystalP = position;",
+      );
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying float vCrystalH;\nuniform vec3 uRim;")
+      .replace("#include <common>", "#include <common>\nvarying float vCrystalH;\nvarying vec3 vCrystalN;\nvarying vec3 vCrystalP;\nuniform vec3 uRim;")
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-         diffuseColor.rgb *= mix(0.3, 1.15, vCrystalH);`,
+         // Every facet catches the light its own way (no two read the same)
+         float facet = fract(sin(dot(floor(normalize(vCrystalN) * 3.0 + 0.5), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+         // Growth bands through the body and a cloudy inclusion here and there
+         float band = 0.5 + 0.5 * sin(vCrystalH * 41.0 + vCrystalP.x * 13.0 + vCrystalP.z * 7.0);
+         float cloud = smoothstep(0.55, 0.95, sin(vCrystalP.x * 9.0 + vCrystalH * 5.0) * sin(vCrystalP.z * 11.0 - vCrystalH * 3.0) + 0.5);
+         diffuseColor.rgb *= mix(0.3, 1.15, vCrystalH) * (0.7 + 0.6 * facet) * (0.96 + 0.06 * band);
+         // Milky at the tip, as quartz is
+         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.62, 0.56, 0.7), smoothstep(0.75, 1.0, vCrystalH) * 0.25 + cloud * 0.06);`,
       )
       .replace(
         "#include <emissivemap_fragment>",
         `#include <emissivemap_fragment>
-         totalEmissiveRadiance *= mix(1.8, 0.3, vCrystalH);`,
+         totalEmissiveRadiance *= mix(1.8, 0.3, vCrystalH) * (0.95 + 0.1 * band);`,
       )
       .replace(
         "#include <opaque_fragment>",
         `float crystalRim = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 3.0);
-         outgoingLight += uRim * crystalRim * 0.18;
+         outgoingLight += uRim * crystalRim * 0.22;
          #include <opaque_fragment>`,
       );
   };

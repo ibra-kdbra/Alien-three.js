@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { clone as skeletonClone } from "three/addons/utils/SkeletonUtils.js";
 import type { GLTF } from "three/addons/loaders/GLTFLoader.js";
 import { assetManager } from "../../managers/AssetManager";
+import { fitHelmet } from "./Helmet";
 import {
   AstronautRig,
   AstronautState,
@@ -144,6 +145,9 @@ function createGltfAstronaut(gltf: GLTF): {
   cutter.rotation.set(-Math.PI / 2, 0, 0); // -Y barrel → forward from the palm
   cutter.visible = false;
   hand.add(cutter);
+
+  // A face behind glass, and a suit that isn't cut from paper
+  fitHelmet(model, "player");
 
   const thrustLight = new THREE.PointLight(0xff7733, 0, 5);
   thrustLight.position.set(0, 1.1, 0.35);
