@@ -107,7 +107,8 @@ let shardGeo: THREE.OctahedronGeometry | null = null;
 let shardMat: THREE.MeshStandardMaterial | null = null;
 let shardCounter = 0;
 
-export function createO2Shard(position: THREE.Vector3) {
+/** A shard at `position`; with `toss` it is thrown (world velocity) and lands on its own. */
+export function createO2Shard(position: THREE.Vector3, toss?: THREE.Vector3) {
   if (!shardGeo) shardGeo = new THREE.OctahedronGeometry(0.18, 0);
   if (!shardMat) {
     shardMat = new THREE.MeshStandardMaterial({
@@ -120,7 +121,7 @@ export function createO2Shard(position: THREE.Vector3) {
 
   const dir = position.clone().normalize();
   const group = new THREE.Group();
-  group.position.copy(position).addScaledVector(dir, 0.4);
+  group.position.copy(position).addScaledVector(dir, toss ? 0 : 0.4);
   group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
 
   const shard = new THREE.Mesh(shardGeo, shardMat);
@@ -138,6 +139,7 @@ export function createO2Shard(position: THREE.Vector3) {
       collected: false,
       bobPhase: (shardCounter * 1.7) % (Math.PI * 2),
       kind: "o2",
+      toss: toss ? { x: toss.x, y: toss.y, z: toss.z } : undefined,
     },
   });
 }

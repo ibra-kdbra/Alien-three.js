@@ -224,6 +224,12 @@ class PauseMenu {
           },
           "One-time prompts during play; turning them on shows them again",
         ),
+        this.toggle(
+          "Aim assist (controller)",
+          () => gameSettings.aimAssist,
+          (v) => this.setGame("aimAssist", v),
+          "The stick slows over a target and follows it a little while you move",
+        ),
       ]),
       this.section("DISPLAY", [
         this.segmented(

@@ -11,9 +11,11 @@ export interface GameSettingsData {
   hints: boolean;
   /** No glitch, scanline or pulse effects in the interface. */
   reduceMotion: boolean;
+  /** Controller only: the stick slows over a target and follows it a little. */
+  aimAssist: boolean;
 }
 
-const DEFAULTS: GameSettingsData = { assist: false, hints: true, reduceMotion: false };
+const DEFAULTS: GameSettingsData = { assist: false, hints: true, reduceMotion: false, aimAssist: true };
 const STORAGE_KEY = "astra.game.v1";
 
 function load(): GameSettingsData {

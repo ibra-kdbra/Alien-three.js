@@ -146,7 +146,7 @@ const HINTS: Hint[] = [
   },
   {
     id: "shards",
-    text: () => `Walk over shards for O<sub>2</sub>`,
+    text: () => `Get close to shards <span class="note">· they fly to the suit for O₂</span>`,
     ready: (c) => c.killed,
     done: (c) => c.collected,
     timeout: 10,
@@ -162,7 +162,7 @@ const HINTS: Hint[] = [
   },
   {
     id: "sprint",
-    text: (d) => `${d === "gamepad" ? key("LT") : key("SHIFT")} sprint <span class="note">· burns O<sub>2</sub> ×4</span>`,
+    text: (d) => `${d === "gamepad" ? key("LT") : key("SHIFT")} sprint <span class="note">· burns O₂ ×4</span>`,
     ready: (c) => c.moving > 3,
     done: (c) => c.sprinting > 2,
     timeout: 20,

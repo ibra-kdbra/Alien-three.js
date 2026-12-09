@@ -16,6 +16,12 @@ import { saves } from "./SaveManager";
  * Two channels, styled apart so the player always knows which is which:
  *   log    a recording: MERIDIAN logs, data pads, manifests (amber, ▶ REC)
  *   radio  a live voice on the suit radio (cyan, ● LIVE)
+ *
+ * A recording waits out a fight: one on screen when a fight starts steps
+ * back into the queue with the time it had left, and none starts until the
+ * fight is over. The panel sits low in the middle, where the creatures come
+ * from, and nobody reads a diary with a skitter on their visor. Live radio
+ * still plays: it is usually about the fight.
  */
 class TransmissionManager {
   private panel: HTMLElement;
@@ -26,6 +32,11 @@ class TransmissionManager {
   private progress: HTMLElement;
   private queue: TransmissionLine[] = [];
   private showing = false;
+  /** The line on screen (null in the gap after one finishes). */
+  private current: TransmissionLine | null = null;
+  /** Recordings set aside by a fight: their read time and what was left. */
+  private setAside = new WeakMap<TransmissionLine, { total: number; remaining: number }>();
+  private fighting = false;
 
   /** Read time of the line on screen, and how much of it is left. */
   private total = 0;
@@ -58,6 +69,30 @@ class TransmissionManager {
     document.body.appendChild(this.panel);
 
     events.on("pause:changed", (paused) => (paused ? this.freeze("pause") : this.thaw("pause")));
+    events.on("fight:changed", (on) => this.setFighting(on));
+  }
+
+  /** A fight started or ended: recordings step aside, then come back. */
+  private setFighting(on: boolean) {
+    this.fighting = on;
+    if (!on) {
+      this.pump();
+      return;
+    }
+    const line = this.current;
+    if (!line || line.channel === "radio") return;
+    // Mid-read: back to the front of the queue with the time it had left
+    const left = this.frozen.size
+      ? this.remaining
+      : Math.max(0, this.remaining - (performance.now() - this.runningSince));
+    if (left < 1200) return; // nearly done: let it finish
+    window.clearTimeout(this.hideTimer);
+    this.setAside.set(line, { total: this.total, remaining: left });
+    this.queue.unshift(line);
+    this.current = null;
+    this.showing = false;
+    this.panel.classList.remove("visible");
+    this.updateCount();
   }
 
   /** Queue a line; it shows as soon as the panel is free. */
@@ -86,6 +121,7 @@ class TransmissionManager {
   /** Drop everything queued and hide the panel. */
   public clear() {
     this.queue.length = 0;
+    this.current = null;
     window.clearTimeout(this.hideTimer);
     window.clearTimeout(this.nextTimer);
     this.panel.classList.remove("visible");
@@ -98,10 +134,14 @@ class TransmissionManager {
 
   private pump() {
     if (this.showing || this.frozen.size) return;
-    const line = this.queue.shift();
+    // In a fight only live radio gets the screen
+    const at = this.fighting ? this.queue.findIndex((l) => l.channel === "radio") : 0;
+    if (at < 0) return;
+    const [line] = this.queue.splice(at, 1);
     if (!line) return;
 
     this.showing = true;
+    this.current = line;
     const radio = line.channel === "radio";
     this.chip.textContent = radio ? "● LIVE" : "▶ REC";
     this.header.textContent = line.header;
@@ -110,11 +150,19 @@ class TransmissionManager {
     this.panel.classList.add("visible");
     this.updateCount();
     audioManager.playUIClick();
-    saves.addJournal(line); // the pause menu's journal keeps it
 
-    // Hold long enough to read, scaled by length
-    this.total = Math.min(15000, 4500 + line.body.length * 38);
-    this.remaining = this.total;
+    const resumed = this.setAside.get(line);
+    if (resumed) {
+      // Back after a fight, with the time it had left
+      this.setAside.delete(line);
+      this.total = resumed.total;
+      this.remaining = resumed.remaining;
+    } else {
+      saves.addJournal(line); // the pause menu's journal keeps it
+      // Hold long enough to read, scaled by length
+      this.total = Math.min(15000, 4500 + line.body.length * 38);
+      this.remaining = this.total;
+    }
     this.run();
   }
 
@@ -129,6 +177,7 @@ class TransmissionManager {
   }
 
   private finish() {
+    this.current = null;
     this.panel.classList.remove("visible");
     this.nextTimer = window.setTimeout(() => {
       this.showing = false;

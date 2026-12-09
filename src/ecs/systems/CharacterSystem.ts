@@ -4,6 +4,8 @@ import { reportLoss } from "../../core/OxygenTelemetry";
 import { tetherVelocity } from "./TetherSystem";
 import { windAt } from "./WindSystem";
 import { dodge, DODGE_TIME, DODGE_COOLDOWN } from "./Dodge";
+import { fight } from "./WaveDirector";
+import { mantle, tryMantle, stepMantle, mantleProgress } from "./Mantle";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { queries } from "../World";
 import { inputManager } from "../../managers/InputManager";
@@ -91,6 +93,14 @@ const UP = new THREE.Vector3(0, 1, 0);
 let tetherClimbing = false;
 const _wind = new THREE.Vector3();
 
+// Seconds since the last jump or jetpack burst (a mantle needs one: walking
+// off an edge and pushing back at it shouldn't grab it again), and whether
+// last tick's walk was stopped by something (perched on an edge, or up
+// against a face)
+let liftAgo = 9;
+let blocked = false;
+const _mantlePos = new THREE.Vector3();
+
 // How long since the cutter last fired (drives the recoil clip)
 let firedAgo = 9;
 events.on("player:fired", () => (firedAgo = 0));
@@ -166,6 +176,13 @@ export function updateCharacterSystem(dt: number) {
   }
   lastNormal.copy(_normal);
   hasLastNormal = true;
+  liftAgo += dt;
+
+  // --- A mantle in progress owns the body until it is over the edge ---
+  if (mantle) {
+    runMantle(dt, playerControl, rigidBody);
+    return;
+  }
 
   // --- Input (zeroed when not actively playing) ---
   const playing = gameState.isPlaying;
@@ -238,6 +255,33 @@ export function updateCharacterSystem(dt: number) {
   }
   playerControl.isRolling = dodge.left > 0;
 
+  // --- Mantle: pushing at a ledge within reach, in the air after a jump,
+  // or pressing jump at it (or stuck on its edge) from the ground. The
+  // capsule's round bottom can catch on the top corner of a face and call
+  // that ground, so "grounded" alone can't rule it out ---
+  const reaching = playerControl.grounded
+    ? jumpBufferTimer > 0 || (liftAgo < 1.5 && blocked)
+    : liftAgo < 1.5;
+  if (
+    playing &&
+    reaching &&
+    hasInput &&
+    dodge.left <= 0 &&
+    !tetherVelocity(_pos) &&
+    tryMantle(_pos, _normal, _moveDir, vertical, collider, rigidBody, playerControl.grounded && blocked ? 0.02 : undefined)
+  ) {
+    events.emit("player:mantle", mantle!.height);
+    // Face the way over
+    _basisFwd.copy(_moveDir).negate();
+    _basisRight.crossVectors(_normal, _basisFwd).normalize();
+    _matrix.makeBasis(_basisRight, _normal, _basisFwd);
+    targetOrientation.setFromRotationMatrix(_matrix);
+    lastHeading.copy(targetOrientation);
+    hasHeading = true;
+    runMantle(dt, playerControl, rigidBody);
+    return;
+  }
+
   // --- Vertical: gravity, jump, jetpack ---
   let isJetpacking = false;
   const grounded = playerControl.grounded;
@@ -278,6 +322,7 @@ export function updateCharacterSystem(dt: number) {
     jumpBufferTimer = 0;
     coyoteTimer = 0;
     playerControl.grounded = false;
+    liftAgo = 0;
     events.emit("player:jump");
   } else if (
     holdJump &&
@@ -290,6 +335,7 @@ export function updateCharacterSystem(dt: number) {
     // Thrust is an acceleration, so it fights falls before reversing them —
     // catching yourself mid-drop feels like a rocket, not an elevator.
     isJetpacking = true;
+    liftAgo = 0;
     vertical = Math.min(vertical + JETPACK_ACCEL * dt, JETPACK_MAX_RISE);
     playerControl.jetpackFuel = Math.max(0, fuel - JETPACK_DRAIN * dt);
     events.emit("player:fuel:changed", playerControl.jetpackFuel, playerControl.maxJetpackFuel ?? 100);
@@ -386,6 +432,12 @@ export function updateCharacterSystem(dt: number) {
   }
 
   const moved = kcc.computedMovement();
+  // Pushing and not getting there (for the mantle next tick)
+  {
+    const want = _horizontal.length() * dt;
+    const got = Math.sqrt(Math.max(0, moved.x * moved.x + moved.y * moved.y + moved.z * moved.z - (moved.x * _normal.x + moved.y * _normal.y + moved.z * _normal.z) ** 2));
+    blocked = hasInput && want > 0.02 && got < want * 0.35;
+  }
   // Standing still on walkable ground: no drift. Pressing the ground with
   // the stick-down speed made the controller slide that push along any
   // tilt, the slide was stored as velocity and fed back every tick, and an
@@ -500,6 +552,43 @@ export function updateCharacterSystem(dt: number) {
   }
 }
 
+/** One tick of a mantle: the body follows its path, nothing else moves it. */
+function runMantle(
+  dt: number,
+  playerControl: NonNullable<ReturnType<typeof getPlayer>>["playerControl"],
+  rigidBody: RAPIER.RigidBody,
+) {
+  const m = mantle!;
+  const going = stepMantle(dt, _mantlePos);
+  rigidBody.setNextKinematicTranslation({ x: _mantlePos.x, y: _mantlePos.y, z: _mantlePos.z });
+  _upright.setFromUnitVectors(UP, _normal);
+  rigidBody.setNextKinematicRotation(_upright);
+  jumpBufferTimer = 0;
+  wasJetpacking = false;
+  playerControl.isSprinting = false;
+  playerControl.isAiming = false;
+  playerControl.isJetpacking = false;
+  playerControl.isMantling = going;
+  audioManager.setJetpackActive(false);
+  if (going) {
+    playerControl.velocity.x = playerControl.velocity.y = playerControl.velocity.z = 0;
+    playerControl.grounded = false;
+    return;
+  }
+  // Over the edge: walk on with a little of the haul's momentum
+  _normal.copy(_mantlePos).normalize();
+  _horizontal.copy(m.dir).projectOnPlane(_normal).normalize().multiplyScalar(2.4);
+  playerControl.velocity.x = _horizontal.x - _normal.x * GROUND_STICK_SPEED;
+  playerControl.velocity.y = _horizontal.y - _normal.y * GROUND_STICK_SPEED;
+  playerControl.velocity.z = _horizontal.z - _normal.z * GROUND_STICK_SPEED;
+  playerControl.grounded = true;
+  liftAgo = 9;
+  blocked = false;
+  events.emit("player:land", 4);
+}
+
+const getPlayer = () => queries.player.first;
+
 /**
  * Render-phase visuals: smooth mesh rotation toward the heading and drive
  * the astronaut pose rig. Runs with the render delta for smoothness.
@@ -538,8 +627,12 @@ export function updateCharacterVisuals(delta: number) {
 
   firedAgo += delta;
   hurtAgo += delta;
+  // The music's fight layer, and low air closing in on the sound
+  const live = gameState.isPlaying && !isSimPaused();
+  const air = playerControl.oxygen / (playerControl.maxOxygen || 100);
+  audioManager.updateLayers(delta, fight.intensity, air, live);
   // Breathing: how hard the body is working, and the air left
-  if (gameState.isPlaying && !isSimPaused()) {
+  if (live) {
     const effort = rolling || playerControl.isSprinting
       ? 1
       : playerControl.isJetpacking
@@ -549,7 +642,7 @@ export function updateCharacterVisuals(delta: number) {
           : aiming
             ? 0.25
             : 0;
-    audioManager.breathe(delta, effort, playerControl.oxygen / (playerControl.maxOxygen || 100));
+    audioManager.breathe(delta, effort, air);
   }
   const footstep = updatePlayerRig(
     rig,
@@ -566,8 +659,12 @@ export function updateCharacterVisuals(delta: number) {
       rolling,
       hurt: hurtAgo < HIT_TIME,
       dead: downed,
+      mantling: mantleProgress() >= 0,
     },
     delta,
   );
+  // Hauling over an edge: the body leans in over it and straightens up
+  const mp = mantleProgress();
+  rig.root.rotation.x = mp >= 0 ? -0.42 * Math.sin(Math.PI * Math.min(1, mp * 1.15)) : 0;
   if (footstep) events.emit("player:footstep");
 }

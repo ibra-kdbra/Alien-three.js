@@ -102,7 +102,7 @@ export class Engine {
     // 2. Gameplay systems
     updateBeaconSystem(dt, this.fixedElapsed);
     updateOxygenSystem(dt);
-    updatePickupSystem();
+    updatePickupSystem(dt);
     updateDropshipSystem(dt, this.fixedElapsed);
     updateWaveDirector(dt);
     updateCreatureSystem(dt, this.fixedElapsed);
@@ -129,7 +129,7 @@ export class Engine {
     updateScannerSystem(delta);
     updateWaypointSystem();
     updateHazardVisuals(delta, elapsed);
-    updatePickupVisuals(delta, elapsed);
+    updatePickupVisuals(delta, elapsed, alpha);
     updateWeaponVisuals(delta);
     updateTetherVisuals(delta);
     updateSiteVisuals(elapsed);

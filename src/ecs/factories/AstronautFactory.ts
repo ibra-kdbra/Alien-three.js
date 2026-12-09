@@ -28,6 +28,8 @@ export interface AstronautState {
   hurt?: boolean;
   /** The run ended: fall where you stand. */
   dead?: boolean;
+  /** Hauling up over a ledge. */
+  mantling?: boolean;
 }
 
 export interface AstronautRig {
@@ -76,12 +78,22 @@ export function buildArcCutter(
   const cutterGrip = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.09, 0.06), accent);
   cutterGrip.position.set(0, 0.02, 0.05);
   cutter.add(cutterGrip);
+  // The emitter barrel has a material of its own: it glows with the heat
+  // (WeaponSystem drives it through cutter.userData.heat)
+  const heat = new THREE.MeshStandardMaterial({
+    color: 0x3d434d,
+    roughness: 0.45,
+    metalness: 0.6,
+    emissive: 0xff4a12,
+    emissiveIntensity: 0,
+  });
   const cutterEmitter = new THREE.Mesh(
     new THREE.CylinderGeometry(0.025, 0.035, 0.14, 8),
-    gear,
+    heat,
   );
   cutterEmitter.position.y = -0.22;
   cutter.add(cutterEmitter);
+  cutter.userData.heat = heat;
   const cutterTip = new THREE.Mesh(
     new THREE.SphereGeometry(0.028, 8, 8),
     new THREE.MeshBasicMaterial({ color: 0x88ffee }),

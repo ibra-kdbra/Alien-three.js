@@ -22,6 +22,22 @@ class AudioManager {
   // States
   private isJetpacking = false;
 
+  // Everything heard through the air goes through `bus`, a lowpass that
+  // closes when the suit runs out of air. What is inside the helmet (breath,
+  // heartbeat, the suit's alarms, the HUD) goes straight out, clear.
+  private bus: BiquadFilterNode | null = null;
+  private get out(): AudioNode {
+    return this.bus ?? this.ctx!.destination;
+  }
+  // The fight layer: a pulse under the music while something hunts you
+  private fightBus: GainNode | null = null;
+  private fightLevel = 0;
+  private nextBeatTime = 0;
+  private beatIndex = 0;
+  private heartClock = 0;
+  private lastMuffle = -1;
+  private lastFight = -1;
+
   constructor() {
     // Feel SFX are event-driven; every handler no-ops until init() runs
     // (which happens on the start-screen click, satisfying autoplay policy).
@@ -31,6 +47,7 @@ class AudioManager {
     );
     events.on("player:jump", () => this.playJump());
     events.on("player:dodge", () => this.playDodge());
+    events.on("player:mantle", (h) => this.playMantle(h));
     events.on("player:evaded", () => this.playEvade());
     events.on("pickup:collected", () => this.playPickup());
     events.on("datapad:collected", () => this.playPickup());
@@ -42,6 +59,14 @@ class AudioManager {
     try {
       this.ctx = new (window.AudioContext || (window as any).webkitAudioContext)();
       this.isInitialized = true;
+      this.bus = this.ctx.createBiquadFilter();
+      this.bus.type = "lowpass";
+      this.bus.frequency.value = 20000;
+      this.bus.Q.value = 0.5;
+      this.bus.connect(this.ctx.destination);
+      this.fightBus = this.ctx.createGain();
+      this.fightBus.gain.value = 0;
+      this.fightBus.connect(this.bus);
       
       this.setupJetpackNode();
     } catch (e) {
@@ -88,7 +113,7 @@ class AudioManager {
     osc1.connect(filter);
     osc2.connect(filter);
     filter.connect(this.ambientGain);
-    this.ambientGain.connect(this.ctx.destination);
+    this.ambientGain.connect(this.out);
     
     osc1.start();
     osc2.start();
@@ -119,6 +144,131 @@ class AudioManager {
       }
       this.nextNoteTime += interval * (0.75 + Math.random() * 0.5);
     }
+
+    // The fight layer, in eighth notes at 112 bpm, while it is audible
+    const t = this.ctx.currentTime;
+    if (this.fightBus && (this.fightLevel > 0.02 || this.fightBus.gain.value > 0.02)) {
+      if (this.nextBeatTime < t) {
+        this.nextBeatTime = t + 0.05;
+        this.beatIndex = 0;
+      }
+      while (this.nextBeatTime < t + 0.4) {
+        this.playFightBeat(this.nextBeatTime, this.beatIndex++);
+        this.nextBeatTime += 60 / 112 / 2;
+      }
+    }
+  }
+
+  /** One eighth of the fight layer: kick, a bass ostinato, hats when it is hot. */
+  private playFightBeat(t: number, i: number) {
+    if (!this.ctx || !this.fightBus) return;
+    const bus = this.fightBus;
+    const hot = this.fightLevel;
+    if (i % 4 === 0 || (hot > 0.6 && i % 8 === 3)) {
+      const k = this.ctx.createOscillator();
+      const kg = this.ctx.createGain();
+      k.type = "sine";
+      k.frequency.setValueAtTime(95, t);
+      k.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+      kg.gain.setValueAtTime(0.22, t);
+      kg.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      k.connect(kg);
+      kg.connect(bus);
+      k.start(t);
+      k.stop(t + 0.21);
+    }
+    if (i % 2 === 1) {
+      // A, A, A, E: the drone's root, leaning on the fifth every other bar
+      const root = Math.floor(i / 8) % 2 === 1 && i % 8 === 7 ? 82.41 : 55;
+      const b = this.ctx.createOscillator();
+      const lp = this.ctx.createBiquadFilter();
+      const bg = this.ctx.createGain();
+      b.type = "sawtooth";
+      b.frequency.value = root;
+      lp.type = "lowpass";
+      lp.frequency.value = 260 + 240 * hot;
+      bg.gain.setValueAtTime(0.0001, t);
+      bg.gain.linearRampToValueAtTime(0.07, t + 0.015);
+      bg.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
+      b.connect(lp);
+      lp.connect(bg);
+      bg.connect(bus);
+      b.start(t);
+      b.stop(t + 0.21);
+    }
+    const noise = this.getNoiseBuffer();
+    if (noise && hot > 0.45) {
+      const h = this.ctx.createBufferSource();
+      h.buffer = noise;
+      h.playbackRate.value = 1.3;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 7000;
+      const hg = this.ctx.createGain();
+      hg.gain.setValueAtTime(i % 2 ? 0.03 : 0.016, t);
+      hg.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
+      h.connect(hp);
+      hp.connect(hg);
+      hg.connect(bus);
+      h.start(t);
+      h.stop(t + 0.04);
+    }
+  }
+
+  /**
+   * Render tick: the fight layer follows how hot the fight is (0–1), and
+   * running out of air closes in: a heartbeat under 30% that quickens, and
+   * under 15% the world goes muffled. `live` is false on menus and after
+   * the run, when both fade out.
+   */
+  public updateLayers(delta: number, fight: number, o2: number, live: boolean) {
+    if (!this.ctx || !this.bus || !this.fightBus) return;
+    const t = this.ctx.currentTime;
+    this.fightLevel = live ? fight : 0;
+    if (Math.abs(this.fightLevel - this.lastFight) > 0.01) {
+      const rising = this.fightLevel > this.lastFight;
+      this.lastFight = this.fightLevel;
+      this.fightBus.gain.setTargetAtTime(this.fightLevel, t, rising ? 0.4 : 1.6);
+    }
+    const muffle = live ? Math.min(1, Math.max(0, (0.15 - o2) / 0.12)) : 0;
+    if (Math.abs(muffle - this.lastMuffle) > 0.01) {
+      this.lastMuffle = muffle;
+      this.bus.frequency.setTargetAtTime(20000 * Math.pow(650 / 20000, muffle), t, 0.4);
+    }
+    const low = live ? Math.min(1, Math.max(0, (0.3 - o2) / 0.25)) : 0;
+    if (low <= 0) {
+      this.heartClock = 0;
+      return;
+    }
+    this.heartClock -= delta;
+    if (this.heartClock <= 0) {
+      this.heartClock = 60 / (70 + 70 * low);
+      this.playHeartbeat(0.25 + 0.75 * low);
+    }
+  }
+
+  /** Lub-dub, felt more than heard (with an overtone for small speakers). */
+  private playHeartbeat(level: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [0, 0.16].forEach((d, i) => {
+      const s = t + d;
+      const peak = (i ? 0.13 : 0.19) * level;
+      for (const [type, f0, f1, mul] of [["sine", 64, 40, 1], ["triangle", 128, 80, 0.35]] as const) {
+        const o = this.ctx!.createOscillator();
+        const g = this.ctx!.createGain();
+        o.type = type;
+        o.frequency.setValueAtTime(i ? f0 * 0.85 : f0, s);
+        o.frequency.exponentialRampToValueAtTime(f1, s + 0.12);
+        g.gain.setValueAtTime(0.0001, s);
+        g.gain.linearRampToValueAtTime(peak * mul, s + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.001, s + 0.17);
+        o.connect(g);
+        g.connect(this.ctx!.destination);
+        o.start(s);
+        o.stop(s + 0.18);
+      }
+    });
   }
 
   private playMusicNote(freq: number, t: number) {
@@ -131,7 +281,7 @@ class AudioManager {
     gain.gain.exponentialRampToValueAtTime(0.035, t + 0.08);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.out);
     osc.start(t);
     osc.stop(t + 2.3);
   }
@@ -159,9 +309,9 @@ class AudioManager {
     feedback.connect(delay);
     
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.out);
     gain.connect(delay);
-    delay.connect(this.ctx.destination);
+    delay.connect(this.out);
     
     osc.start();
     osc.stop(this.ctx.currentTime + 1.0);
@@ -196,7 +346,7 @@ class AudioManager {
     
     noise.connect(filter);
     filter.connect(this.jetpackGain);
-    this.jetpackGain.connect(this.ctx.destination);
+    this.jetpackGain.connect(this.out);
     
     noise.start();
   }
@@ -269,7 +419,7 @@ class AudioManager {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.out);
     src.start(t);
     src.stop(t + 0.1);
   }
@@ -289,7 +439,7 @@ class AudioManager {
     oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
 
     osc.connect(oscGain);
-    oscGain.connect(this.ctx.destination);
+    oscGain.connect(this.out);
     osc.start(t);
     osc.stop(t + 0.3);
 
@@ -305,7 +455,7 @@ class AudioManager {
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
       src.connect(filter);
       filter.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.out);
       src.start(t);
       src.stop(t + 0.16);
     }
@@ -333,7 +483,7 @@ class AudioManager {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.out);
     src.start(t);
     src.stop(t + 0.2);
   }
@@ -357,7 +507,7 @@ class AudioManager {
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.36);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.out);
     src.start(t);
     src.stop(t + 0.38);
 
@@ -370,7 +520,7 @@ class AudioManager {
     tg.gain.setValueAtTime(0.14, t + 0.16);
     tg.gain.exponentialRampToValueAtTime(0.001, t + 0.32);
     thump.connect(tg);
-    tg.connect(this.ctx.destination);
+    tg.connect(this.out);
     thump.start(t);
     thump.stop(t + 0.34);
   }
@@ -430,6 +580,33 @@ class AudioManager {
     src.stop(t + duration + 0.05);
   }
 
+  /** Hauling up a ledge: gloves and boots scraping rock, and a hard breath out. */
+  public playMantle(height: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const noise = this.getNoiseBuffer();
+    if (noise) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = noise;
+      src.playbackRate.value = 0.7;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.Q.value = 1.1;
+      bp.frequency.setValueAtTime(1500, t);
+      bp.frequency.exponentialRampToValueAtTime(700, t + 0.22);
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(0.075, t + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(this.out);
+      src.start(t);
+      src.stop(t + 0.25);
+    }
+    this.playBreath(0.32 + 0.1 * Math.min(1, height / 2), false, 0.85, 0.05);
+  }
+
   /** Loose cargo knocked about: a hollow metal clank, louder the harder. */
   public playClank(intensity: number) {
     if (!this.ctx || intensity < 0.04) return;
@@ -447,7 +624,7 @@ class AudioManager {
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
       src.connect(bp);
       bp.connect(g);
-      g.connect(this.ctx.destination);
+      g.connect(this.out);
       src.start(t);
       src.stop(t + 0.1);
     }
@@ -459,7 +636,7 @@ class AudioManager {
     rg.gain.setValueAtTime(0.09 * intensity, t);
     rg.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
     ring.connect(rg);
-    rg.connect(this.ctx.destination);
+    rg.connect(this.out);
     ring.start(t);
     ring.stop(t + 0.32);
   }
@@ -477,25 +654,35 @@ class AudioManager {
     gain.gain.exponentialRampToValueAtTime(0.05, t + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.out);
     osc.start(t);
     osc.stop(t + 0.26);
   }
 
   /** Bright two-note chime for oxygen canisters. */
+  private pickupAt = -9;
+  private pickupStreak = 0;
+
+  /**
+   * Two bright notes. Pickups taken close together climb a step each (up
+   * to a fifth), so sweeping up a brute's shards sounds like a run.
+   */
   public playPickup() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    this.pickupStreak = t - this.pickupAt < 1.1 ? Math.min(7, this.pickupStreak + 1) : 0;
+    this.pickupAt = t;
+    const rise = Math.pow(2, [0, 2, 4, 5, 7, 7, 7, 7][this.pickupStreak] / 12);
     [660, 990].forEach((freq, i) => {
       const osc = this.ctx!.createOscillator();
       const gain = this.ctx!.createGain();
       osc.type = "sine";
-      osc.frequency.value = freq;
+      osc.frequency.value = freq * rise;
       const start = t + i * 0.09;
       gain.gain.setValueAtTime(0.12, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.25);
       osc.connect(gain);
-      gain.connect(this.ctx!.destination);
+      gain.connect(this.out);
       osc.start(start);
       osc.stop(start + 0.3);
     });
@@ -512,7 +699,7 @@ class AudioManager {
     feedback.gain.value = 0.35;
     delay.connect(feedback);
     feedback.connect(delay);
-    delay.connect(this.ctx.destination);
+    delay.connect(this.out);
 
     [440, 554, 659, 880].forEach((freq, i) => {
       const osc = this.ctx!.createOscillator();
@@ -523,7 +710,7 @@ class AudioManager {
       gain.gain.setValueAtTime(0.14, start);
       gain.gain.exponentialRampToValueAtTime(0.001, start + 0.5);
       osc.connect(gain);
-      gain.connect(this.ctx!.destination);
+      gain.connect(this.out);
       gain.connect(delay);
       osc.start(start);
       osc.stop(start + 0.55);
@@ -579,7 +766,7 @@ class AudioManager {
 
       src.connect(filter);
       filter.connect(this.windGain);
-      this.windGain.connect(this.ctx.destination);
+      this.windGain.connect(this.out);
       src.start();
       lfo.start();
     } else if (!on && this.windGain) {
@@ -627,7 +814,7 @@ class AudioManager {
       gain.gain.setValueAtTime(level, t);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.45);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.out);
       osc.start(t);
       osc.stop(t + 0.5);
     }
@@ -645,7 +832,7 @@ class AudioManager {
     gain.gain.setValueAtTime(0.5, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.5);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.out);
     osc.start(t);
     osc.stop(t + 0.55);
   }
@@ -664,7 +851,7 @@ class AudioManager {
       gain.gain.linearRampToValueAtTime(0.22, t + 0.004);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.out);
       osc.start(t);
       osc.stop(t + 0.04);
     }
@@ -683,7 +870,7 @@ class AudioManager {
     gain.gain.linearRampToValueAtTime(0.28, t + 0.6);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 1.15);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.out);
     osc.start(t);
     osc.stop(t + 1.2);
   }
@@ -705,7 +892,7 @@ class AudioManager {
     gain.gain.setValueAtTime(0.18, t);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.out);
     src.start(t);
   }
 
@@ -721,23 +908,24 @@ class AudioManager {
     gain.gain.setValueAtTime(0.16, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.out);
     osc.start(t);
     osc.stop(t + 0.27);
   }
 
-  public playArcFire() {
+  /** One cutter shot; `heat` (0–1) pitches the zap up as the barrel gets hot. */
+  public playArcFire(heat = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(1900, t);
+    osc.frequency.setValueAtTime(1900 * (1 + 0.22 * heat * heat), t);
     osc.frequency.exponentialRampToValueAtTime(320, t + 0.09);
     gain.gain.setValueAtTime(0.09, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.out);
     osc.start(t);
     osc.stop(t + 0.12);
 
@@ -755,7 +943,7 @@ class AudioManager {
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
       src.connect(bp);
       bp.connect(ng);
-      ng.connect(this.ctx.destination);
+      ng.connect(this.out);
       src.start(t);
       src.stop(t + 0.06);
     }
@@ -767,9 +955,114 @@ class AudioManager {
     bg.gain.setValueAtTime(0.11, t);
     bg.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
     body.connect(bg);
-    bg.connect(this.ctx.destination);
+    bg.connect(this.out);
     body.start(t);
     body.stop(t + 0.1);
+  }
+
+  /** The cutter locks hot: a valve knocks shut and steam hisses out of it. */
+  public playVent() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const knock = this.ctx.createOscillator();
+    const kg = this.ctx.createGain();
+    knock.type = "sine";
+    knock.frequency.setValueAtTime(190, t);
+    knock.frequency.exponentialRampToValueAtTime(60, t + 0.12);
+    kg.gain.setValueAtTime(0.2, t);
+    kg.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+    knock.connect(kg);
+    kg.connect(this.out);
+    knock.start(t);
+    knock.stop(t + 0.17);
+    const noise = this.getNoiseBuffer();
+    if (!noise) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = noise;
+    src.loop = true;
+    const hp = this.ctx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 1800;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 0.7;
+    bp.frequency.setValueAtTime(6500, t);
+    bp.frequency.exponentialRampToValueAtTime(2400, t + 1.2);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(0.085, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 1.3);
+    src.connect(hp);
+    hp.connect(bp);
+    bp.connect(g);
+    g.connect(this.out);
+    src.start(t);
+    src.stop(t + 1.35);
+  }
+
+  /** Vented: two dry ticks, it fires again. */
+  public playCutterReady() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [0, 0.075].forEach((d, i) => {
+      const o = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      o.type = "square";
+      o.frequency.value = i ? 2600 : 2100;
+      g.gain.setValueAtTime(0.035, t + d);
+      g.gain.exponentialRampToValueAtTime(0.001, t + d + 0.035);
+      o.connect(g);
+      g.connect(this.out);
+      o.start(t + d);
+      o.stop(t + d + 0.04);
+    });
+  }
+
+  // The charge: a whine that climbs while the shot builds, held at the top
+  private chargeOsc: OscillatorNode | null = null;
+  private chargeGain: GainNode | null = null;
+  private chargeFull = false;
+
+  /** Called every tick with the charge (0 when not charging). */
+  public chargeHum(level: number) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    if (level <= 0) {
+      if (this.chargeOsc && this.chargeGain) {
+        this.chargeGain.gain.cancelScheduledValues(t);
+        this.chargeGain.gain.setTargetAtTime(0.0001, t, 0.02);
+        this.chargeOsc.stop(t + 0.12);
+        this.chargeOsc = null;
+        this.chargeGain = null;
+      }
+      this.chargeFull = false;
+      return;
+    }
+    if (!this.chargeOsc) {
+      this.chargeOsc = this.ctx.createOscillator();
+      this.chargeOsc.type = "triangle";
+      this.chargeOsc.frequency.value = 260;
+      this.chargeGain = this.ctx.createGain();
+      this.chargeGain.gain.value = 0.0001;
+      this.chargeOsc.connect(this.chargeGain);
+      this.chargeGain.connect(this.out);
+      this.chargeOsc.start(t);
+    }
+    this.chargeOsc.frequency.setTargetAtTime(260 + 900 * level * level, t, 0.03);
+    this.chargeGain!.gain.setTargetAtTime(0.012 + 0.03 * level, t, 0.04);
+    if (level >= 1 && !this.chargeFull) {
+      this.chargeFull = true; // a ping: release now
+      const o = this.ctx.createOscillator();
+      const g = this.ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = 1760;
+      g.gain.setValueAtTime(0.07, t);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+      o.connect(g);
+      g.connect(this.out);
+      o.start(t);
+      o.stop(t + 0.26);
+    }
   }
 
   /** The cutter connecting: a glassy tick on crystal, a dull knock on rock. */
@@ -792,7 +1085,7 @@ class AudioManager {
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
     }
     osc.connect(g);
-    g.connect(this.ctx.destination);
+    g.connect(this.out);
     osc.start(t);
     osc.stop(t + 0.1);
   }
@@ -811,7 +1104,7 @@ class AudioManager {
       gain.gain.exponentialRampToValueAtTime(0.07, t + 0.15 + i * 0.05);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
       osc.connect(gain);
-      gain.connect(this.ctx!.destination);
+      gain.connect(this.out);
       osc.start(t);
       osc.stop(t + 0.85);
     });
@@ -833,7 +1126,7 @@ class AudioManager {
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.out);
     src.start(t);
     src.stop(t + 0.32);
 
@@ -846,7 +1139,7 @@ class AudioManager {
     og.gain.setValueAtTime(0.08, t);
     og.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
     osc.connect(og);
-    og.connect(this.ctx.destination);
+    og.connect(this.out);
     osc.start(t);
     osc.stop(t + 0.3);
   }

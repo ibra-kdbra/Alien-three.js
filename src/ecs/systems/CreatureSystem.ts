@@ -1385,14 +1385,22 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         if (p >= 1) {
           // Death pays out: O₂ shards where it fell (a brute pays triple);
           // one that sinks back into the rock at the storm's end does not
+          // They are thrown out of the body, each its own way, and land
           const drops = c.vanish || c.kind === "mite" ? 0 : c.kind === "warden" ? 6 : heavy(c.kind) ? 3 : 1;
+          const up = group.position.clone().normalize();
+          const from = group.position.clone().addScaledVector(up, 0.6 * (ud.baseScale ?? 1));
+          const t1 = new THREE.Vector3(0, 1, 0).cross(up);
+          if (t1.lengthSq() < 1e-4) t1.set(1, 0, 0).cross(up);
+          t1.normalize();
+          const t2 = new THREE.Vector3().crossVectors(up, t1);
           for (let k = 0; k < drops; k++) {
-            const off = new THREE.Vector3(
-              Math.sin(k * 2.1) * 1.2,
-              0,
-              Math.cos(k * 2.1) * 1.2,
-            );
-            createO2Shard(group.position.clone().add(off));
+            const a = c.phase * 3.7 + k * 2.4;
+            const out = 2.2 + ((k * 0.37 + c.phase) % 1) * 1.6;
+            const toss = new THREE.Vector3()
+              .addScaledVector(t1, Math.cos(a) * out)
+              .addScaledVector(t2, Math.sin(a) * out)
+              .addScaledVector(up, 5.6 + (k % 3) * 0.6);
+            createO2Shard(from, toss);
           }
           renderer.scene.remove(group);
           world.remove(entity);

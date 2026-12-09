@@ -24,6 +24,9 @@ export type InputAction =
 /** What the player last touched: hints show that device's buttons. */
 export type InputDevice = "keyboard" | "gamepad";
 
+const LOOK_DEAD = 0.14;
+const LOOK_CURVE = 1.7;
+
 export class InputManager {
   private keys: Record<string, boolean> = {};
 
@@ -132,6 +135,8 @@ export class InputManager {
   // A jump/jetpack, RT fire, LT/L3 sprint, X interact, Y camera ---
   public gamepadConnected = false;
   private gamepadDir = { x: 0, z: 0 };
+  /** The right stick after its dead zone and curve, each axis −1..1. */
+  public padLook = { x: 0, y: 0 };
   private gamepadFire = false;
   private gamepadJumpHeld = false;
   private gamepadSprintHeld = false;
@@ -145,6 +150,7 @@ export class InputManager {
       if (this.gamepadConnected) {
         this.gamepadConnected = false;
         this.gamepadDir = { x: 0, z: 0 };
+        this.padLook.x = this.padLook.y = 0;
         this.gamepadFire = this.gamepadJumpHeld = this.gamepadSprintHeld = false;
       }
       return;
@@ -160,10 +166,21 @@ export class InputManager {
     }
     this.gamepadDir = { x: dz(pad.axes[0] ?? 0), z: dz(pad.axes[1] ?? 0) };
 
-    // Right stick feeds the same accumulator as the mouse
-    const lookScale = 13;
-    this.mouseDelta.x += dz(pad.axes[2] ?? 0) * lookScale;
-    this.mouseDelta.y += dz(pad.axes[3] ?? 0) * lookScale;
+    // Right stick: a deflection, which the camera turns into a turn rate
+    // (it used to be added per frame like mouse pixels, so the view turned
+    // faster the higher the frame rate). Radial dead zone, a little outer
+    // dead zone so a worn stick still reaches full, and a curve: small
+    // movements aim finely, a full push still turns fast.
+    const rx = pad.axes[2] ?? 0;
+    const ry = pad.axes[3] ?? 0;
+    const m = Math.hypot(rx, ry);
+    if (m < LOOK_DEAD) {
+      this.padLook.x = this.padLook.y = 0;
+    } else {
+      const k = Math.pow(Math.min(1, (m - LOOK_DEAD) / (1 - LOOK_DEAD - 0.03)), LOOK_CURVE) / m;
+      this.padLook.x = rx * k;
+      this.padLook.y = ry * k;
+    }
 
     const btn = (i: number) => !!pad.buttons[i]?.pressed;
     this.gamepadFire = btn(7); // RT

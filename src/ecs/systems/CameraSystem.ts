@@ -10,6 +10,9 @@ import { ALL_GROUPS, STATIC_ONLY, interactionGroups } from "../../core/Collision
 import { gameState } from "../../core/GameState";
 import { getPlanetHeight } from "../factories/PlanetFactory";
 import { PLANET_RADIUS } from "../../core/Constants";
+import { gameSettings } from "../../core/GameSettings";
+import { computeAimAssist } from "./AimAssist";
+import { cutterState } from "./WeaponSystem";
 
 /**
  * Third-person spherical camera rig, v2.
@@ -44,6 +47,10 @@ const IDENTITY_ROT = { x: 0, y: 0, z: 0, w: 1 };
 
 const HEAD_HEIGHT = 1.8;
 const BASE_SENSITIVITY = 0.0022;
+// The right stick's turn rate at full push (rad/s at sensitivity 1): what it
+// was at 60 fps when it was added up per frame like the mouse
+const PAD_TURN = 13 * 60 * BASE_SENSITIVITY;
+let padTurnHeld = 0;
 
 // Explore keeps the character a little left of centre, so the crosshair
 // sits over the world instead of on the back of the helmet. Focus (and
@@ -242,8 +249,37 @@ export function updateCameraSystem(delta: number) {
   const sens = BASE_SENSITIVITY * cameraSettings.sensitivity;
   const invert = cameraSettings.invertY ? -1 : 1;
   const dt = Math.max(delta, 1e-4);
-  const targetVelYaw = (-inputManager.mouseDelta.x * sens) / dt;
-  const targetVelPitch = (-inputManager.mouseDelta.y * sens * invert) / dt;
+  let targetVelYaw = (-inputManager.mouseDelta.x * sens) / dt;
+  let targetVelPitch = (-inputManager.mouseDelta.y * sens * invert) / dt;
+
+  // The right stick is a turn rate. Held hard over to the side for a
+  // moment it speeds up (turning round shouldn't take two seconds); over a
+  // creature it slows, and while moving it follows it a little (AimAssist)
+  const pad = inputManager.padLook;
+  const padOn = pad.x !== 0 || pad.y !== 0;
+  padTurnHeld = Math.abs(pad.x) > 0.9 ? padTurnHeld + dt : 0;
+  const boost = 1 + 0.8 * THREE.MathUtils.smoothstep(padTurnHeld, 0.25, 0.55);
+  const onPad = inputManager.lastDevice === "gamepad";
+  const assist =
+    onPad && gameSettings.aimAssist && playerControl.hasCutter && gameState.isPlaying
+      ? computeAimAssist(
+          renderer.camera,
+          player.object3d.position,
+          padOn || inputManager.getDirection().x !== 0 || inputManager.getDirection().z !== 0,
+          -pad.x,
+          -pad.y * invert,
+        )
+      : null;
+  const slow = assist?.slow ?? 1;
+  if (padOn) {
+    const rate = PAD_TURN * cameraSettings.sensitivity * slow;
+    targetVelYaw += -pad.x * rate * boost;
+    targetVelPitch += -pad.y * rate * 0.75 * invert;
+  }
+  if (assist) {
+    targetVelYaw += assist.yaw;
+    targetVelPitch += assist.pitch;
+  }
 
   if (cameraSettings.smoothing < 0.02) {
     lookVelYaw = targetVelYaw;
@@ -296,7 +332,9 @@ export function updateCameraSystem(delta: number) {
   _horiz.copy(_velV).addScaledVector(_normal, -vertSpeed);
   const speedKick = THREE.MathUtils.clamp((_horiz.length() - 7.0) / 5.0, 0, 1) * 6.0;
   const jetKick = playerControl.isJetpacking ? 4.0 : 0;
-  camFov += speedKick + jetKick;
+  // A charge narrows the lens as it builds: the world leans in on the shot
+  const ch = cutterState().charge;
+  camFov += speedKick + jetKick - 5 * ch * ch;
 
   smoothedFov = THREE.MathUtils.lerp(smoothedFov ?? camFov, camFov, 1 - Math.exp(-5 * delta));
   fovPunch *= Math.exp(-10 * delta);

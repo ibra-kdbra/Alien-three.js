@@ -53,6 +53,8 @@ export type Entity = {
     hasTether?: boolean; // tether rig from the pilot's lander (Chapter 2)
     isAiming?: boolean; // fire held with the cutter — combat stance
     isRolling?: boolean; // mid dodge roll
+    /** Hauling up over a ledge (Mantle.ts). */
+    isMantling?: boolean;
   };
 
   // Respawn anchor + kill-radius for fell-through-world recovery
@@ -73,6 +75,13 @@ export type Entity = {
     bobPhase: number;
     kind?: "o2" | "datapad";
     loreIndex?: number; // index into the data-pad lore table
+    /** Thrown out of a dying creature: its velocity until it lands (world, m/s). */
+    toss?: { x: number; y: number; z: number };
+    /** Seconds since it was thrown. */
+    airborne?: number;
+    /** Being drawn in to the suit: its velocity, and for how long. */
+    vel?: { x: number; y: number; z: number };
+    pull?: number;
   };
 
   // Storm-spawn: crystalline creatures that drain O₂ on contact (skitter),

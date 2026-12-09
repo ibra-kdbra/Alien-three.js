@@ -51,10 +51,14 @@ export interface GameEvents {
   /** A creature broke the surface (dust where it comes up). */
   "creature:surface": (pos: { x: number; y: number; z: number }, kind: string) => void;
   "player:fired": () => void;
+  /** The player caught a ledge and is hauling up (how high it was, m). */
+  "player:mantle": (height: number) => void;
   /** The player started a dodge roll. */
   "player:dodge": () => void;
   /** An attack passed through the roll's invulnerable window. */
   "player:evaded": (pos: { x: number; y: number; z: number }) => void;
+  /** A fight started (an engaged creature close) or ended (a few calm seconds). */
+  "fight:changed": (on: boolean) => void;
 
   // Game State
   /** `resume`: continue from the saved checkpoint instead of a new run. */

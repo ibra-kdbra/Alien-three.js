@@ -52,6 +52,34 @@ const waves = new Map<number, { size: number; regrouped: boolean }>();
 
 events.on("player:fired", () => (firedAt = simTime));
 
+/**
+ * Whether a fight is on, for what should get out of its way (a recorded
+ * log on screen) or rise to it (the music). On as soon as an engaged
+ * creature is within FIGHT_RANGE; off once none has been for FIGHT_CALM
+ * seconds, so the lull between two lunges isn't the end of it.
+ * `intensity` (0–1) weighs what is close: a brute counts for more than a mite.
+ */
+export const fight = { on: false, intensity: 0 };
+const FIGHT_RANGE = 34;
+const FIGHT_CALM = 3.5;
+const THREAT: Record<string, number> = {
+  skitter: 0.22, spitter: 0.25, stalker: 0.35, burrower: 0.3, mite: 0.08, brute: 0.6, warden: 1, pillar: 0,
+};
+let calmFor = 0;
+
+function setFight(on: boolean) {
+  if (fight.on === on) return;
+  fight.on = on;
+  events.emit("fight:changed", on);
+}
+
+events.on("game:start", () => {
+  calmFor = 0;
+  fight.intensity = 0;
+  setFight(false);
+});
+events.on("game:over", () => setFight(false));
+
 const _p = new THREE.Vector3();
 const _n = new THREE.Vector3();
 const _t1 = new THREE.Vector3();
@@ -142,6 +170,18 @@ export function updateWaveDirector(dt: number) {
     }
     c.tokenCooldown = Math.max(0, (c.tokenCooldown ?? 0) - dt);
   }
+
+  // --- Is a fight on? ---
+  let threat = 0;
+  for (const e of alive) {
+    const c = e.creature!;
+    if (!c.engaged || c.state === "burrow") continue;
+    if (e.object3d.position.distanceTo(_p) < FIGHT_RANGE) threat += THREAT[c.kind] ?? 0.2;
+  }
+  calmFor = threat > 0 ? 0 : calmFor + dt;
+  setFight(threat > 0 || (fight.on && calmFor < FIGHT_CALM));
+  const target = fight.on ? Math.min(1, Math.max(threat, 0.15)) : 0;
+  fight.intensity += (target - fight.intensity) * Math.min(1, (target > fight.intensity ? 2 : 0.5) * dt);
 
   // --- Regroup: a wave that has lost half its number pulls back once ---
   for (const [id, w] of waves) {

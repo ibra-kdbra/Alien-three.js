@@ -4,6 +4,7 @@ import { renderer } from "../../core/Renderer";
 import { inputManager } from "../../managers/InputManager";
 import { audioManager } from "../../managers/AudioManager";
 import { gameState } from "../../core/GameState";
+import { gameSettings } from "../../core/GameSettings";
 import { events } from "../../utils/EventBus";
 import { damageCreature, stunCreature, clearBoltsNear } from "./CreatureSystem";
 import RAPIER from "@dimforge/rapier3d-compat";
@@ -67,6 +68,25 @@ let queuedTap = false;
 
 let beamMesh: THREE.Mesh | null = null;
 let beamMat: THREE.MeshBasicMaterial | null = null;
+
+// One light for every flash the cutter makes (a shot, the charged beam, the
+// pulse). It is in the scene from the start, dark, so the shaders that see
+// it are compiled behind the title and the first shot doesn't hitch.
+const flashLight = new THREE.PointLight(0x88ffee, 0, 10, 2);
+flashLight.castShadow = false;
+renderer.scene.add(flashLight);
+let flashLife = 0;
+let flashPeak = 0;
+let flashTime = 0.08;
+
+function flash(at: THREE.Vector3, peak: number, color: number, time: number) {
+  flashLight.position.copy(at);
+  flashLight.color.setHex(color);
+  // Six shots a second is a strobe: reduced motion keeps it to a glow
+  flashPeak = gameSettings.reduceMotion ? peak * 0.3 : peak;
+  flashLife = 1;
+  flashTime = time;
+}
 
 const _origin = new THREE.Vector3();
 const _dirV = new THREE.Vector3();
@@ -162,6 +182,18 @@ function drawBeam(thick: number, life: number) {
   beamMesh!.scale.set(thick, len, thick);
   beamMesh!.visible = true;
   beamLife = life;
+  // The muzzle lights up what is around it, the heavy beam more
+  _mid.copy(_target).multiplyScalar(0.4).add(_muzzle);
+  flash(_mid, thick > 1 ? 46 : 16, 0x88ffee, thick > 1 ? 0.16 : 0.07);
+}
+
+/** The cutter locked hot: it spits sparks and hisses. */
+function onOverheat() {
+  audioManager.playVent();
+  const tip = queries.player.first?.object3d?.userData.rig?.cutterTip as THREE.Object3D | undefined;
+  if (!tip) return;
+  tip.getWorldPosition(_mid);
+  spawnImpact(_mid, _back.copy(_mid).normalize(), 0xff8a3a, 14, 2.6);
 }
 
 /** Test-only: trace a shot down the crosshair without firing it. */
@@ -201,12 +233,13 @@ function fire() {
   impact(creature, world, killed);
   drawBeam(1, 1);
 
-  audioManager.playArcFire();
+  audioManager.playArcFire(heat / 100);
   heat += HEAT_PER_SHOT;
   sinceShot = 0;
   if (heat >= 100) {
     heat = 100;
     overheated = true;
+    onOverheat();
   }
 }
 
@@ -256,7 +289,10 @@ function fireCharged() {
   lastPierced = hits;
   heat = Math.min(100, heat + CHARGE_HEAT);
   sinceShot = 0;
-  if (heat >= 100) overheated = true;
+  if (heat >= 100) {
+    overheated = true;
+    onOverheat();
+  }
 }
 
 let lastPierced = 0;
@@ -276,6 +312,8 @@ function firePulse(at: THREE.Vector3) {
   clearBoltsNear(at, PULSE_RADIUS);
   shoveProps(at, PULSE_RADIUS, 9);
   audioManager.playPulse();
+  _mid.copy(at).normalize().multiplyScalar(0.6).add(at);
+  flash(_mid, 30, 0x88ffee, 0.22);
   events.emit("player:fired"); // camera kick
   events.emit("tool:used", "pulse");
 
@@ -338,10 +376,12 @@ export function updateWeaponSystem(dt: number) {
   if (holdingCharge) {
     charging = true;
     charge = Math.min(1, charge + dt / CHARGE_TIME);
+    audioManager.chargeHum(charge);
     return;
   }
   if (charging) {
     charging = false;
+    audioManager.chargeHum(0);
     if (charge >= 1 && gameState.isPlaying) {
       fireCharged();
       events.emit("player:fired");
@@ -366,7 +406,10 @@ export function updateWeaponSystem(dt: number) {
   // Heat sheds all the time, faster once the trigger rests
   sinceShot += dt;
   heat = Math.max(0, heat - (sinceShot > COOL_DELAY ? COOL_IDLE : COOL_FIRING) * dt);
-  if (overheated && heat <= OVERHEAT_LOCK_UNTIL) overheated = false;
+  if (overheated && heat <= OVERHEAT_LOCK_UNTIL) {
+    overheated = false;
+    audioManager.playCutterReady();
+  }
 
 }
 
@@ -415,8 +458,34 @@ export function weaponDebug() {
   };
 }
 
-/** Render tick: beam flash decay. */
+const TIP_COLD = new THREE.Color(0x88ffee);
+const TIP_VENTING = new THREE.Color(0xff5a22);
+let ventClock = 0;
+
+/** Render tick: beam flash decay, the muzzle light, the barrel's heat. */
 export function updateWeaponVisuals(delta: number) {
+  if (flashLife > 0) {
+    flashLife = Math.max(0, flashLife - delta / flashTime);
+    flashLight.intensity = flashPeak * flashLife * flashLife;
+  }
+  // The barrel glows as it heats (hard only near the top), and flickers
+  // while it vents; the tip swells as a charge builds and turns red when
+  // the cutter is locked
+  const cutter = queries.player.first?.object3d?.userData.rig?.cutter as THREE.Object3D | undefined;
+  const heatMat = cutter?.userData.heat as THREE.MeshStandardMaterial | undefined;
+  if (heatMat) {
+    ventClock += delta;
+    const h = heat / 100;
+    heatMat.emissiveIntensity = overheated ? 2.2 + Math.sin(ventClock * 38) * 0.7 : 3 * h * h * h;
+  }
+  const tip = queries.player.first?.object3d?.userData.rig?.cutterTip as THREE.Mesh | undefined;
+  if (tip) {
+    const c = charging ? charge : 0;
+    const full = c >= 1 ? 1 + Math.sin(ventClock * 30) * 0.15 : 1;
+    tip.scale.setScalar((1 + 1.7 * c * c) * full);
+    const mat = tip.material as THREE.MeshBasicMaterial | undefined;
+    mat?.color?.copy(overheated ? TIP_VENTING : TIP_COLD);
+  }
   if (pulseFx && pulseFx.life > 0) {
     pulseFx.life = Math.max(0, pulseFx.life - delta / 0.45);
     const p = 1 - pulseFx.life;

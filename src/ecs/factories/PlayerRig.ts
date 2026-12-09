@@ -211,6 +211,7 @@ const RUN_FROM = 4.0;
 function pickClip(rig: GltfAstronautRig, state: AstronautState): ClipKey {
   if (state.dead && rig.actions.death) return "death";
   if (state.rolling && rig.actions.roll) return "roll";
+  if (state.mantling) return "air"; // the leap pose, leaned over the edge
   if (state.hurt && state.grounded && rig.actions.hit) return "hit";
   const aiming = state.isAiming && state.hasCutter;
   // Short hops over bumps stay on the feet; a real jump or fall leaps
