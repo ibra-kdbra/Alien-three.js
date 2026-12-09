@@ -704,6 +704,89 @@ planet radius lives in one module instead of five.
 
 ---
 
+## Era 18 — Gameplay: the fight, the tools, the climb, the pad
+
+A second pass on feel, this time on the minutes in between: picking
+things up, the cutter in the hand, what a fight sounds like, a stick in
+place of a mouse, and the rock face in the way.
+
+- **Oxygen comes to you.** Canisters and shards are drawn into the suit
+  from a few metres (seven for a shard), lifting off the ground with a
+  little hop and coming in faster and faster, homing as you move. A kill
+  throws its shards out of the body; they bounce once and lie glowing
+  until you come close. Pickups taken close together climb in pitch, so
+  sweeping up a brute's three sounds like a run. Data pads stay where they
+  are: you pick those up yourself.
+- **A fight has a shape.** The wave director now says when a fight is on
+  (an engaged creature within 34 m; over after three and a half calm
+  seconds) and how hot it is. A recorded log on screen when one starts
+  steps back into the queue with the time it had left and plays when it
+  is over: the panel sits low in the middle, where the creatures come
+  from. Live radio still plays. The music gains a pulse under the melody,
+  kick, a bass line on the drone's root and hats when it is hot, that
+  comes in with the fight and fades for a few seconds after it.
+- **The cutter is a machine.** The emitter barrel glows as it heats, hard
+  only near the top; overheating knocks a valve shut, hisses and spits
+  sparks, and two dry ticks say it fires again. Each zap climbs a little
+  with the heat. Holding a charge hums upward, pings when it is full,
+  swells the tip into a bright bead and narrows the lens. Every flash (a
+  shot, the heavy beam, the pulse) lights the ground and the creatures
+  around it from one light kept in the scene from the start, so the first
+  shot does not compile a shader; reduced motion keeps it to a glow.
+- **Low air closes in.** Under 30 % a heartbeat starts and quickens as the
+  tank empties; under 15 % the world goes muffled behind a closing
+  low-pass, while what is inside the helmet (breath, heartbeat, the suit's
+  alarms) stays clear.
+- **A stick that aims.** The right stick was added to the mouse's pixel
+  count once per frame, so the view turned faster the higher the frame
+  rate (2.4× at 144 Hz). It is a turn rate now, with a radial dead zone, a
+  curve for fine aim, and a boost after a moment held hard over (180° in
+  about a second). Aim assist (on by default, in Settings) slows the stick
+  over a creature and, while you move, follows it a little: never against
+  the stick, never with the sticks at rest, and not through rock.
+- **The mantle.** Jump at a ledge within reach, about two metres above
+  the soles, and the astronaut hauls up onto it in a third of a second,
+  leaning over the edge with a scrape and a breath out. Pressing jump at a
+  ledge from the ground does it too. It needs the jump: stepping off an
+  edge and pushing back at it does not grab it again. The rays only count
+  rock and structures as ledges, and a creature or a crate on the top
+  means there is no room.
+
+**The landing pad, done again.** The pad the game opens on was a flat
+dark disc with a teal ring, standing 45 cm proud of the ground on a wide
+grey cone, its rim lamps dull blobs that read as pebbles, its deck a
+painted pattern; the player spawned with an engine pod filling half the
+view. It is now a low twelve-sided steel deck let into the levelled mesa,
+20 cm up at the centre: photographed tread plate turned plain steel, a
+steel lip, a worn hazard-striped edge, and paint over it all (plate seams
+with rivets, an edge line and heading ticks, a dashed touchdown ring, a
+centre mark, a lane with chevrons out from the ramp, LZ-1 by the nose,
+soot under the ship, chips worn through where cargo is dragged, regolith
+blown in at the rim). Twelve recessed corner lights glow and chase; two
+floodlight masts lean their heads over the deck; a console by the lane
+shows the lander's state and races its lamp while it refills a suit; the
+ground round it is scorched by every landing. Everything that can be seen
+is solid: an audit cast rays down and across the whole site and compared
+what is drawn with what blocks, which found the canopy had no collider
+(the jetpack went through the glass) and the engine pods' hulls stood half
+a metre proud of them; they are fitted now, the pods as cylinders. The
+deck is steel underfoot: boots ring on it and land with a clang, and no
+regolith dust comes off it (the controller notes what it stands on each
+tick; the pad, the ship and the station deck are registered as metal).
+The player starts at the starboard edge, facing the supply cache across
+the mesa.
+
+**The corner the capsule hangs on.** The first version looked for a top
+at least 45 cm above the soles, leaving lower ones to the landing. On a
+box just out of the jump's reach the landing never came: the capsule's
+round bottom caught the top corner, the controller called that ground,
+and the player hung there in the air with the top 9 cm above the soles,
+below every ray. Now a top only 25 cm up is climbed in the air, a body
+pushing and stuck after a jump looks for one at its soles, and hanging on
+a corner turns into a short haul over it.
+
+---
+
 ## Engineering lessons the history encodes
 
 1. **Fixed timestep + seeded procgen = testable game.** Determinism was built
@@ -733,6 +816,9 @@ planet radius lives in one module instead of five.
 10. **New content is a probe.** A ramp, the first steep step built on
     purpose, found a slope bug that open terrain had hidden for many eras:
     gentle hills always let the walk keep its speed into the steep part.
+11. **Measure input per second, not per frame.** Anything added up per
+    rendered frame (a stick's deflection, a decay, a timer) is a frame-rate
+    setting in disguise; it reads right on the machine it was tuned on.
 
 ## Stack
 
