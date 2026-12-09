@@ -203,7 +203,7 @@ export function scatterPebbles(center: THREE.Vector3, count = 10) {
     const s = acquire();
     if (!s) return;
     // Random tangent offset 10.5-18m from the center point: off the
-    // landing pad (its skirt reaches 9.6 m), never inside its collider
+    // landing pad (its deck reaches 8 m, the masts 9 m), never inside a collider
     _v.set(rand() * 2 - 1, rand() * 2 - 1, rand() * 2 - 1)
       .projectOnPlane(centerDir)
       .normalize()

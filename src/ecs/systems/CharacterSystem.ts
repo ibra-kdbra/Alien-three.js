@@ -5,7 +5,8 @@ import { tetherVelocity } from "./TetherSystem";
 import { windAt } from "./WindSystem";
 import { dodge, DODGE_TIME, DODGE_COOLDOWN } from "./Dodge";
 import { fight } from "./WaveDirector";
-import { mantle, tryMantle, stepMantle, mantleProgress } from "./Mantle";
+import { setFooting } from "../../core/Footing";
+import { mantle, tryMantle, stepMantle, mantleProgress, cancelMantle } from "./Mantle";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { queries } from "../World";
 import { inputManager } from "../../managers/InputManager";
@@ -115,6 +116,9 @@ events.on("game:over", () => (downed = true));
 events.on("game:start", () => {
   downed = false;
   hurtAgo = 9;
+  cancelMantle();
+  liftAgo = 9;
+  blocked = false;
 });
 
 /** Diagnostics for the headless smoke test / debug overlay. */
@@ -178,7 +182,9 @@ export function updateCharacterSystem(dt: number) {
   hasLastNormal = true;
   liftAgo += dt;
 
-  // --- A mantle in progress owns the body until it is over the edge ---
+  // --- A mantle in progress owns the body until it is over the edge (unless
+  // something else moved it: a checkpoint, a scripted placement) ---
+  if (mantle && _pos.distanceTo(mantle.last) > 1) cancelMantle();
   if (mantle) {
     runMantle(dt, playerControl, rigidBody);
     return;
@@ -409,6 +415,8 @@ export function updateCharacterSystem(dt: number) {
   // orient every candidate to point away from the planet before comparing.
   hasGroundContact = false;
   let bestUp = 1.1;
+  let footUp = 0.5; // what is underfoot: the flattest contact that is ground
+  let footHandle: number | null = null;
   for (let i = 0; i < kcc.numComputedCollisions(); i++) {
     const col = kcc.computedCollision(i);
     if (!col || !col.normal1) continue;
@@ -423,6 +431,10 @@ export function updateCharacterSystem(dt: number) {
       sy = -sy;
       sz = -sz;
     }
+    if (up > footUp && col.collider) {
+      footUp = up;
+      footHandle = col.collider.handle;
+    }
     // Ground-like (not a wall), and steeper than what we have
     if (up > 0.15 && up < bestUp) {
       groundContactNormal.set(sx, sy, sz);
@@ -431,6 +443,7 @@ export function updateCharacterSystem(dt: number) {
     }
   }
 
+  setFooting(footHandle);
   const moved = kcc.computedMovement();
   // Pushing and not getting there (for the mantle next tick)
   {

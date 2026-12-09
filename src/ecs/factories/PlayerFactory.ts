@@ -19,7 +19,8 @@ export function createPlayer(position: { x: number; y: number; z: number }) {
 
   // Soft cool key from the visor side, so the suit reads on the planet's
   // night side. (Every point light is paid for by every lit pixel on
-  // screen, so the scene keeps three: this, the jetpack, the live relay.)
+  // screen, so the scene keeps four: this, the jetpack, the live relay and
+  // the cutter's flash.)
   // (A metre out and above, not at the glass: that close it washed the face
   // behind the visor out to white.)
   const visorLight = new THREE.PointLight(0x6ab4ff, 1.6, 7);

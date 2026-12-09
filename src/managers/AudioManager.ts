@@ -1,4 +1,5 @@
 import { events } from "../utils/EventBus";
+import { footing } from "../core/Footing";
 
 class AudioManager {
   private ctx: AudioContext | null = null;
@@ -403,6 +404,10 @@ class AudioManager {
     if (!this.ctx) return;
     const buffer = this.getNoiseBuffer();
     if (!buffer) return;
+    if (footing.metal) {
+      this.playSteelStep(buffer);
+      return;
+    }
 
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
@@ -424,10 +429,68 @@ class AudioManager {
     src.stop(t + 0.1);
   }
 
-  /** Weighty thump scaled by impact: low sine drop + noise crunch. */
+  /** A boot on steel plate: a hard tick, a short ring, a dull knock under it. */
+  private playSteelStep(buffer: AudioBuffer) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1900 + Math.random() * 700;
+    bp.Q.value = 2.5;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.06, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.out);
+    src.start(t);
+    src.stop(t + 0.06);
+    const ring = ctx.createOscillator();
+    const rg = ctx.createGain();
+    ring.type = "triangle";
+    ring.frequency.value = 1050 + Math.random() * 380;
+    rg.gain.setValueAtTime(0.012, t);
+    rg.gain.exponentialRampToValueAtTime(0.0005, t + 0.12);
+    ring.connect(rg);
+    rg.connect(this.out);
+    ring.start(t);
+    ring.stop(t + 0.13);
+    const knock = ctx.createOscillator();
+    const kg = ctx.createGain();
+    knock.type = "sine";
+    knock.frequency.setValueAtTime(150, t);
+    knock.frequency.exponentialRampToValueAtTime(80, t + 0.06);
+    kg.gain.setValueAtTime(0.07, t);
+    kg.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
+    knock.connect(kg);
+    kg.connect(this.out);
+    knock.start(t);
+    knock.stop(t + 0.09);
+  }
+
+  /** Weighty thump scaled by impact: low sine drop + noise crunch (on steel, a clang). */
   public playLanding(intensity: number) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    if (footing.metal) {
+      const clang = this.ctx.createOscillator();
+      const bp = this.ctx.createBiquadFilter();
+      const cg = this.ctx.createGain();
+      clang.type = "sawtooth";
+      clang.frequency.value = 220 + Math.random() * 40;
+      bp.type = "bandpass";
+      bp.frequency.value = 880;
+      bp.Q.value = 7;
+      cg.gain.setValueAtTime(0.09 * intensity + 0.02, t);
+      cg.gain.exponentialRampToValueAtTime(0.0008, t + 0.35);
+      clang.connect(bp);
+      bp.connect(cg);
+      cg.connect(this.out);
+      clang.start(t);
+      clang.stop(t + 0.36);
+    }
 
     const osc = this.ctx.createOscillator();
     osc.type = "sine";

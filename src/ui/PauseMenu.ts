@@ -439,7 +439,7 @@ class PauseMenu {
       ["Move", "W A S D", "Left stick"],
       ["Look", "Mouse", "Right stick"],
       ["Sprint (burns O₂)", "Shift", "LT / L3"],
-      ["Jump · jetpack (hold)", "Space", "A"],
+      ["Jump · climb a ledge · jetpack (hold)", "Space", "A"],
       ["Fire the arc cutter", "Hold left mouse", "Hold RT"],
       ["Charge a piercing shot", "Hold right mouse, release", "Hold LB, release"],
       ["Pulse (stun, shove)", "Q", "RB"],

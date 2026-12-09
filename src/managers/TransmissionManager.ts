@@ -93,6 +93,7 @@ class TransmissionManager {
     this.showing = false;
     this.panel.classList.remove("visible");
     this.updateCount();
+    this.pump(); // a radio line waiting behind it goes on now
   }
 
   /** Queue a line; it shows as soon as the panel is free. */

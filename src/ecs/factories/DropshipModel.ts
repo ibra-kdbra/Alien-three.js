@@ -28,7 +28,8 @@ export interface DropshipModel {
   /** Convex hulls (flat xyz arrays) for the solid parts. */
   hulls: Float32Array[];
   /** Leg struts as capsules: from, to, radius. */
-  struts: { from: THREE.Vector3; to: THREE.Vector3; radius: number }[];
+  /** Round bars (capsules), or with `flat`, cylinders end to end. */
+  struts: { from: THREE.Vector3; to: THREE.Vector3; radius: number; flat?: boolean }[];
 }
 
 // Fuselage stations, tail to nose: half width, half height, centre height
@@ -218,7 +219,8 @@ function strutBetween(a: THREE.Vector3, b: THREE.Vector3, r: number, mat: THREE.
 }
 
 let haloTexture: THREE.Texture | null = null;
-function halo(): THREE.Texture {
+/** A soft round glow for light sprites (shared by the ship and its pad). */
+export function halo(): THREE.Texture {
   if (haloTexture) return haloTexture;
   const c = document.createElement("canvas");
   c.width = c.height = 64;
@@ -328,6 +330,16 @@ export function buildDropship(): DropshipModel {
   canopy.rotation.x = 0.06;
   canopy.renderOrder = 2;
   group.add(canopy);
+  // Solid like the rest (a jetpack into the glass used to pass through it)
+  canopy.updateMatrix();
+  {
+    const pts = new Float32Array(canopyGeo.attributes.position.array);
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pts.length; i += 3) {
+      v.fromArray(pts, i).applyMatrix4(canopy.matrix).toArray(pts, i);
+    }
+    hulls.push(pts);
+  }
   const dash = new THREE.Mesh(
     new THREE.BoxGeometry(0.95, 0.07, 0.3),
     new THREE.MeshStandardMaterial({ color: 0x0d1114, emissive: 0x2fb8c8, emissiveIntensity: 0.9, roughness: 0.7 }),
@@ -356,13 +368,15 @@ export function buildDropship(): DropshipModel {
     pod.position.set(2.15 * side, 1.3, -0.9);
     pod.castShadow = true;
     group.add(pod);
-    const podPts = new Float32Array(podGeo.attributes.position.array);
-    for (let i = 0; i < podPts.length; i += 3) {
-      podPts[i] += pod.position.x;
-      podPts[i + 1] += pod.position.y;
-      podPts[i + 2] += pod.position.z;
-    }
-    hulls.push(podPts);
+    // A cylinder down the pod's axis, nozzle to intake lip: the hull of the
+    // lathe stood up to half a metre proud of the body, a capsule's round
+    // ends fell short of its flat ones
+    struts.push({
+      from: new THREE.Vector3(pod.position.x, pod.position.y, pod.position.z - 1.46),
+      to: new THREE.Vector3(pod.position.x, pod.position.y, pod.position.z + 1.3),
+      radius: 0.7,
+      flat: true,
+    });
     // A band of livery round the pod, the intake fan, the nozzle's throat
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.722, 0.722, 0.28, 28, 1, true), orange);
     band.rotation.x = Math.PI / 2;

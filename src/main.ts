@@ -312,14 +312,24 @@ async function bootstrap() {
   // Kickable pebbles around the landing mesa (dynamic bodies, visual-only)
   scatterPebbles(new THREE.Vector3(0, PLANET_RADIUS, 0), 10);
 
-  // Spawn player on the landing pad next to the dropship. Height is derived
-  // from the pole's ground height (the deck stands 0.45 m above it), not
-  // the noise field under the spawn point, so the capsule always drops
-  // cleanly onto the deck.
+  // Spawn the player on the deck by its starboard edge, clear of the ship,
+  // facing the first place to go (the camera behind them has open deck,
+  // not an engine pod, to sit in). Height comes from the pole's ground
+  // (the deck stands PAD_DECK above it), not the noise field under the
+  // spawn point, so the capsule always drops cleanly onto the deck.
   const poleHeight = getPlanetHeight(new THREE.Vector3(0, 1, 0), PLANET_RADIUS);
-  const spawnDir = new THREE.Vector3(0.02, 1.0, 0.0).normalize();
+  const SPAWN_AT = { x: 6.6, z: 2.4 }; // metres from the pad's centre (at the pole, local = world)
+  const spawnDir = new THREE.Vector3(SPAWN_AT.x, poleHeight, SPAWN_AT.z).normalize();
   const spawnPos = spawnDir.clone().multiplyScalar(poleHeight + 1.5);
-  createPlayer({ x: spawnPos.x, y: spawnPos.y, z: spawnPos.z });
+  const player = createPlayer({ x: spawnPos.x, y: spawnPos.y, z: spawnPos.z });
+  {
+    // Look toward the chapter's first destination (the cache, else outward)
+    const goal = activeChapter().world.cacheDir?.clone().normalize().multiplyScalar(poleHeight);
+    const fx = goal ? goal.x - spawnPos.x : SPAWN_AT.x;
+    const fz = goal ? goal.z - spawnPos.z : SPAWN_AT.z;
+    // At the pole the camera rig is unrotated: yaw 0 looks down −Z
+    if (player?.playerControl) player.playerControl.yaw = Math.atan2(-fx, -fz);
+  }
 
   console.log("ASTRA: LOST SIGNAL — Game initialized");
 

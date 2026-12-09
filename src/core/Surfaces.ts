@@ -24,6 +24,8 @@ export interface SurfaceOptions {
   normalStrength?: number;
   /** Keep hard facets (hexagonal basalt columns). */
   flat?: boolean;
+  /** 0 grey .. 1 the photo's own colour (a rusty plate made plain steel). */
+  saturation?: number;
 }
 
 const cache = new Map<string, THREE.MeshStandardMaterial>();
@@ -47,6 +49,7 @@ export function surfaceMaterial(key: string, o: SurfaceOptions): THREE.MeshStand
       shader.uniforms.uTriR = { value: rough };
       shader.uniforms.uTriScale = { value: o.scale };
       shader.uniforms.uTriNormal = { value: o.normalStrength ?? 0.8 };
+      shader.uniforms.uTriSat = { value: o.saturation ?? 1 };
       if (rough) shader.defines = { ...shader.defines, TRI_ROUGH: "" };
       shader.vertexShader = shader.vertexShader
         .replace(
@@ -78,6 +81,7 @@ export function surfaceMaterial(key: string, o: SurfaceOptions): THREE.MeshStand
            uniform sampler2D uTriR;
            uniform float uTriScale;
            uniform float uTriNormal;
+           uniform float uTriSat;
            vec3 triWeights() {
              vec3 w = pow(abs(normalize(vTriNormal)), vec3(4.0));
              return w / (w.x + w.y + w.z);
@@ -92,7 +96,9 @@ export function surfaceMaterial(key: string, o: SurfaceOptions): THREE.MeshStand
           "#include <map_fragment>",
           `#include <map_fragment>
            vec3 triW = triWeights();
-           diffuseColor.rgb *= triTex(uTriC, triW).rgb;`,
+           vec3 triC = triTex(uTriC, triW).rgb;
+           triC = mix(vec3(dot(triC, vec3(0.299, 0.587, 0.114))), triC, uTriSat);
+           diffuseColor.rgb *= triC;`,
         )
         .replace(
           "#include <roughnessmap_fragment>",
@@ -141,6 +147,21 @@ export function boulderMaterial(): THREE.MeshStandardMaterial {
     tint: 0xa89a92,
     roughness: 0.92,
     normalStrength: 1.1,
+  });
+}
+
+/** The landing pad's deck: the same plate, plain grey steel, bigger tread. */
+export function padDeckMaterial(): THREE.MeshStandardMaterial {
+  return surfaceMaterial("pad-deck", {
+    color: "metal_color",
+    normal: "metal_normal",
+    rough: "metal_rough",
+    scale: 0.75,
+    tint: 0xa9adb2,
+    saturation: 0.22,
+    roughness: 0.62,
+    metalness: 0.7,
+    normalStrength: 0.75,
   });
 }
 

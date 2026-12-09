@@ -119,66 +119,6 @@ export function hullTexture(base = "#8d8f90") {
   return toTextures(canvas);
 }
 
-/** Landing pad deck: concentric plates, radial seams, hazard ring. */
-export function deckTexture() {
-  const size = 512;
-  const [canvas, ctx] = makeCanvas(size);
-  const rand = mulberry32(202);
-  const c = size / 2;
-
-  ctx.fillStyle = "#454d59";
-  ctx.fillRect(0, 0, size, size);
-
-  // Concentric plate rings
-  for (let r = size / 2; r > 12; r -= 34) {
-    ctx.strokeStyle = "rgba(15,19,26,0.6)";
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(c, c, r, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.fillStyle = `rgba(${rand() > 0.5 ? 255 : 0},255,255,0.02)`;
-    ctx.beginPath();
-    ctx.arc(c, c, r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Radial seams
-  for (let i = 0; i < 12; i++) {
-    const a = (i / 12) * Math.PI * 2;
-    ctx.strokeStyle = "rgba(15,19,26,0.45)";
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(c + Math.cos(a) * 30, c + Math.sin(a) * 30);
-    ctx.lineTo(c + Math.cos(a) * (size / 2), c + Math.sin(a) * (size / 2));
-    ctx.stroke();
-  }
-
-  // Hazard ring near the rim
-  for (let i = 0; i < 32; i++) {
-    if (i % 2) continue;
-    const a0 = (i / 32) * Math.PI * 2;
-    const a1 = ((i + 1) / 32) * Math.PI * 2;
-    ctx.strokeStyle = "rgba(255,190,60,0.55)";
-    ctx.lineWidth = 10;
-    ctx.beginPath();
-    ctx.arc(c, c, size * 0.42, a0, a1);
-    ctx.stroke();
-  }
-
-  // Center marking: landing cross
-  ctx.strokeStyle = "rgba(0,255,204,0.5)";
-  ctx.lineWidth = 6;
-  ctx.beginPath();
-  ctx.moveTo(c - 46, c);
-  ctx.lineTo(c + 46, c);
-  ctx.moveTo(c, c - 46);
-  ctx.lineTo(c, c + 46);
-  ctx.stroke();
-
-  weather(ctx, size, rand, 140);
-  return toTextures(canvas);
-}
-
 /** EVA suit fabric: woven micro-pattern with faint seams. */
 export function suitTexture() {
   const size = 128;
@@ -261,4 +201,279 @@ export function crateTexture(
 
   weather(ctx, size, rand, 90);
   return toTextures(canvas);
+}
+
+/**
+ * The landing pad's paint, for a disc of `radius` metres seen from above
+ * (canvas up is −Z, the ship's tail and ramp; right is +X). Everything a
+ * working pad has on it, worn: exhaust soot under the ship, plate seams
+ * with rivets, an edge line and heading ticks, a dashed touchdown ring, a
+ * centre mark, a lane out from the ramp with chevrons, the pad's number,
+ * and regolith blown in over the rim. Transparent where there is no paint.
+ */
+export function padMarkingsTexture(radius: number): THREE.CanvasTexture {
+  const size = 1024;
+  const [canvas, ctx] = makeCanvas(size);
+  const rand = mulberry32(911);
+  const c = size / 2;
+  const m = c / radius; // px per metre
+  const ring = (r: number, w: number, style: string, from = 0, to = Math.PI * 2) => {
+    ctx.strokeStyle = style;
+    ctx.lineWidth = w * m;
+    ctx.beginPath();
+    ctx.arc(c, c, r * m, from, to);
+    ctx.stroke();
+  };
+
+  // Soot: the engines' wash under the ship, in streaks running outward
+  const soot = ctx.createRadialGradient(c, c, 0, c, c, 4.6 * m);
+  soot.addColorStop(0, "rgba(10,9,8,0.5)");
+  soot.addColorStop(0.6, "rgba(10,9,8,0.28)");
+  soot.addColorStop(1, "rgba(10,9,8,0)");
+  ctx.fillStyle = soot;
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 90; i++) {
+    const a = rand() * Math.PI * 2;
+    const r0 = (0.6 + rand() * 1.5) * m;
+    const r1 = (3 + rand() * 3.2) * m;
+    ctx.strokeStyle = `rgba(8,7,6,${0.05 + rand() * 0.1})`;
+    ctx.lineWidth = (0.08 + rand() * 0.3) * m;
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * r0, c + Math.sin(a) * r0);
+    ctx.lineTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+
+  // Plate seams (a dark groove with a lit lip) and rivets along them
+  const seam = (draw: () => void) => {
+    ctx.strokeStyle = "rgba(6,8,10,0.55)";
+    ctx.lineWidth = 2.5;
+    draw();
+    ctx.translate(1, 1);
+    ctx.strokeStyle = "rgba(255,255,255,0.07)";
+    ctx.lineWidth = 1;
+    draw();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  };
+  for (const r of [1.6, 4.0, 6.0]) seam(() => {
+    ctx.beginPath();
+    ctx.arc(c, c, r * m, 0, Math.PI * 2);
+    ctx.stroke();
+  });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2 + Math.PI / 12;
+    seam(() => {
+      ctx.beginPath();
+      ctx.moveTo(c + Math.cos(a) * 1.6 * m, c + Math.sin(a) * 1.6 * m);
+      ctx.lineTo(c + Math.cos(a) * (radius - 0.05) * m, c + Math.sin(a) * (radius - 0.05) * m);
+      ctx.stroke();
+    });
+    for (let r = 1.9; r < radius - 0.2; r += 0.55) {
+      for (const s of [-1, 1]) {
+        const x = c + Math.cos(a) * r * m + Math.cos(a + Math.PI / 2) * s * 4;
+        const y = c + Math.sin(a) * r * m + Math.sin(a + Math.PI / 2) * s * 4;
+        ctx.fillStyle = "rgba(200,205,210,0.22)";
+        ctx.fillRect(x - 1, y - 1, 2.2, 2.2);
+      }
+    }
+  }
+
+  // Edge line and heading ticks
+  ring(radius - 0.55, 0.14, "rgba(226,226,214,0.9)");
+  for (let d = 0; d < 360; d += 10) {
+    const a = (d * Math.PI) / 180;
+    const long = d % 30 === 0;
+    const r0 = radius - 0.75 - (long ? 0.45 : 0.22);
+    ctx.strokeStyle = "rgba(226,226,214,0.85)";
+    ctx.lineWidth = (long ? 0.09 : 0.06) * m;
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * r0 * m, c + Math.sin(a) * r0 * m);
+    ctx.lineTo(c + Math.cos(a) * (radius - 0.75) * m, c + Math.sin(a) * (radius - 0.75) * m);
+    ctx.stroke();
+  }
+
+  // Touchdown ring, dashed, and the centre mark
+  for (let i = 0; i < 24; i++) {
+    const a0 = (i / 24) * Math.PI * 2;
+    ring(5.1, 0.32, "rgba(232,176,38,0.92)", a0, a0 + (Math.PI * 2) / 24 * 0.68);
+  }
+  ring(1.0, 0.12, "rgba(226,226,214,0.85)");
+  ctx.strokeStyle = "rgba(226,226,214,0.85)";
+  ctx.lineWidth = 0.12 * m;
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+    ctx.beginPath();
+    ctx.moveTo(c + dx * 1.3 * m, c + dy * 1.3 * m);
+    ctx.lineTo(c + dx * 2.1 * m, c + dy * 2.1 * m);
+    ctx.stroke();
+  }
+
+  // The lane from the ramp's foot to the edge: dashed sides, chevrons out
+  ctx.strokeStyle = "rgba(226,226,214,0.8)";
+  ctx.lineWidth = 0.1 * m;
+  ctx.setLineDash([0.45 * m, 0.3 * m]);
+  for (const x of [-0.95, 0.95]) {
+    ctx.beginPath();
+    ctx.moveTo(c + x * m, c - 4.9 * m);
+    ctx.lineTo(c + x * m, c - (radius - 0.9) * m);
+    ctx.stroke();
+  }
+  ctx.setLineDash([]);
+  ctx.strokeStyle = "rgba(232,176,38,0.9)";
+  ctx.lineWidth = 0.14 * m;
+  for (const z of [5.4, 6.0, 6.6]) {
+    ctx.beginPath();
+    ctx.moveTo(c - 0.5 * m, c - (z - 0.3) * m);
+    ctx.lineTo(c, c - z * m);
+    ctx.lineTo(c + 0.5 * m, c - (z - 0.3) * m);
+    ctx.stroke();
+  }
+
+  // The pad's number, by the nose, read from the edge looking in
+  ctx.fillStyle = "rgba(226,226,214,0.9)";
+  ctx.font = `900 ${Math.round(0.95 * m)}px "Arial Black", "Helvetica Neue", sans-serif`;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText("LZ-1", c, c + 6.05 * m);
+
+  // Wear: paint chipped away in specks and scuffs, heaviest on the paths
+  // feet and cargo take (ramp to the port side)
+  ctx.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 2600; i++) {
+    ctx.fillStyle = `rgba(0,0,0,${0.25 + rand() * 0.6})`;
+    const r = 0.5 + rand() * 2.4;
+    ctx.beginPath();
+    ctx.arc(rand() * size, rand() * size, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  for (let i = 0; i < 70; i++) {
+    const t = rand();
+    const x = c + (-0.4 - t * 5.5 + (rand() - 0.5) * 1.6) * m;
+    const y = c + (-4.6 + t * 4 + (rand() - 0.5) * 1.6) * m;
+    ctx.fillStyle = `rgba(0,0,0,${0.15 + rand() * 0.3})`;
+    ctx.beginPath();
+    ctx.ellipse(x, y, (0.1 + rand() * 0.3) * m, (0.04 + rand() * 0.1) * m, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+
+  // Regolith blown in over the rim: fine drifts along the edge, thinning
+  // fast toward the middle
+  for (let i = 0; i < 900; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = radius - 0.15 - Math.pow(rand(), 3) * 2.2;
+    ctx.fillStyle = `rgba(122,88,66,${0.03 + rand() * 0.07})`;
+    ctx.beginPath();
+    ctx.ellipse(c + Math.cos(a) * r * m, c + Math.sin(a) * r * m, (0.08 + rand() * 0.3) * m, (0.02 + rand() * 0.05) * m, a + Math.PI / 2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  weather(ctx, size, rand, 260);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Yellow and black diagonal hazard stripes, worn, to wrap a pad's edge. */
+export function hazardBandTexture(): THREE.CanvasTexture {
+  const w = 256;
+  const h = 32;
+  const canvas = document.createElement("canvas");
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext("2d")!;
+  const rand = mulberry32(77);
+  ctx.fillStyle = "#1a1b1c";
+  ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = "#b38a22";
+  for (let x = -h; x < w + h; x += 32) {
+    ctx.beginPath();
+    ctx.moveTo(x, h);
+    ctx.lineTo(x + 16, h);
+    ctx.lineTo(x + 16 + h, 0);
+    ctx.lineTo(x + h, 0);
+    ctx.fill();
+  }
+  // Chipped and dusted from the bottom up
+  for (let i = 0; i < 500; i++) {
+    const y = h - Math.pow(rand(), 1.8) * h;
+    ctx.fillStyle = rand() > 0.4 ? `rgba(110,80,60,${0.15 + rand() * 0.3})` : `rgba(20,20,20,${0.2 + rand() * 0.4})`;
+    ctx.fillRect(rand() * w, y, 1 + rand() * 3, 1 + rand() * 2);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  return tex;
+}
+
+/**
+ * Engine scorch on the ground round a pad: an annulus from `inner` to
+ * `outer` metres, darkest at the deck's edge, in blast streaks, with
+ * patchy margins (alpha only where the ground is burnt).
+ */
+export function scorchTexture(inner: number, outer: number): THREE.CanvasTexture {
+  const size = 512;
+  const [canvas, ctx] = makeCanvas(size);
+  const rand = mulberry32(5150);
+  const c = size / 2;
+  const m = c / outer;
+  const g = ctx.createRadialGradient(c, c, inner * m, c, c, outer * m);
+  g.addColorStop(0, "rgba(14,11,9,0.95)");
+  g.addColorStop(0.3, "rgba(20,15,12,0.85)");
+  g.addColorStop(0.6, "rgba(26,19,15,0.5)");
+  g.addColorStop(0.85, "rgba(30,22,17,0.18)");
+  g.addColorStop(1, "rgba(30,22,17,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(c, c, outer * m, 0, Math.PI * 2);
+  ctx.arc(c, c, inner * m, 0, Math.PI * 2, true);
+  ctx.fill();
+  for (let i = 0; i < 160; i++) {
+    const a = rand() * Math.PI * 2;
+    const r1 = (inner + (0.4 + rand() * 0.9) * (outer - inner)) * m;
+    ctx.strokeStyle = `rgba(12,9,7,${0.05 + rand() * 0.12})`;
+    ctx.lineWidth = 2 + rand() * 9;
+    ctx.beginPath();
+    ctx.moveTo(c + Math.cos(a) * inner * m, c + Math.sin(a) * inner * m);
+    ctx.lineTo(c + Math.cos(a) * r1, c + Math.sin(a) * r1);
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 380; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = (inner + (0.25 + rand() * 0.75) * (outer - inner)) * m;
+    ctx.fillStyle = `rgba(0,0,0,${0.05 + rand() * 0.2})`;
+    ctx.beginPath();
+    ctx.arc(c + Math.cos(a) * r, c + Math.sin(a) * r, 2 + rand() * 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+/** The pad console's screen: who is parked here, and the oxygen line. */
+export function consoleScreenTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256;
+  canvas.height = 160;
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#031412";
+  ctx.fillRect(0, 0, 256, 160);
+  ctx.fillStyle = "rgba(60,255,210,0.06)";
+  for (let y = 0; y < 160; y += 3) ctx.fillRect(0, y, 256, 1);
+  ctx.fillStyle = "#5fffd8";
+  ctx.font = "bold 26px monospace";
+  ctx.fillText("LZ-1  AURA-9", 14, 36);
+  ctx.font = "18px monospace";
+  ctx.fillStyle = "#3fd8b6";
+  ctx.fillText("O2 LINE   READY", 14, 70);
+  ctx.fillText("FUEL      62%", 14, 96);
+  ctx.fillText("HULL      NOMINAL", 14, 122);
+  ctx.fillStyle = "#5fffd8";
+  for (let i = 0; i < 10; i++) ctx.fillRect(14 + i * 13, 136, 9, 10);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }

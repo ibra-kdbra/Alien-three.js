@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { markMetal } from "../../core/Footing";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { physicsManager } from "../../managers/PhysicsManager";
@@ -488,9 +489,11 @@ function curvedDisc(dir: THREE.Vector3, radius: number, topR: number, mat: THREE
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   renderer.scene.add(mesh);
-  physicsManager.world.createCollider(
-    RAPIER.ColliderDesc.trimesh(new Float32Array(verts), new Uint32Array(idx)),
-    physicsManager.world.createRigidBody(RAPIER.RigidBodyDesc.fixed()),
+  markMetal(
+    physicsManager.world.createCollider(
+      RAPIER.ColliderDesc.trimesh(new Float32Array(verts), new Uint32Array(idx)),
+      physicsManager.world.createRigidBody(RAPIER.RigidBodyDesc.fixed()),
+    ),
   );
   return mesh;
 }

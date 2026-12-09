@@ -54,6 +54,8 @@ export interface MantleMove {
   dir: THREE.Vector3;
   /** How high the top was above the soles. */
   height: number;
+  /** Where it last put the body (anything else moving it ends the mantle). */
+  last: THREE.Vector3;
 }
 
 export let mantle: MantleMove | null = null;
@@ -128,6 +130,7 @@ export function tryMantle(
     c,
     dir: dir.clone(),
     height,
+    last: a.clone(),
   };
   return true;
 }
@@ -144,6 +147,7 @@ export function stepMantle(dt: number, out: THREE.Vector3): boolean {
   const over = THREE.MathUtils.smoothstep(s, 0.5, 1);
   out.copy(m.a).lerp(m.b, up);
   out.addScaledVector(_o.copy(m.c).sub(m.b), over);
+  m.last.copy(out);
   if (m.t >= m.dur) {
     mantle = null;
     return false;
