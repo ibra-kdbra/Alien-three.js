@@ -982,6 +982,42 @@ from 985 to 912 ms a frame, open ground from 700 to 623, inside a vent from
 752 to 726; triangles down from 276k to 233k, 253k to 227k and 262k to
 218k.
 
+## Era 23 — The camera and the body
+
+The feel review's top bug was the camera: it pivoted at the middle of the
+body with the lens 1.8 m up its own frame, so looking up swung the lens
+round and down behind the player. Past 35° it clipped the terrain, past
+48° it was under it, and with a wall behind it showed through the wall.
+
+- **The look pivots at the neck.** The camera sits a little above it and
+  back along the boom. Collision follows the camera's real path: from the
+  neck out to the shoulder, then back along the boom, each leg stopping at
+  what it meets, so a wall at the side pulls the shoulder in too. It pulls
+  in at once (easing in showed rock for a few frames) and eases back out.
+- **The view doesn't pop.** Up and down, the camera follows the body
+  through a critically damped spring: a half-metre autostep, a mantle or a
+  hop no longer jolts the frame.
+- **Landing.** Every landing bends the knees in a dip you can see; only a
+  hard one shakes the view. It used to shake on every hop and dip by a
+  centimetre.
+- **The stance holds.** After the last shot the aim camera stays a moment,
+  so tap-firing no longer pumps the boom and the zoom in and out; the zoom
+  into the stance keeps up with the boom.
+- **Aim assist only when looking.** Walking past creatures with a
+  controller used to steer the view, and with it the path, toward them.
+- **A narrower default lens.** 72° vertical was 104° across a widescreen
+  monitor; the default is 64° (95° across). Saved settings keep theirs.
+- **Jump and jetpack are two things.** The jetpack waited only until the
+  jump had slowed to half its speed, so every held jump lit it a fifth of
+  a second in. It now lights at the top of a held jump. Let go of jump on the way up
+  for a short hop: a tap rises 0.6 m, a full jump 1.5 m.
+- **Momentum in the air.** Letting go of the stick mid-air stopped a
+  sprint jump dead; the body now carries on (2.3 m of flight became 6.6 m).
+- **Legs that match the ground.** The walk and run clips were played as if
+  they covered three times the ground they do; the feet slid. They play at
+  their measured strides now (the run capped before it turns frantic), and
+  the body runs from 2.4 m/s instead of 4.
+
 ---
 
 ## Engineering lessons the history encodes

@@ -25,7 +25,7 @@ export interface CameraSettingsData {
 export const CAMERA_DEFAULTS: CameraSettingsData = {
   sensitivity: 1.0,
   invertY: false,
-  fov: 72,
+  fov: 64, // vertical: about 95° across a 16:9 screen (72 was 104°)
   distance: 4.6,
   // Raw 1:1 look by default: the old 0.35 took 9 frames (150 ms) to finish
   // a flick, which read as input lag on every turn and every aim correction

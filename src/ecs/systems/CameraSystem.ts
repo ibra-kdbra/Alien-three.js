@@ -45,7 +45,14 @@ const _lookAt = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 const IDENTITY_ROT = { x: 0, y: 0, z: 0, w: 1 };
 
-const HEAD_HEIGHT = 1.8;
+// The look pivots at the neck (1.0 above the capsule's centre, about 1.8 m
+// over the soles); the camera sits a little above it and back along the
+// boom. It used to pivot at the capsule's centre with the camera 1.8 m up
+// the boom's frame, so looking up swung it into the ground behind: past 35°
+// the lens clipped the terrain, past 48° it was under it.
+const PIVOT_H = 1.0;
+const SOCKET_UP = 0.65;
+const MIN_BOOM = 0.8;
 const BASE_SENSITIVITY = 0.0022;
 // The right stick's turn rate at full push (rad/s at sensitivity 1): what it
 // was at 60 fps when it was added up per frame like the mouse
@@ -58,7 +65,9 @@ let padTurnHeld = 0;
 const EXPLORE_SHOULDER = 0.45;
 const FOCUS_DIST = 2.7;
 const FOCUS_SHOULDER = 0.6;
-const FOCUS_FOV_DELTA = -6;
+const FOCUS_FOV_DELTA = -8;
+const AIM_HOLD = 1.2;
+let aimHold = 0;
 
 // Sphere-cast lens radius — keeps a real margin between camera and geometry.
 const LENS_RADIUS = 0.25;
@@ -68,8 +77,27 @@ const _lensBall = new RAPIER.Ball(LENS_RADIUS);
 // Collision distance is asymmetric: snap in fast so geometry never clips the
 // view, ease back out slowly so regaining line-of-sight doesn't "pop".
 let smoothedCamDist: number | null = null;
-const COLLIDE_IN_RATE = 18;
 const COLLIDE_OUT_RATE = 3.5;
+const _socket = new THREE.Vector3();
+
+/** How much of the way from `a` to `b` the lens can travel before it hits (0–1). */
+function boomClear(a: THREE.Vector3, b: THREE.Vector3, self: RAPIER.RigidBody): number {
+  const w = physicsManager.world;
+  _rayDir.copy(b).sub(a);
+  const len = _rayDir.length();
+  if (!w || len < 1e-3) return 1;
+  _rayDir.divideScalar(len);
+  const hit = w.castShape(
+    a, IDENTITY_ROT, _rayDir, _lensBall, 0, len, true,
+    RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, interactionGroups(ALL_GROUPS, STATIC_ONLY), undefined, self,
+  );
+  return hit ? hit.time_of_impact / len : 1;
+}
+
+// The rig's height above the planet's centre, sprung (see rig placement)
+let rigR: number | null = null;
+let rigRVel = 0;
+const RIG_W = 12;
 
 // Velocity-smoothed mouse look.
 let lookVelYaw = 0;
@@ -90,8 +118,11 @@ const DIP_K = 90;
 const DIP_C = 14;
 
 events.on("player:land", (impactSpeed) => {
-  shakeAmp = Math.min(0.35, 0.04 + impactSpeed * 0.018);
-  dipVel -= THREE.MathUtils.clamp(impactSpeed * 0.03, 0.1, 0.5);
+  // Every landing bends the knees (a dip you can see); only a hard one
+  // shakes the view. It used to shake on every hop and dip by a centimetre.
+  const trauma = THREE.MathUtils.clamp((impactSpeed - 12) / 16, 0, 1);
+  shakeAmp = Math.max(shakeAmp, 0.3 * trauma * trauma);
+  dipVel -= THREE.MathUtils.clamp(impactSpeed * 0.08, 0.3, 1.6);
 });
 // The roll ducks the camera with the body, then it springs back up
 events.on("player:dodge", () => {
@@ -236,7 +267,8 @@ export function updateCameraSystem(delta: number) {
     renderer.scene.add(cameraRig);
     cameraRig.add(cameraPivot);
     cameraPivot.add(renderer.camera);
-    renderer.camera.position.set(0, HEAD_HEIGHT, cameraSettings.distance);
+    cameraPivot.position.set(0, PIVOT_H, 0);
+    renderer.camera.position.set(0, SOCKET_UP, cameraSettings.distance);
   }
 
   // --- Mode toggle (V) ---
@@ -270,7 +302,9 @@ export function updateCameraSystem(delta: number) {
       ? computeAimAssist(
           renderer.camera,
           player.object3d.position,
-          padOn || inputManager.getDirection().x !== 0 || inputManager.getDirection().z !== 0,
+          // Only with intent to look: walking alone used to steer the view
+          // (and so the path) toward creatures
+          padOn || isAiming,
           -pad.x,
           -pad.y * invert,
         )
@@ -318,9 +352,13 @@ export function updateCameraSystem(delta: number) {
   // Aiming eases into a soft combat stance without requiring the V toggle:
   // over the shoulder, boom pulled in a touch — the crosshair stays readable
   // against the target instead of floating over the character's head.
-  const isFocus = playerControl.cameraMode === "Focus" || isAiming;
+  // The stance holds a moment past the last shot: tap-firing used to pump
+  // the boom and the zoom in and out
+  aimHold = isAiming ? AIM_HOLD : Math.max(0, aimHold - delta);
+  const inStance = isAiming || aimHold > 0;
+  const isFocus = playerControl.cameraMode === "Focus" || inStance;
   const targetCamDist = isFocus
-    ? Math.min(FOCUS_DIST + (isAiming ? 1.1 : 0), cameraSettings.distance)
+    ? Math.min(FOCUS_DIST + (inStance ? 1.1 : 0), cameraSettings.distance)
     : cameraSettings.distance;
   let camFov = cameraSettings.fov + (isFocus ? FOCUS_FOV_DELTA : 0);
   smoothedShoulder = THREE.MathUtils.lerp(
@@ -341,15 +379,31 @@ export function updateCameraSystem(delta: number) {
   const ch = cutterState().charge;
   camFov += speedKick + jetKick - 5 * ch * ch;
 
-  smoothedFov = THREE.MathUtils.lerp(smoothedFov ?? camFov, camFov, 1 - Math.exp(-5 * delta));
+  // Into the stance fast (the zoom lagged the boom by a third of a second),
+  // back out at the old pace
+  const fovRate = smoothedFov !== null && camFov < smoothedFov ? 12 : 5;
+  smoothedFov = THREE.MathUtils.lerp(smoothedFov ?? camFov, camFov, 1 - Math.exp(-fovRate * delta));
   fovPunch *= Math.exp(-10 * delta);
   renderer.camera.fov = smoothedFov + (cameraSettings.shake ? fovPunch : 0);
   renderer.camera.updateProjectionMatrix();
 
   // --- Rig placement: follow interpolated player position ---
+  // Sideways exactly; up and down through a critically damped spring, so a
+  // half-metre autostep or a mantle doesn't pop the view (a teleport snaps)
   const playerPos = object3d.position;
   _normal.copy(playerPos).normalize();
-  cameraRig.position.copy(playerPos);
+  const radius = playerPos.length();
+  if (rigR === null || Math.abs(radius - rigR) > 5) {
+    rigR = radius;
+    rigRVel = 0;
+  } else {
+    for (let left = delta; left > 1e-6; left -= 1 / 120) {
+      const h = Math.min(left, 1 / 120);
+      rigRVel += (-2 * RIG_W * rigRVel - RIG_W * RIG_W * (rigR - radius)) * h;
+      rigR += rigRVel * h;
+    }
+  }
+  cameraRig.position.copy(_normal).multiplyScalar(rigR);
 
   // Smoothly align rig up with the planet normal (prevents pole flips)
   _rigUp.copy(UP).applyQuaternion(cameraRig.quaternion);
@@ -367,43 +421,24 @@ export function updateCameraSystem(delta: number) {
   );
   cameraRig.updateMatrixWorld(true);
 
-  // --- Camera collision: sphere-cast the boom, pull in on hits ---
-  _camLocal.set(smoothedShoulder, HEAD_HEIGHT, targetCamDist);
+  // --- Camera collision, along the camera's real path: from the neck out
+  // to the shoulder socket, then back along the boom. Each leg stops at
+  // what it hits, so a wall at the side pulls the shoulder in as well.
+  // Ignores debris and creatures: a chunk rolling or a skitter running
+  // behind the player must not yank the boom in.
+  cameraPivot.getWorldPosition(_rayOrigin);
+  _camLocal.set(smoothedShoulder, SOCKET_UP, 0);
+  _socket.copy(_camLocal).applyMatrix4(cameraPivot.matrixWorld);
+  const socketFrac = boomClear(_rayOrigin, _socket, rigidBody);
+  _socket.lerpVectors(_rayOrigin, _socket, socketFrac);
+  _camLocal.set(smoothedShoulder * socketFrac, SOCKET_UP * socketFrac, targetCamDist);
   _camWorld.copy(_camLocal).applyMatrix4(cameraPivot.matrixWorld);
-  _rayOrigin.copy(playerPos).addScaledVector(_normal, HEAD_HEIGHT);
-  _rayDir.copy(_camWorld).sub(_rayOrigin);
-  const rayLen = _rayDir.length();
+  const desiredDist = Math.max(MIN_BOOM, boomClear(_socket, _camWorld, rigidBody) * targetCamDist);
 
-  let desiredDist = targetCamDist;
-  if (rayLen > 0.001 && physicsManager.world) {
-    _rayDir.divideScalar(rayLen);
-    const hit = physicsManager.world.castShape(
-      _rayOrigin,
-      IDENTITY_ROT,
-      _rayDir,
-      _lensBall,
-      0,
-      rayLen,
-      true,
-      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-      // Ignore debris and creatures: a chunk rolling or a skitter running
-      // behind the player must not yank the boom in.
-      interactionGroups(ALL_GROUPS, STATIC_ONLY),
-      undefined,
-      rigidBody,
-    );
-    if (hit) {
-      desiredDist = Math.max(0.8, (hit.time_of_impact / rayLen) * targetCamDist);
-    }
-  }
-
-  if (smoothedCamDist === null) smoothedCamDist = desiredDist;
-  const collideRate = desiredDist < smoothedCamDist ? COLLIDE_IN_RATE : COLLIDE_OUT_RATE;
-  smoothedCamDist = THREE.MathUtils.lerp(
-    smoothedCamDist,
-    desiredDist,
-    1 - Math.exp(-collideRate * delta),
-  );
+  // In at once (easing in showed rock for a few frames when backing into a
+  // wall), out gently so regaining the view doesn't pop
+  if (smoothedCamDist === null || desiredDist < smoothedCamDist) smoothedCamDist = desiredDist;
+  else smoothedCamDist = THREE.MathUtils.lerp(smoothedCamDist, desiredDist, 1 - Math.exp(-COLLIDE_OUT_RATE * delta));
 
   // --- Landing shake (decays exponentially; can be disabled in settings) ---
   let shakeX = 0;
@@ -445,15 +480,15 @@ export function updateCameraSystem(delta: number) {
   const appliedDip = cameraSettings.shake ? dipOffset : 0;
 
   renderer.camera.position.set(
-    smoothedShoulder + shakeX,
-    HEAD_HEIGHT + shakeY + appliedDip,
+    smoothedShoulder * socketFrac + shakeX,
+    SOCKET_UP * socketFrac + shakeY + appliedDip,
     smoothedCamDist,
   );
 
   // --- Look target: the head, straight down the boom. (A look-ahead into
   // the movement direction used to drift the view off the mouse whenever
   // the player moved: the crosshair stopped being where the hand put it.)
-  _lookAt.set(smoothedShoulder + shakeX * 0.5, HEAD_HEIGHT + shakeY * 0.5, 0);
+  _lookAt.set(smoothedShoulder * socketFrac + shakeX * 0.5, SOCKET_UP * socketFrac + shakeY * 0.5, 0);
   cameraPivot.localToWorld(_lookAt);
 
   // lookAt() orients the roll axis toward camera.up, which defaults to world

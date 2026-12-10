@@ -203,10 +203,9 @@ export function createPlayerVisual(): { model: THREE.Group; rig: PlayerRig } {
   return createAstronaut();
 }
 
-// Above this the body runs. The walk clip covers ~1.5 m/s of real stride;
-// at the old threshold (8 m/s) the 7 m/s default speed played the walk at
-// 2.2x, a frantic shuffle that read as the movement itself being wrong.
-const RUN_FROM = 4.0;
+// Above this the body runs (the walk clip covers 1.25 m/s, the run 2.8 m/s:
+// past about twice a walk's stride the walk would be a frantic shuffle).
+const RUN_FROM = 2.4;
 
 function pickClip(rig: GltfAstronautRig, state: AstronautState): ClipKey {
   if (state.dead && rig.actions.death) return "death";
@@ -228,7 +227,8 @@ function pickClip(rig: GltfAstronautRig, state: AstronautState): ClipKey {
     if (state.backpedaling && rig.actions.runBack) return "runBack";
     if (rig.actions.runShoot) return "runShoot";
   }
-  if (state.horizontalSpeed > RUN_FROM) return "run";
+  // A little hysteresis so a speed near the line doesn't flicker the legs
+  if (state.horizontalSpeed > (rig.current === "run" ? RUN_FROM - 0.4 : RUN_FROM)) return "run";
   if (state.horizontalSpeed > 0.5) return "walk";
   if (aiming && state.firing && rig.actions.shoot) return "shoot";
   if (aiming && rig.actions.aim) return "aim";
@@ -274,13 +274,16 @@ export function updatePlayerRig(
   // Feet track the ground: loop speed follows actual horizontal velocity.
   const act = rig.actions[rig.current];
   if (act) {
-    if (rig.current === "walk") act.timeScale = Math.max(0.5, state.horizontalSpeed / 2.4);
+    // The clips were measured: the walk covers 1.25 m/s, the run 2.8 m/s.
+    // They used to be played as if they covered 2.4 and 8, so the feet slid
+    // three times their stride; the run is capped where it would turn frantic.
+    if (rig.current === "walk") act.timeScale = THREE.MathUtils.clamp(state.horizontalSpeed / 1.25, 0.6, 1.7);
     else if (
       rig.current === "run" ||
       rig.current === "runShoot" ||
       rig.current === "runBack"
     )
-      act.timeScale = Math.max(0.6, state.horizontalSpeed / 8.0);
+      act.timeScale = THREE.MathUtils.clamp(0.55 + 0.1 * state.horizontalSpeed, 0.8, 1.75);
     else if (rig.current === "air") act.timeScale = 0; // the held leap
     else if (rig.current === "roll") act.timeScale = act.getClip().duration / (DODGE_TIME * 1.05); // the whole roll in the roll
     else if (rig.current === "hit") act.timeScale = act.getClip().duration / HIT_TIME; // a flinch, not a stagger

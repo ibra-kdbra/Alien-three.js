@@ -43,6 +43,7 @@ const COYOTE_TIME = 0.12; // jump slightly after walking off a ledge → still j
 const GROUND_ACCEL_RATE = 12.0; // exponential approach rate toward target velocity
 const GROUND_DECEL_RATE = 12.0; // a short plant on release (~0.6 m at a run), not a skid
 const MAX_CARRY = 16; // m/s of ground speed carried between ticks (sprint is 12)
+const AIR_DRAG_RATE = 0.8; // no input in the air: momentum carries
 const AIR_ACCEL_RATE = 6.0; // air control: agile steering to pair with the heavier gravity
 const GROUND_STICK_SPEED = 2.5; // constant downward bias to hug slopes
 const SLIDE_START = THREE.MathUtils.degToRad(42); // slopes steeper than this start creeping downhill
@@ -66,6 +67,8 @@ let dodgeBuffer = 0;
 const dodgeDir = new THREE.Vector3();
 let coyoteTimer = 0;
 let wasJetpacking = false;
+/** This flight began with a jump that can still be cut short. */
+let jumpCut = false;
 const lastNormal = new THREE.Vector3();
 let hasLastNormal = false;
 // Ground contact normal from the previous tick's KCC collisions (world
@@ -244,10 +247,14 @@ export function updateCharacterSystem(dt: number) {
   // legs (or the stick) take over again
   const knocked = (playerControl.knocked ?? 0) > 0;
   if (knocked) playerControl.knocked = Math.max(0, playerControl.knocked! - dt);
+  // In the air without input the body keeps going (a sprint jump used to
+  // stop dead mid-air the moment the stick was let go)
   const accelRate = knocked
     ? 1.5
     : !playerControl.grounded
-      ? AIR_ACCEL_RATE
+      ? hasInput
+        ? AIR_ACCEL_RATE
+        : AIR_DRAG_RATE
       : hasInput
         ? GROUND_ACCEL_RATE
         : GROUND_DECEL_RATE;
@@ -343,7 +350,9 @@ export function updateCharacterSystem(dt: number) {
 
   const fuel = playerControl.jetpackFuel ?? 0;
 
+  // A held jump stays a jump: the jetpack lights at its top, not partway up
   if (jumpBufferTimer > 0 && (grounded || coyoteTimer > 0)) {
+    jumpCut = true;
     vertical = JUMP_SPEED;
     jumpBufferTimer = 0;
     coyoteTimer = 0;
@@ -355,7 +364,7 @@ export function updateCharacterSystem(dt: number) {
     !grounded &&
     fuel > 0 &&
     (wasJetpacking || fuel >= JETPACK_MIN_ENGAGE) &&
-    (wasJetpacking || vertical < JUMP_SPEED * 0.5)
+    (wasJetpacking || vertical < 1.0)
   ) {
     // Jetpack: hold Space while airborne (engages past the jump's rise).
     // Thrust is an acceleration, so it fights falls before reversing them —
@@ -373,6 +382,13 @@ export function updateCharacterSystem(dt: number) {
     events.emit("player:fuel:changed", playerControl.jetpackFuel, playerControl.maxJetpackFuel ?? 100);
   }
 
+  // Let go of jump on the way up: a short hop (the height is in the hand)
+  if (jumpCut && !holdJump && !isJetpacking && vertical > 3) {
+    vertical *= 0.45;
+    jumpCut = false;
+  }
+  // (the flight's state, not the tick's start: a jump this tick has left the ground)
+  if (vertical <= 3 || isJetpacking || playerControl.grounded) jumpCut = false;
   wasJetpacking = isJetpacking;
   playerControl.isJetpacking = isJetpacking;
   audioManager.setJetpackActive(isJetpacking);
