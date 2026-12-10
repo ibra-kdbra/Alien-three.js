@@ -80,8 +80,11 @@ function gasMaterial(): THREE.ShaderMaterial {
       varying float vAlpha;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = aSize * uScale / max(0.5, -mv.z);
-        vAlpha = aAlpha;
+        float d = -mv.z;
+        // Up close a puff would cover the screen at full cost: fade it out
+        // and cap its size
+        gl_PointSize = min(aSize * uScale / max(0.5, d), 256.0);
+        vAlpha = aAlpha * smoothstep(0.8, 3.0, d);
         gl_Position = projectionMatrix * mv;
       }`,
     fragmentShader: `

@@ -946,6 +946,42 @@ walked away from (and never caught you).
   and the mites' hiss down, the low-air warning a sine instead of a
   square.
 
+## Era 22 — Cheaper frames, measured
+
+The performance review's first finding was that the frame counter was
+wrong: every pass of the post chain reset the renderer's counters, so the
+probe read the last full-screen quad, one draw call. With that fixed (Era
+20), each change here was measured at three fixed views (the pad, open
+ground, inside a vent), in draws, triangles and frame time, with the GPU
+drained before and after each frame so the time is the shading and not the
+queue.
+
+- **The sky after the world.** Three sorts opaque objects by material
+  before depth, and the sky's material is made early, so the sky was
+  shaded under every pixel of terrain and then painted over. Drawn last,
+  the depth test throws those pixels away.
+- **Bloom at the resolution it was meant to run at.** The composer hands
+  every pass the full size, and the bloom's chain started at half of it;
+  it starts at a quarter now.
+- **Stones nobody can see are not drawn.** The scatter of pebbles is cut
+  into regions; a region whose nearest stone is more than fifty-five
+  metres away (well below a pixel on a planet whose horizon is
+  twenty-seven metres off) is skipped.
+- **A gas puff at the lens.** Standing in a vent, a puff could cover the
+  screen at full cost; it now fades out up close and its size is capped.
+- **Lights that are off cost nothing.** The visor light, the muzzle flash,
+  the relay light and two thrusters are mostly dark, but their light
+  equation ran on every lit pixel; it is skipped where a light is off or
+  out of range.
+- **A paused world is a still.** Behind the pause menu the frame is drawn
+  a few times a second (a setting changed there still shows), not every
+  frame.
+
+Measured in the software renderer the tests use, at 960×540: the pad view
+from 985 to 912 ms a frame, open ground from 700 to 623, inside a vent from
+752 to 726; triangles down from 276k to 233k, 253k to 227k and 262k to
+218k.
+
 ---
 
 ## Engineering lessons the history encodes

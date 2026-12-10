@@ -133,7 +133,18 @@ export function scatterGroundClutter(planetRadius: number, clear: (dir: THREE.Ve
 }
 
 /** Follow the quality preset: the low one draws fewer stones. */
+const _cam = new THREE.Vector3();
+/** Regions whose nearest stone is this far from the camera are skipped. */
+const DRAW_BEYOND_EDGE = 55;
+
 export function updateGroundClutter() {
+  // Stones are a few centimetres across: past a few dozen metres they are
+  // below a pixel, so a region beyond that is not drawn at all
+  renderer.camera.getWorldPosition(_cam);
+  for (const m of regions) {
+    const s = m.boundingSphere;
+    if (s) m.visible = _cam.distanceTo(s.center) < s.radius + DRAW_BEYOND_EDGE;
+  }
   if (shownQuality === renderer.quality) return;
   shownQuality = renderer.quality;
   const share = renderer.quality === "low" ? LOW_SHARE : 1;

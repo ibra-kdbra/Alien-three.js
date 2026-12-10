@@ -64,6 +64,8 @@ export class Engine {
 
   /** Skip drawing (the shader prewarm holds the frame while it compiles). */
   public holdRender = false;
+  /** Frames drawn since the simulation was paused. */
+  private pausedFrames = 0;
 
   // Rolling frame-time stats for the perf probe (window.__astra.getPerf()).
   public frameMs = 0;
@@ -160,7 +162,11 @@ export class Engine {
     }
 
     debugManager.update();
-    if (!this.holdRender) renderer.render(delta);
+    // Paused, the world is a still: draw it a few times a second (a
+    // setting changed behind the menu still shows) instead of every frame
+    const still = isSimPaused();
+    this.pausedFrames = still ? this.pausedFrames + 1 : 0;
+    if (!this.holdRender && (!still || this.pausedFrames % 8 === 1)) renderer.render(delta);
   }
 
   private loop = () => {

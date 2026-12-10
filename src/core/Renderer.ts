@@ -10,6 +10,19 @@ import { queries } from "../ecs/World";
 
 export type QualityPreset = "low" | "medium" | "high";
 
+// Point lights that are off or out of range cost nothing: the light
+// equation used to run for every lit pixel even at intensity 0 (the visor
+// light, the muzzle flash, the relay light and two thrusters are mostly off)
+{
+  const chunk = THREE.ShaderChunk.lights_fragment_begin;
+  const loop = chunk.indexOf("NUM_POINT_LIGHTS; i ++");
+  const call = loop >= 0 ? chunk.indexOf("RE_Direct(", loop) : -1;
+  if (call >= 0) {
+    (THREE.ShaderChunk as Record<string, string>).lights_fragment_begin =
+      chunk.slice(0, call) + "if ( directLight.visible ) " + chunk.slice(call);
+  }
+}
+
 export class Renderer {
   public renderer: THREE.WebGLRenderer;
   public scene: THREE.Scene;
@@ -94,6 +107,10 @@ export class Renderer {
       0.95, // threshold — only real light sources (emissives, the sun) bloom
     );
     this.composer.addPass(this.bloomPass);
+    // The composer hands every pass the full size; the bloom's mip chain is
+    // meant to start at a quarter of it (it was starting at a half)
+    const bloomSize = this.bloomPass.setSize.bind(this.bloomPass);
+    this.bloomPass.setSize = (w: number, h: number) => bloomSize(Math.max(1, w / 2), Math.max(1, h / 2));
 
     // Tone mapping, grade and the O₂ warning in one pass, then FXAA on the
     // display-space image (where it is meant to run)

@@ -287,6 +287,10 @@ async function bootstrap() {
   });
   const skybox = new THREE.Mesh(skyboxGeo, skyboxMat);
   skybox.name = "Skybox";
+  // After the opaque world (three sorts opaques by material before depth,
+  // and the sky's material is made early): the depth test then skips the
+  // sky under terrain instead of shading it first
+  skybox.renderOrder = 1;
   renderer.scene.add(skybox);
   initAtmosphere(skyboxMat, hemiLight);
   // The environment capture sees the sky from where the run starts
