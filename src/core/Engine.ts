@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { audioManager } from "../managers/AudioManager";
 import { updateAtmosphere } from "./Atmosphere";
 import { Time } from "../utils/Time";
 import { renderer } from "./Renderer";
@@ -124,6 +125,9 @@ export class Engine {
 
     // 2. Camera rig (uses the interpolated player position)
     updateCameraSystem(delta);
+    // The ears ride with the camera: world sounds pan by where they are
+    const m = renderer.camera.matrixWorld.elements;
+    audioManager.setListener(m[12], m[13], m[14], m[0], m[1], m[2]);
 
     // 3. Visual-only systems
     updateCharacterVisuals(delta);

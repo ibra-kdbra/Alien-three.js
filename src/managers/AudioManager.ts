@@ -67,6 +67,11 @@ class AudioManager {
     events.on("pickup:collected", () => this.playPickup());
     events.on("datapad:collected", () => this.playPickup());
     events.on("beacon:collected", () => this.playBeaconActivate());
+    // Every slam and eruption lands with a sound, where it lands
+    events.on("brute:slam", (pos) => this.playSlam(pos));
+    // Nothing keeps leaking behind the pause menu or after the run
+    events.on("pause:changed", (paused) => paused && this.drainLeak(0));
+    events.on("game:over", () => this.drainLeak(0));
   }
 
   public init() {
@@ -78,15 +83,42 @@ class AudioManager {
       this.bus.type = "lowpass";
       this.bus.frequency.value = 20000;
       this.bus.Q.value = 0.5;
+      // The end of the chain: a gentle glue compressor, a limiter and a
+      // soft clip, so a fight's pile-up never clips and the quiet sounds
+      // have room to come up. The player's master volume comes after it,
+      // so turning the game down doesn't change how it is limited.
+      const pre = this.ctx.createGain();
+      pre.gain.value = 0.7;
+      const glue = this.ctx.createDynamicsCompressor();
+      glue.threshold.value = -20;
+      glue.knee.value = 8;
+      glue.ratio.value = 2.5;
+      glue.attack.value = 0.008;
+      glue.release.value = 0.22;
+      const limiter = this.ctx.createDynamicsCompressor();
+      limiter.threshold.value = -3;
+      limiter.knee.value = 0;
+      limiter.ratio.value = 20;
+      limiter.attack.value = 0.001;
+      limiter.release.value = 0.06;
+      const clip = this.ctx.createWaveShaper();
+      const curve = new Float32Array(1024);
+      for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(((i / (curve.length - 1)) * 2 - 1) * 1.2) / Math.tanh(1.2);
+      clip.curve = curve;
+      clip.oversample = "4x";
       this.master = this.ctx.createGain();
+      pre.connect(glue);
+      glue.connect(limiter);
+      limiter.connect(clip);
+      clip.connect(this.master);
       this.master.connect(this.ctx.destination);
-      this.bus.connect(this.master);
+      this.bus.connect(pre);
       this.musicBus = this.ctx.createGain();
       this.musicBus.connect(this.bus);
       this.sfxBus = this.ctx.createGain();
       this.sfxBus.connect(this.bus);
       this.helmetBus = this.ctx.createGain();
-      this.helmetBus.connect(this.master);
+      this.helmetBus.connect(pre);
       this.fightBus = this.ctx.createGain();
       this.fightBus.gain.value = 0;
       this.fightBus.connect(this.musicBus);
@@ -369,14 +401,14 @@ class AudioManager {
     osc.frequency.setValueAtTime(880, this.ctx.currentTime); // High pitch ping
     osc.frequency.exponentialRampToValueAtTime(110, this.ctx.currentTime + 0.5);
     
-    gain.gain.setValueAtTime(0.5, this.ctx.currentTime);
+    gain.gain.setValueAtTime(0.16, this.ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + 0.8);
     
     // Add delay/echo
     const delay = this.ctx.createDelay();
     delay.delayTime.value = 0.3;
     const feedback = this.ctx.createGain();
-    feedback.gain.value = 0.4;
+    feedback.gain.value = 0.3;
     
     delay.connect(feedback);
     feedback.connect(delay);
@@ -445,11 +477,11 @@ class AudioManager {
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     
-    osc.type = 'square';
+    osc.type = 'sine';
     osc.frequency.setValueAtTime(400, this.ctx.currentTime);
     osc.frequency.setValueAtTime(600, this.ctx.currentTime + 0.1); // Harsh two-tone beep
     
-    gain.gain.setValueAtTime(0.15, this.ctx.currentTime);
+    gain.gain.setValueAtTime(0.12, this.ctx.currentTime);
     gain.gain.linearRampToValueAtTime(0.0, this.ctx.currentTime + 0.3); // Quick fade out
     
     osc.connect(gain);
@@ -460,6 +492,231 @@ class AudioManager {
   }
 
   /** Cached 0.3s white-noise buffer shared by the percussive SFX. */
+  // --- Where the ears are: the camera, for panning world sounds ---
+  private ear = { x: 0, y: 0, z: 0, rx: 1, ry: 0, rz: 0 };
+  /** Called every rendered frame with the camera's position and right vector. */
+  public setListener(px: number, py: number, pz: number, rx: number, ry: number, rz: number) {
+    const e = this.ear;
+    e.x = px;
+    e.y = py;
+    e.z = pz;
+    e.rx = rx;
+    e.ry = ry;
+    e.rz = rz;
+  }
+
+  /**
+   * An output for a sound at a place in the world: panned by where it is
+   * across the view (camera-space x) and quieter with distance. Stereo
+   * panning, not head-related filtering: cheap, and on speakers just as
+   * readable for left, right and near.
+   */
+  private spot(pos: { x: number; y: number; z: number } | null, falloff = 14): AudioNode {
+    const ctx = this.ctx!;
+    if (!pos) return this.out;
+    const e = this.ear;
+    const dx = pos.x - e.x;
+    const dy = pos.y - e.y;
+    const dz = pos.z - e.z;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const side = d > 1e-3 ? (dx * e.rx + dy * e.ry + dz * e.rz) / d : 0;
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = Math.max(-1, Math.min(1, side * 0.85));
+    const g = ctx.createGain();
+    g.gain.value = 1 / (1 + Math.max(0, d - 3) / falloff);
+    panner.connect(g);
+    g.connect(this.out);
+    return panner;
+  }
+
+  /** A burst of filtered noise: the building block of impacts and hisses. */
+  private noise(dest: AudioNode, t: number, dur: number, type: BiquadFilterType, freq: number, q: number, peak: number, attack = 0.002) {
+    const buffer = this.getNoiseBuffer();
+    if (!buffer || !this.ctx) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = dur > 0.28;
+    const f = this.ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(peak, t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + attack + dur);
+    src.connect(f);
+    f.connect(g);
+    g.connect(dest);
+    src.start(t);
+    src.stop(t + attack + dur + 0.02);
+  }
+
+  /** A pitched drop: the body of a thud or a boom. */
+  private drop(dest: AudioNode, t: number, from: number, to: number, dur: number, peak: number, type: OscillatorType = "sine") {
+    const ctx = this.ctx!;
+    const o = ctx.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(peak, t);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g);
+    g.connect(dest);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  /**
+   * A slam or an eruption landing: a crack, a falling boom you feel more
+   * than hear, gravel, and a ring of crystal. `size` 1 for the guardians.
+   */
+  public playSlam(pos: { x: number; y: number; z: number }, size = 1) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const out = this.spot(pos, 22);
+    this.noise(out, t, 0.05, "lowpass", 2000, 0.7, 0.4 * size);
+    this.drop(out, t, 70, 32, 0.45, 0.5 * size);
+    this.noise(out, t + 0.01, 0.32, "lowpass", 400, 0.8, 0.3 * size);
+    for (let i = 0; i < 10; i++) {
+      this.noise(out, t + 0.04 + Math.random() * 0.6, 0.02, "bandpass", 1500 + Math.random() * 1500, 2, 0.05 * size);
+    }
+    this.noise(out, t, 1.1, "bandpass", 600, 40, 0.18 * size, 0.003);
+  }
+
+  /**
+   * The heavy wind-up: a crystal inhale that rises for exactly the
+   * telegraph's length, so the sound itself says when.
+   */
+  public playSlamWindup(pos: { x: number; y: number; z: number }, seconds: number) {
+    if (!this.ctx) return;
+    const buffer = this.getNoiseBuffer();
+    if (!buffer) return;
+    const t = this.ctx.currentTime;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    const bp = this.ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 6;
+    bp.frequency.setValueAtTime(300, t);
+    bp.frequency.exponentialRampToValueAtTime(1800, t + seconds);
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.22, t + seconds);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + seconds + 0.06);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.spot(pos, 22));
+    src.start(t);
+    src.stop(t + seconds + 0.08);
+  }
+
+  /** The slam's landing spot locks: a sharp crack, the last call to move. */
+  public playSlamLock(pos: { x: number; y: number; z: number }) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const out = this.spot(pos, 22);
+    this.noise(out, t, 0.04, "highpass", 2500, 0.7, 0.28, 0.001);
+    this.drop(out, t, 2400, 1900, 0.09, 0.05, "triangle");
+  }
+
+  /** A spitter swelling to fire: a gurgle that rises over its wind-up. */
+  public playSpitWindup(pos: { x: number; y: number; z: number }, seconds: number) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = "sawtooth";
+    o.frequency.setValueAtTime(120, t);
+    o.frequency.exponentialRampToValueAtTime(400, t + seconds);
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.Q.value = 8;
+    lp.frequency.setValueAtTime(400, t);
+    lp.frequency.exponentialRampToValueAtTime(2500, t + seconds);
+    const am = ctx.createOscillator();
+    am.frequency.value = 12;
+    const amDepth = ctx.createGain();
+    amDepth.gain.value = 0.04;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.07, t + seconds);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + seconds + 0.05);
+    am.connect(amDepth);
+    amDepth.connect(g.gain);
+    o.connect(lp);
+    lp.connect(g);
+    g.connect(this.spot(pos, 16));
+    o.start(t);
+    am.start(t);
+    o.stop(t + seconds + 0.07);
+    am.stop(t + seconds + 0.07);
+  }
+
+  /** The spit itself: a wet thup and a chirp (not the player's own cutter). */
+  public playSpit(pos: { x: number; y: number; z: number }) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const out = this.spot(pos, 16);
+    this.noise(out, t, 0.05, "lowpass", 1200, 1, 0.22);
+    this.drop(out, t, 900, 300, 0.07, 0.08, "triangle");
+  }
+
+  /**
+   * A real hit on the suit: a thud through the body, a tick on the visor
+   * and a short hiss of air going, from the side it came from.
+   */
+  public playPlayerHit(amount: number, from: { x: number; y: number; z: number }) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const k = Math.min(1.4, 0.7 + amount / 25);
+    const out = this.spot(from, 1e6); // the source's side, at full level
+    this.drop(this.helmetOut, t, 110, 55, 0.22, 0.28 * k);
+    this.noise(out, t, 0.05, "bandpass", 3400, 12, 0.12 * k, 0.001);
+    this.noise(this.helmetOut, t + 0.03, 0.6, "bandpass", 5200, 1.2, 0.035 * k, 0.04);
+    this.playDamageAlarm();
+  }
+
+  // The drain: air pulled out through the suit, as loud as it is fast
+  private leakGain: GainNode | null = null;
+  private leakLevel = -1;
+  public drainLeak(level: number) {
+    if (!this.ctx) return;
+    if (!this.leakGain) {
+      if (level <= 0) return;
+      const buffer = this.getNoiseBuffer();
+      if (!buffer) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 1800;
+      bp.Q.value = 1.5;
+      const gulp = this.ctx.createOscillator();
+      gulp.frequency.value = 6;
+      const gulpDepth = this.ctx.createGain();
+      gulpDepth.gain.value = 0.4;
+      const am = this.ctx.createGain();
+      am.gain.value = 0.6;
+      gulp.connect(gulpDepth);
+      gulpDepth.connect(am.gain);
+      this.leakGain = this.ctx.createGain();
+      this.leakGain.gain.value = 0;
+      src.connect(bp);
+      bp.connect(am);
+      am.connect(this.leakGain);
+      this.leakGain.connect(this.helmetOut);
+      src.start();
+      gulp.start();
+    }
+    const v = Math.min(1, Math.max(0, level));
+    if (Math.abs(v - this.leakLevel) < 0.02) return;
+    this.leakLevel = v;
+    this.leakGain.gain.setTargetAtTime(0.09 * v, this.ctx.currentTime, 0.1);
+  }
+
   private getNoiseBuffer(): AudioBuffer | null {
     if (!this.ctx) return null;
     if (!this.noiseBuffer) {
@@ -491,7 +748,7 @@ class AudioManager {
 
     const gain = this.ctx.createGain();
     const t = this.ctx.currentTime;
-    gain.gain.setValueAtTime(0.07, t);
+    gain.gain.setValueAtTime(0.16, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
 
     src.connect(filter);
@@ -613,7 +870,7 @@ class AudioManager {
     filter.Q.value = 2.0;
 
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.06, t);
+    gain.gain.setValueAtTime(0.16, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
 
     src.connect(filter);
@@ -703,7 +960,7 @@ class AudioManager {
     lp.type = "lowpass";
     lp.frequency.value = 2200;
     const g = this.ctx.createGain();
-    const peak = (0.01 + 0.032 * effort) * (inhale ? 0.75 : 1);
+    const peak = (0.03 + 0.06 * effort) * (inhale ? 0.75 : 1); // heard in the helmet, calm too
     g.gain.setValueAtTime(0.0001, t);
     g.gain.linearRampToValueAtTime(peak, t + duration * 0.35);
     g.gain.linearRampToValueAtTime(0.0001, t + duration);
@@ -1024,7 +1281,7 @@ class AudioManager {
     filter.type = "highpass";
     filter.frequency.value = 3500;
     const gain = this.ctx.createGain();
-    gain.gain.setValueAtTime(0.18, t);
+    gain.gain.setValueAtTime(0.06, t);
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this.out);
@@ -1057,7 +1314,7 @@ class AudioManager {
     osc.type = "sawtooth";
     osc.frequency.setValueAtTime(1900 * (1 + 0.22 * heat * heat), t);
     osc.frequency.exponentialRampToValueAtTime(320, t + 0.09);
-    gain.gain.setValueAtTime(0.09, t);
+    gain.gain.setValueAtTime(0.14, t);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
     osc.connect(gain);
     gain.connect(this.out);
@@ -1074,7 +1331,7 @@ class AudioManager {
       bp.frequency.setValueAtTime(3200, t);
       bp.Q.value = 0.8;
       const ng = this.ctx.createGain();
-      ng.gain.setValueAtTime(0.12, t);
+      ng.gain.setValueAtTime(0.19, t);
       ng.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
       src.connect(bp);
       bp.connect(ng);
@@ -1087,7 +1344,7 @@ class AudioManager {
     body.type = "sine";
     body.frequency.setValueAtTime(140, t);
     body.frequency.exponentialRampToValueAtTime(55, t + 0.08);
-    bg.gain.setValueAtTime(0.11, t);
+    bg.gain.setValueAtTime(0.17, t);
     bg.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
     body.connect(bg);
     bg.connect(this.out);
@@ -1210,13 +1467,13 @@ class AudioManager {
       osc.type = "triangle";
       osc.frequency.setValueAtTime(killed ? 2600 : 2200, t);
       osc.frequency.exponentialRampToValueAtTime(killed ? 900 : 1500, t + 0.06);
-      g.gain.setValueAtTime(killed ? 0.13 : 0.08, t);
+      g.gain.setValueAtTime(killed ? 0.3 : 0.2, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.08);
     } else {
       osc.type = "sine";
       osc.frequency.setValueAtTime(220, t);
       osc.frequency.exponentialRampToValueAtTime(90, t + 0.05);
-      g.gain.setValueAtTime(0.05, t);
+      g.gain.setValueAtTime(0.12, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
     }
     osc.connect(g);

@@ -211,6 +211,9 @@ const PLAYER_RADIUS = 0.4;
 function solid(e: Entity): boolean {
   const c = e.creature;
   if (!c || !e.object3d?.visible) return false;
+  // A brute in the air is not a wall: its body coming down on the player
+  // used to shove them out of it at a hundred metres a second
+  if (c.leap && c.state === "lunge") return false;
   return c.state !== "dying" && c.state !== "burrow" && c.state !== "tunnel";
 }
 

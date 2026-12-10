@@ -53,6 +53,8 @@ export type Entity = {
     hasTether?: boolean; // tether rig from the pilot's lander (Chapter 2)
     isAiming?: boolean; // fire held with the cutter — combat stance
     isRolling?: boolean; // mid dodge roll
+    /** Seconds left of being thrown by a hit: the legs don't steer yet. */
+    knocked?: number;
     /** Hauling up over a ledge (Mantle.ts). */
     isMantling?: boolean;
   };
@@ -104,7 +106,9 @@ export type Entity = {
       | "tunnel"
       | "exposed"
       /** Warden: rooted behind its pillars' shield. */
-      | "shielded";
+      | "shielded"
+      /** Brute: spent after a slam, rooted, its core open (takes double). */
+      | "recover";
     stateTime: number; // seconds in the current state
     speed: number;
     phase: number; // animation phase offset
@@ -136,6 +140,15 @@ export type Entity = {
     wave?: number;
     /** The fight it surfaced into (a relay or console boot); see openFightGate. */
     gate?: number;
+    /** Brute: this slam is a leap, from and to these points. */
+    leap?: boolean;
+    leapFrom?: { x: number; y: number; z: number };
+    leapTo?: { x: number; y: number; z: number };
+    /** Heavy: where the committed slam will land (the locked ring). */
+    slamAt?: { x: number; y: number; z: number };
+    /** Brute: seconds since its last slam; seconds of its current recovery. */
+    sinceSlam?: number;
+    recoverFor?: number;
     /** Spitter: the ring angle it is moving to after a shot. */
     perch?: number;
     /** Stunned by the pulse for this long. */

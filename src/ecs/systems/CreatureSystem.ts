@@ -9,7 +9,9 @@ import { shelfLift } from "../factories/SiteFactory";
 import { basaltMaterial } from "../../core/Surfaces";
 import { createO2Shard } from "../factories/PickupFactory";
 import { damageMultiplier } from "../../core/GameSettings";
-import { reportLoss, reportRate } from "../../core/OxygenTelemetry";
+import { reportLoss, reportRate, type O2Cause } from "../../core/OxygenTelemetry";
+import { hitStop } from "../../core/TimeScale";
+import { drawnGroundAt } from "../factories/GroundDecal";
 import {
   registerWave,
   onSpitterFired,
@@ -19,7 +21,7 @@ import {
 } from "./WaveDirector";
 import type { Entity } from "../components";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { groundRadius, walkToward, lungeStep, settleCreatures, segmentHitsWorld } from "./CreaturePhysics";
+import { groundRadius, walkToward, lungeStep, settleCreatures, segmentHitsWorld, footprint } from "./CreaturePhysics";
 import { dodge, playerInvulnerable } from "./Dodge";
 import { PLANET_RADIUS } from "../../core/Constants";
 
@@ -69,12 +71,22 @@ const FLINCH_TIME = 0.12; // a hit shoves a creature back...
 const FLINCH_SPEED = 3.0; // ...this fast (~0.35 m)
 const DRAIN_RANGE = 1.7; // suit drain radius while hunting/lunging
 const DRAIN_RATE = 7.0; // O₂ per second on contact
+const HEAVY_DRAIN = 4.0; // the big ones' damage belongs to their slams
 const MAX_ALIVE = 12;
 
 // Brute: the Scar's guardian. Slow, huge, slams an AoE you must not be
 // inside of, calls skitter reinforcements at half health. One per run,
 // at the final relay.
-const BRUTE_HP = 500; // ~15 cutter hits, 2-3 vent cycles
+const BRUTE_HP = 850; // two punished slams, or a long chip for anyone kiting it
+const BRUTE_RECOVER = 1.2; // after a slam: rooted, core open, every hit counts double
+// Kiting gets an answer: far off and not slamming lately, it leaps
+const LEAP_MIN = 9;
+const LEAP_MAX = 18;
+const LEAP_EVERY = 3;
+const LEAP_WINDUP = 1.1; // the roar; its ring follows the player's feet
+const LEAP_TIME = 0.7; // in the air; the ring has locked
+const LEAP_RADIUS = 4.5;
+const LEAP_RECOVER = 1.6; // the bigger commitment, the bigger opening
 const BRUTE_SPEED = 3.2;
 const BRUTE_SLAM_RANGE = 5.5; // starts its telegraph inside this
 const BRUTE_TELEGRAPH = 0.9; // long, readable wind-up
@@ -455,7 +467,7 @@ function fireBolt(from: THREE.Vector3, toward: THREE.Vector3) {
   const vel = toward.clone().sub(from).normalize().multiplyScalar(BOLT_SPEED);
   bolts.push({ mesh, vel, life: BOLT_LIFE, from: from.clone() });
   boltsFired++;
-  audioManager.playArcFire(); // reuse the zap, pitched by proximity later if needed
+  audioManager.playSpit(from);
 }
 
 function removeBolt(i: number) {
@@ -486,33 +498,50 @@ export function totalBoltsFired(): number {
   return boltsFired;
 }
 
-// --- The brute's slam marker: a red ring where the slam will land ---
-let slamRing: THREE.Mesh | null = null;
+// --- The slam marker: where a heavy will land, and when ---
+// An edge, a faint floor, and an inner ring that grows from the centre: the
+// slam lands the moment the inner ring meets the edge. The edge flashes
+// white when the spot locks.
+let slamRing: THREE.Group | null = null;
+let slamEdgeMat: THREE.MeshBasicMaterial | null = null;
+let slamFloorMat: THREE.MeshBasicMaterial | null = null;
+let slamFill: THREE.Mesh | null = null;
 const SLAM_LUNGE_DIST = LUNGE_SPEED * 0.7 * LUNGE_TIME; // how far the brute travels before it lands
 const _slamCenter = new THREE.Vector3();
+const _slamAt = new THREE.Vector3();
+const SLAM_RED = new THREE.Color(0xff4757);
+const SLAM_WHITE = new THREE.Color(0xffffff);
 
-function showSlamRing(center: THREE.Vector3, progress: number, radius = BRUTE_SLAM_RADIUS) {
+function showSlamRing(center: THREE.Vector3, fill: number, radius = BRUTE_SLAM_RADIUS, flash = false) {
   if (!slamRing) {
-    slamRing = new THREE.Mesh(
-      new THREE.RingGeometry(BRUTE_SLAM_RADIUS - 0.35, BRUTE_SLAM_RADIUS, 64),
+    const mat = (opacity: number) =>
       new THREE.MeshBasicMaterial({
         color: 0xff4757,
         transparent: true,
-        opacity: 0,
+        opacity,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
         side: THREE.DoubleSide,
         fog: false,
-      }),
-    );
-    slamRing.renderOrder = 5;
+      });
+    slamEdgeMat = mat(0.9);
+    slamFloorMat = mat(0.12);
+    slamRing = new THREE.Group();
+    const edge = new THREE.Mesh(new THREE.RingGeometry(0.91, 1, 64), slamEdgeMat);
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(1, 64), slamFloorMat);
+    slamFill = new THREE.Mesh(new THREE.RingGeometry(0.86, 1, 64), mat(0.55));
+    slamRing.add(floor, slamFill, edge);
+    for (const m of slamRing.children) m.renderOrder = 5;
   }
   const up = _slamCenter.copy(center).normalize();
-  const h = getPlanetHeight(up, PLANET_RADIUS);
-  slamRing.position.copy(up).multiplyScalar(h + 0.08);
+  slamRing.position.copy(up).multiplyScalar(drawnGroundAt(up) + 0.1);
   slamRing.quaternion.setFromUnitVectors(_zAxis, up);
-  slamRing.scale.setScalar(radius / BRUTE_SLAM_RADIUS);
-  (slamRing.material as THREE.MeshBasicMaterial).opacity = 0.35 + 0.6 * progress;
+  slamRing.scale.setScalar(radius);
+  const f = THREE.MathUtils.clamp(fill, 0, 1);
+  slamFill!.scale.setScalar(Math.max(0.02, f));
+  slamEdgeMat!.color.copy(flash ? SLAM_WHITE : SLAM_RED);
+  slamEdgeMat!.opacity = flash ? 1 : 0.45 + 0.5 * f;
+  slamFloorMat!.opacity = 0.06 + 0.12 * f;
   if (!slamRing.parent) renderer.scene.add(slamRing);
 }
 
@@ -956,17 +985,12 @@ function burrowerTell(c: NonNullable<Entity["creature"]>, group: THREE.Group, el
   hideRipple(group);
   events.emit("brute:slam", { x: t.x, y: t.y, z: t.z });
   if (playing && playerPos.distanceTo(_v2) < BURROWER_HIT_RADIUS && !evaded(_v2)) {
-    const before = pc.oxygen;
-    pc.oxygen = Math.max(0, pc.oxygen - BURROWER_DAMAGE * damageMultiplier());
-    events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
-    reportLoss("burrower", before - pc.oxygen);
-    events.emit("o2:delta", pc.oxygen - before);
-    damageFeedback(BURROWER_DAMAGE, _v2, true);
-    // Thrown up into the air
-    const up = playerPos.clone().normalize().multiplyScalar(BURROWER_THROW);
-    pc.velocity = { x: pc.velocity.x + up.x, y: pc.velocity.y + up.y, z: pc.velocity.z + up.z };
-    pc.grounded = false;
-    if (pc.oxygen <= 0) endRun("TAKEN FROM BELOW");
+    if (hurtPlayer(pc, BURROWER_DAMAGE, _v2, "burrower", "TAKEN FROM BELOW")) {
+      // Thrown up into the air
+      const up = playerPos.clone().normalize().multiplyScalar(BURROWER_THROW);
+      pc.velocity = { x: pc.velocity.x + up.x, y: pc.velocity.y + up.y, z: pc.velocity.z + up.z };
+      pc.grounded = false;
+    }
   }
   c.state = "exposed";
   c.stateTime = 0;
@@ -1051,6 +1075,7 @@ export function damageCreature(entity: Entity, amount: number, force = false, pu
   }
   if (c.shielded && !force) return false; // the pillars hold its shield up
   if (c.state === "tunnel" && !force) return false; // under the ground
+  if (c.state === "recover") amount *= 2; // the opening a slam leaves
   c.hp -= amount;
   if (
     c.hp > 0 &&
@@ -1082,6 +1107,27 @@ export function damageCreature(entity: Entity, amount: number, force = false, pu
  * The pulse: stun for `seconds` and shove `push` metres away from `from`.
  * Brutes are only staggered (half as long, no shove). Returns whether it took.
  */
+/**
+ * The charged shot breaks a wind-up: a small one is knocked out of it for
+ * a moment, a heavy staggers and its slam never comes. True if it did.
+ */
+export function interruptCreature(entity: Entity): boolean {
+  const c = entity.creature;
+  if (!c || (c.state !== "telegraph" && c.state !== "windup")) return false;
+  if (c.kind === "burrower" || c.kind === "pillar" || c.shielded) return false;
+  if (heavy(c.kind)) {
+    hideSlamRing();
+    c.leap = false;
+    c.slamAt = undefined;
+  }
+  if (c.token) onLungeDone(c);
+  c.token = false;
+  c.state = "stunned";
+  c.stateTime = 0;
+  c.stunFor = heavy(c.kind) ? 0.4 : 0.6;
+  return true;
+}
+
 export function stunCreature(entity: Entity, seconds: number, from: THREE.Vector3, push: number): boolean {
   const c = entity.creature;
   const body = entity.object3d;
@@ -1130,6 +1176,9 @@ export function clearCreatures() {
 /** Fixed-tick: AI, movement, contact drain. */
 export function updateCreatureSystem(dt: number, elapsed: number) {
   tickDamageCooldown(dt);
+  // The drain is heard as air pulled out through the suit, as fast as it goes
+  audioManager.drainLeak(gameState.isPlaying ? drainNow / DRAIN_RATE : 0);
+  drainNow = 0;
   // Bolts can outlive their spitter — keep ticking while any are in flight
   if (queries.creatures.entities.length === 0 && bolts.length === 0) return;
 
@@ -1144,6 +1193,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
     const { creature: c, object3d: group } = entity;
     current = entity;
     c.stateTime += dt;
+    if (c.kind === "brute") c.sinceSlam = (c.sinceSlam ?? 9) + dt;
     c.hitFlash = Math.max(0, c.hitFlash - dt);
 
     const ud = group.userData;
@@ -1257,13 +1307,29 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           if (distToPlayer < SPITTER_RANGE + (c.kind === "pillar" ? 16 : 8) && c.spitCooldown <= 0) {
             c.state = "windup";
             c.stateTime = 0;
+            if (playing) audioManager.playSpitWindup(group.position, SPITTER_WINDUP);
           }
+        } else if (
+          c.kind === "brute" &&
+          playing &&
+          distToPlayer > LEAP_MIN &&
+          distToPlayer < LEAP_MAX &&
+          (c.sinceSlam ?? 9) > LEAP_EVERY
+        ) {
+          // Kept at arm's length: it gathers and leaps
+          c.state = "telegraph";
+          c.stateTime = 0;
+          c.leap = true;
+          audioManager.playSlamWindup(group.position, LEAP_WINDUP);
         } else if (
           (heavy(c.kind) || c.token) &&
           distToPlayer < (c.kind === "warden" ? WARDEN_SLAM_RANGE : c.kind === "brute" ? BRUTE_SLAM_RANGE : LUNGE_RANGE)
         ) {
           c.state = "telegraph";
           c.stateTime = 0;
+          if (heavy(c.kind) && playing) {
+            audioManager.playSlamWindup(group.position, telegraphFor(c.kind, (c.phaseReached ?? 1) >= 3));
+          }
         }
 
         // Half-health brute calls skitter reinforcements, once
@@ -1327,28 +1393,77 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           break;
         }
         // Wind up: crouch and flare. This is the dodge window.
-        const telegraphTime = telegraphFor(c.kind, (c.phaseReached ?? 1) >= 3);
+        const telegraphTime = c.leap ? LEAP_WINDUP : telegraphFor(c.kind, (c.phaseReached ?? 1) >= 3);
         if (heavy(c.kind)) {
-          // Mark where the slam will land: a lunge's length toward the player
-          const toPlayer = playerPos.clone().sub(group.position);
-          const reach = Math.min(SLAM_LUNGE_DIST, toPlayer.length());
-          showSlamRing(group.position.clone().addScaledVector(toPlayer.normalize(), reach), c.stateTime / telegraphTime, slamRadius(c.kind));
+          // The ring fills toward its edge: impact is the moment it meets it
+          const total = telegraphTime + (c.leap ? LEAP_TIME : LUNGE_TIME);
+          if (c.leap) {
+            // A leap's ring follows the player's feet until it jumps
+            showSlamRing(playerPos, c.stateTime / total, LEAP_RADIUS);
+          } else {
+            // A slam's lands a lunge's length toward the player
+            const toPlayer = playerPos.clone().sub(group.position);
+            const reach = Math.min(SLAM_LUNGE_DIST, toPlayer.length());
+            showSlamRing(group.position.clone().addScaledVector(toPlayer.normalize(), reach), c.stateTime / total, slamRadius(c.kind));
+          }
         }
         if (c.stateTime >= telegraphTime) {
           c.state = "lunge";
           c.stateTime = 0;
           const lunge = playerPos.clone().sub(group.position).normalize();
           c.lungeDir = { x: lunge.x, y: lunge.y, z: lunge.z };
+          if (heavy(c.kind)) {
+            // Committed: the ring locks where it will land, with a crack
+            const at = c.leap
+              ? playerPos.clone()
+              : group.position.clone().addScaledVector(lunge, Math.min(SLAM_LUNGE_DIST, distToPlayer));
+            c.slamAt = { x: at.x, y: at.y, z: at.z };
+            if (c.leap) {
+              c.leapFrom = { x: group.position.x, y: group.position.y, z: group.position.z };
+              // It comes down just short of the ring's centre, its body in
+              // front of the player rather than on them (the slam still
+              // covers the whole ring)
+              const short = at.clone().addScaledVector(lunge, -(footprint(entity) + 0.7));
+              c.leapTo = { x: short.x, y: short.y, z: short.z };
+            }
+            audioManager.playSlamLock(at);
+          }
         }
         break;
       }
 
       case "lunge": {
+        if (c.leap && c.leapFrom && c.leapTo && c.slamAt) {
+          // Up and over: an arc from where it stood to the locked ring
+          const t = Math.min(1, c.stateTime / LEAP_TIME);
+          _v2.set(c.leapFrom.x, c.leapFrom.y, c.leapFrom.z).normalize();
+          _goalDir.set(c.leapTo.x, c.leapTo.y, c.leapTo.z).normalize();
+          _dir.copy(_v2).lerp(_goalDir, t).normalize();
+          surfacePlace(group as THREE.Group, _dir);
+          group.position.addScaledVector(_dir, Math.sin(Math.PI * t) * 3.5);
+          _slamAt.set(c.slamAt.x, c.slamAt.y, c.slamAt.z);
+          showSlamRing(_slamAt, (LEAP_WINDUP + c.stateTime) / (LEAP_WINDUP + LEAP_TIME), LEAP_RADIUS, c.stateTime < 0.08);
+          if (t < 1) break;
+          const p = group.position;
+          events.emit("brute:slam", { x: p.x, y: p.y, z: p.z });
+          hideSlamRing();
+          if (playing && _slamAt.distanceTo(playerPos) < LEAP_RADIUS && !evaded(_slamAt)) {
+            const pc = player.playerControl;
+            if (hurtPlayer(pc, BRUTE_SLAM_DAMAGE, p, "slam", "CRUSHED BY THE SCAR'S GUARDIAN")) knockback(pc, playerPos, p);
+          }
+          c.leap = false;
+          c.leapFrom = c.leapTo = c.slamAt = undefined;
+          c.sinceSlam = 0;
+          c.state = "recover";
+          c.stateTime = 0;
+          c.recoverFor = LEAP_RECOVER;
+          break;
+        }
         const lungeSpeed = heavy(c.kind) ? LUNGE_SPEED * 0.7 : LUNGE_SPEED;
-        if (heavy(c.kind) && c.lungeDir && c.stateTime <= dt * 1.5) {
-          // Committed: the ring locks where it will land
-          _fwd.set(c.lungeDir.x, c.lungeDir.y, c.lungeDir.z);
-          showSlamRing(group.position.clone().addScaledVector(_fwd, SLAM_LUNGE_DIST), 1, slamRadius(c.kind));
+        if (heavy(c.kind) && c.slamAt) {
+          _slamAt.set(c.slamAt.x, c.slamAt.y, c.slamAt.z);
+          const tt = telegraphFor(c.kind, (c.phaseReached ?? 1) >= 3);
+          showSlamRing(_slamAt, (tt + c.stateTime) / (tt + LUNGE_TIME), slamRadius(c.kind), c.stateTime < 0.08);
         }
         if (c.lungeDir) {
           _fwd.set(c.lungeDir.x, c.lungeDir.y, c.lungeDir.z).multiplyScalar(lungeSpeed * dt);
@@ -1365,29 +1480,17 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
             const p = group.position;
             events.emit("brute:slam", { x: p.x, y: p.y, z: p.z });
             hideSlamRing();
+            c.slamAt = undefined;
           }
           if (heavy(c.kind) && playing && distToPlayer < slamRadius(c.kind) && !evaded(group.position)) {
             const slamDamage = c.kind === "warden" ? WARDEN_SLAM_DAMAGE : BRUTE_SLAM_DAMAGE;
             const pc = player.playerControl;
-            const before = pc.oxygen;
-            pc.oxygen = Math.max(0, pc.oxygen - slamDamage * damageMultiplier());
-            events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
-            reportLoss("slam", before - pc.oxygen);
-            events.emit("o2:delta", pc.oxygen - before);
-            damageFeedback(slamDamage, group.position, true);
-            if (pc.oxygen <= 0)
-              endRun(c.kind === "warden" ? "THE WARDEN CRUSHED YOU" : "CRUSHED BY THE SCAR'S GUARDIAN");
+            const reason = c.kind === "warden" ? "THE WARDEN CRUSHED YOU" : "CRUSHED BY THE SCAR'S GUARDIAN";
+            if (hurtPlayer(pc, slamDamage, group.position, "slam", reason)) knockback(pc, playerPos, group.position);
           }
           if (c.kind === "stalker") {
             if (playing && distToPlayer < STALKER_HIT_RADIUS && !evaded(group.position)) {
-              const pc = player.playerControl;
-              const before = pc.oxygen;
-              pc.oxygen = Math.max(0, pc.oxygen - STALKER_STRIKE * damageMultiplier());
-              events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
-              reportLoss("stalker", before - pc.oxygen);
-              events.emit("o2:delta", pc.oxygen - before);
-              damageFeedback(STALKER_STRIKE, group.position, true);
-              if (pc.oxygen <= 0) endRun("TAKEN BY A STALKER IN THE STORM");
+              hurtPlayer(player.playerControl, STALKER_STRIKE, group.position, "stalker", "TAKEN BY A STALKER IN THE STORM");
             }
             // Strike and fade: back off into the storm before the next one
             c.state = "retreat";
@@ -1395,8 +1498,31 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
             break;
           }
           onLungeDone(c); // the next skitter gets its turn
+          if (c.kind === "brute") {
+            // Spent: the opening the slam paid for
+            c.sinceSlam = 0;
+            c.state = "recover";
+            c.stateTime = 0;
+            c.recoverFor = BRUTE_RECOVER;
+            break;
+          }
           c.state = "hunt";
           c.stateTime = 0;
+        }
+        break;
+      }
+
+      case "recover": {
+        // Rooted and slumped, the core open and blazing: every hit counts
+        // double until it gathers itself
+        if (ud.coreMat) ud.coreMat.emissiveIntensity = 5 + Math.sin(elapsed * 18) * 1.5;
+        surfacePlace(group as THREE.Group, _dir);
+        const base = ud.baseScale ?? 1;
+        group.scale.set(1.08 * base, 0.86 * base, 1.08 * base);
+        if (c.stateTime >= (c.recoverFor ?? BRUTE_RECOVER)) {
+          c.state = "hunt";
+          c.stateTime = 0;
+          group.scale.setScalar(base);
         }
         break;
       }
@@ -1511,12 +1637,15 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       c.kind !== "burrower" &&
       c.kind !== "pillar" &&
       (c.state === "hunt" || c.state === "lunge" || c.state === "telegraph") &&
-      distToPlayer < DRAIN_RANGE * (ud.baseScale ?? 1) &&
+      // Touching the body, not an invisible aura round it (a brute's used
+      // to reach 4.4 m, nearly three metres past its skin)
+      distToPlayer < Math.min(DRAIN_RANGE * (ud.baseScale ?? 1), footprint(entity) + 1.0) &&
       !playerInvulnerable() // rolled through the swarm, nothing gets a grip
     ) {
       const pc = player.playerControl;
       const before = pc.oxygen;
-      const rate = c.kind === "mite" ? MITE_DRAIN : DRAIN_RATE;
+      const rate = (c.kind === "mite" ? MITE_DRAIN : heavy(c.kind) ? HEAVY_DRAIN : DRAIN_RATE) * (mercy > 0 ? 0.5 : 1);
+      drainNow += rate;
       pc.oxygen = Math.max(0, pc.oxygen - rate * damageMultiplier() * dt);
       events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
       reportRate("contact", rate * damageMultiplier());
@@ -1559,16 +1688,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         b.evaded = true;
         continue;
       }
-      const pc = player.playerControl;
-      const before = pc.oxygen;
-      pc.oxygen = Math.max(0, pc.oxygen - BOLT_DAMAGE * damageMultiplier());
-      events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
-      reportLoss("bolt", before - pc.oxygen);
-      events.emit("o2:delta", pc.oxygen - before);
-      damageFeedback(BOLT_DAMAGE, b.from, true);
-      if (pc.oxygen <= 0) {
-        endRun("SUIT BREACHED BY STORM-SPAWN");
-      }
+      hurtPlayer(player.playerControl, BOLT_DAMAGE, b.from, "bolt", "SUIT BREACHED BY STORM-SPAWN");
       removeBolt(i);
     }
   }
@@ -1593,4 +1713,61 @@ function damageFeedback(amount: number, source: THREE.Vector3, discrete = false)
 }
 export function tickDamageCooldown(dt: number) {
   damageEventCooldown = Math.max(0, damageEventCooldown - dt);
+  mercy = Math.max(0, mercy - dt);
+}
+
+/**
+ * After a real hit the suit has a moment's grace: no second hit lands and
+ * the drain halves. A slam, two bolts and the drain used to all land in
+ * the same second, and the player never knew which one killed them.
+ */
+const MERCY_TIME = 0.5;
+let mercy = 0;
+/** O₂ per second the bodies touching the player pulled out this tick. */
+let drainNow = 0;
+
+/**
+ * One hit on the suit (a slam, a strike, a bolt, an eruption). Returns
+ * false if the grace window turned it away. A real hit stops the world for
+ * a beat, shakes the view and thuds through the suit.
+ */
+function hurtPlayer(
+  pc: NonNullable<Entity["playerControl"]>,
+  amount: number,
+  from: THREE.Vector3,
+  cause: O2Cause,
+  death: string,
+): boolean {
+  if (mercy > 0) return false;
+  const before = pc.oxygen;
+  pc.oxygen = Math.max(0, pc.oxygen - amount * damageMultiplier());
+  events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
+  reportLoss(cause, before - pc.oxygen);
+  events.emit("o2:delta", pc.oxygen - before);
+  damageFeedback(amount, from, true);
+  if (amount >= 8) {
+    mercy = MERCY_TIME;
+    hitStop(0.07);
+    events.emit("player:hit", amount, { x: from.x, y: from.y, z: from.z });
+    audioManager.playPlayerHit(amount, from);
+  }
+  if (pc.oxygen <= 0) endRun(death);
+  return true;
+}
+
+/** A slam throws the player out of it: out along the ground and up a little. */
+const _kbUp = new THREE.Vector3();
+const _kbAway = new THREE.Vector3();
+function knockback(pc: NonNullable<Entity["playerControl"]>, playerPos: THREE.Vector3, from: THREE.Vector3) {
+  const up = _kbUp.copy(playerPos).normalize();
+  const away = _kbAway.copy(playerPos).sub(from).projectOnPlane(up);
+  if (away.lengthSq() < 1e-4) away.set(1, 0, 0).projectOnPlane(up);
+  // Replace the vertical part (the downward ground stick would cancel the
+  // lift and the throw would die on the ground in half a metre)
+  const v = pc.velocity;
+  const vUp = v.x * up.x + v.y * up.y + v.z * up.z;
+  away.normalize().multiplyScalar(10).addScaledVector(up, 4 - vUp);
+  pc.velocity = { x: v.x + away.x, y: v.y + away.y, z: v.z + away.z };
+  pc.grounded = false;
+  pc.knocked = 0.3;
 }

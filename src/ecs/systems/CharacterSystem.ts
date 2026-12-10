@@ -42,6 +42,7 @@ const JUMP_BUFFER_TIME = 0.15; // press jump slightly before landing → still j
 const COYOTE_TIME = 0.12; // jump slightly after walking off a ledge → still jumps
 const GROUND_ACCEL_RATE = 12.0; // exponential approach rate toward target velocity
 const GROUND_DECEL_RATE = 12.0; // a short plant on release (~0.6 m at a run), not a skid
+const MAX_CARRY = 16; // m/s of ground speed carried between ticks (sprint is 12)
 const AIR_ACCEL_RATE = 6.0; // air control: agile steering to pair with the heavier gravity
 const GROUND_STICK_SPEED = 2.5; // constant downward bias to hug slopes
 const SLIDE_START = THREE.MathUtils.degToRad(42); // slopes steeper than this start creeping downhill
@@ -239,11 +240,17 @@ export function updateCharacterSystem(dt: number) {
   // velocity. Releasing input decelerates at a lower rate — a readable skid
   // that preserves momentum instead of stopping on a dime.
   _targetVel.copy(_moveDir).multiplyScalar(targetSpeed * moveAmount);
-  const accelRate = !playerControl.grounded
-    ? AIR_ACCEL_RATE
-    : hasInput
-      ? GROUND_ACCEL_RATE
-      : GROUND_DECEL_RATE;
+  // Thrown by a hit: the body carries the throw for a moment before the
+  // legs (or the stick) take over again
+  const knocked = (playerControl.knocked ?? 0) > 0;
+  if (knocked) playerControl.knocked = Math.max(0, playerControl.knocked! - dt);
+  const accelRate = knocked
+    ? 1.5
+    : !playerControl.grounded
+      ? AIR_ACCEL_RATE
+      : hasInput
+        ? GROUND_ACCEL_RATE
+        : GROUND_DECEL_RATE;
   _horizontal.lerp(_targetVel, 1 - Math.exp(-accelRate * dt));
 
   // --- The roll: the way you're moving, or back if you're standing ---
@@ -528,6 +535,10 @@ export function updateCharacterSystem(dt: number) {
   _horizontal.copy(_vel).addScaledVector(_normal, -actualVertical);
   if (gust && !pull) _horizontal.sub(gust); // the wind moved them; it isn't their speed
   if (settled) _horizontal.set(0, 0, 0);
+  // A push out of something (a body landing on the player, a wedge in the
+  // rock) is a jump in position, not a speed: never carry more than a
+  // sprint and a throw on into the next tick
+  if (!pull && _horizontal.lengthSq() > MAX_CARRY * MAX_CARRY) _horizontal.setLength(MAX_CARRY);
   if (playerControl.grounded) vertical = -GROUND_STICK_SPEED;
 
   playerControl.velocity.x = _horizontal.x + _normal.x * vertical;

@@ -898,6 +898,54 @@ would hit. They agreed on more than expected; the bugs went first.
   build is never written over. The perf probe counts the whole frame; it
   had been reading the last full-screen pass, one draw call.
 
+## Era 21 — Combat you can read, and hear
+
+The combat review's verdict was that the fights were fair on paper and
+unreadable in play. The tells existed, but nothing said exactly when; a
+hit on the suit arrived as a number and a red edge, with no weight and no
+sound; and the Chapter 1 guardian could only be stood in (and died in) or
+walked away from (and never caught you).
+
+- **A hit is felt.** Any real hit on the suit (a slam, a strike, a bolt,
+  an eruption) now stops the world for a beat, jolts the view, thuds
+  through the suit with a tick on the visor and a short hiss of air from
+  the side it came from. Then half a second of grace: no second hit lands
+  and the drain halves. A slam, two bolts and the drain used to all land
+  in the same second, and nobody could say what had killed them.
+- **A slam throws you out of it.** Ten metres a second out along the
+  ground and a little up, and for a moment the legs don't steer. The
+  upward part used to be cancelled by the controller's own downward hold
+  on the ground, and the throw died in half a metre.
+- **The drain is the body, not an aura.** Contact drain reached nearly
+  three metres past a brute's skin, invisibly. Now it is touching the
+  body, the big ones drain less (their damage is the slam), and the drain
+  is heard: air pulled out through the suit, as loud as it is fast.
+- **The guardian has an opening.** After every slam it stays down for a
+  moment, rooted, its core blazing, and every hit counts double. It has
+  more health to match: two punished slams kill it; chipping at it from
+  range takes a long time. Kept at a distance, it gathers itself and
+  leaps: a roar while its ring follows your feet, then the ring locks with
+  a crack and it comes down where you stood. In the air it is not a wall
+  (its body landing on the player used to fling them across the map).
+- **The ring says when.** The slam marker is now an edge, a faint floor,
+  and an inner ring that grows from the centre: the slam lands the moment
+  the two meet. It flashes white when the spot locks. The wind-up has a
+  sound that rises for exactly as long as the dodge window lasts.
+- **The charged shot has a job.** It kills the small ones outright, breaks
+  any wind-up it passes through (a brute staggers and its slam never
+  comes), and hits double on anything the pulse has dazed. Pulse, then
+  charge.
+- **The spitters sound like themselves.** A spitter used to fire with the
+  player's own cutter sound at full level wherever it was. It now gurgles
+  as it swells and spits wet; every world sound is panned by where it is
+  in view and quieter with distance.
+- **The mix.** A compressor, a limiter and a soft clip at the end of the
+  chain, so a fight's pile-up never clips, and the levels the audio
+  review measured brought together: footsteps, the jump and calm
+  breathing up from inaudible, the cutter and its hits up, the sonar ping
+  and the mites' hiss down, the low-air warning a sine instead of a
+  square.
+
 ---
 
 ## Engineering lessons the history encodes

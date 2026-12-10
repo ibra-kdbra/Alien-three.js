@@ -6,7 +6,8 @@ import { audioManager } from "../../managers/AudioManager";
 import { gameState } from "../../core/GameState";
 import { gameSettings } from "../../core/GameSettings";
 import { events } from "../../utils/EventBus";
-import { damageCreature, stunCreature, clearBoltsNear } from "./CreatureSystem";
+import { damageCreature, stunCreature, clearBoltsNear, interruptCreature } from "./CreatureSystem";
+import { hitStop } from "../../core/TimeScale";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { physicsManager } from "../../managers/PhysicsManager";
 import { creatureOf, SHOT_GROUPS } from "./CreaturePhysics";
@@ -41,9 +42,12 @@ const COOL_DELAY = 0.25;
 const OVERHEAT_LOCK_UNTIL = 40; // vent down to this before refire
 
 // Charged shot: hold to charge, release at full to pierce every creature on
-// the line. Costs a big bite of heat, so it is a choice, not a default.
+// the line. Costs a big bite of heat, so it is a choice, not a default. It
+// has its own job: it kills the small ones outright, breaks any wind-up it
+// hits (a brute's slam never comes), and hits double on a creature the
+// pulse has dazed: pulse, then charge.
 const CHARGE_TIME = 0.8;
-const CHARGE_DAMAGE = 90;
+const CHARGE_DAMAGE = 120;
 const CHARGE_HEAT = 45;
 const CHARGE_BEAM_RADIUS = 0.3;
 
@@ -275,7 +279,10 @@ function fireCharged() {
   }
   let hits = 0;
   for (const e of struck) {
-    const killed = damageCreature(e, CHARGE_DAMAGE, false, _dirV);
+    const c = e.creature!;
+    const dazed = c.state === "stunned" || c.state === "exposed";
+    const killed = damageCreature(e, CHARGE_DAMAGE * (dazed ? 2 : 1), false, _dirV);
+    if (!killed) interruptCreature(e);
     hits++;
     aimPoint(e as { object3d: THREE.Object3D }, e.object3d!.position.clone().normalize(), _hitPoint);
     impact(e, false, killed);
@@ -283,6 +290,7 @@ function fireCharged() {
   _hitPoint.copy(_origin).addScaledVector(_dirV, stop);
   if (wall) impact(null, true, false);
   drawBeam(4, 2.2); // a thick beam reads as the heavy shot
+  if (hits > 0) hitStop(0.06); // the heavy shot lands with weight
 
   audioManager.playChargeShot();
   events.emit("tool:used", "charge");

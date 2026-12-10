@@ -50,6 +50,8 @@ export interface GameEvents {
   "hud:flash": () => void;
   "creature:shatter": (pos: { x: number; y: number; z: number }, kind: string) => void;
   "brute:slam": (pos: { x: number; y: number; z: number }) => void;
+  /** A real hit on the suit (8 O₂ or more): the shake, the thud, the grace window. */
+  "player:hit": (amount: number, from: { x: number; y: number; z: number }) => void;
   /** A creature broke the surface (dust where it comes up). */
   "creature:surface": (pos: { x: number; y: number; z: number }, kind: string) => void;
   "player:fired": () => void;

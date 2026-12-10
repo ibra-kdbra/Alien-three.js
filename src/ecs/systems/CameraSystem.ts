@@ -118,6 +118,11 @@ events.on("creature:shatter", (pos, kind) => {
 events.on("brute:slam", (pos) => {
   shakeAmp = Math.max(shakeAmp, 0.3 * nearPlayer(pos));
 });
+// A real hit on the suit jolts the view, harder the bigger it is
+events.on("player:hit", (amount) => {
+  shakeAmp = Math.max(shakeAmp, Math.min(0.3, 0.08 + amount * 0.007));
+  fovPunch = Math.min(fovPunch, -1.2);
+});
 
 // Head bob (speed-driven) and weapon-fire kick.
 let bobPhase = 0;
