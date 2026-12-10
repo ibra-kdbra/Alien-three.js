@@ -2,6 +2,8 @@ import * as THREE from "three";
 import { activeChapter } from "../../campaign";
 import { getPit } from "../factories/PlanetFactory";
 import { windbreakPositions } from "../factories/SiteFactory";
+import { gameState } from "../../core/GameState";
+import { events } from "../../utils/EventBus";
 
 /**
  * The storm as terrain (Chapter 4). The Heart breathes: a lull, then a gust
@@ -33,7 +35,9 @@ export const wind = {
   period: cfg ? cfg.lull + RISE + cfg.gust + FALL : 0,
 };
 
+/** Seconds into the run: the first breath is the HUD's countdown from BEGIN. */
 let t = 0;
+events.on("game:start", () => (t = 0));
 const _away = new THREE.Vector3();
 const _to = new THREE.Vector3();
 
@@ -46,7 +50,8 @@ export function updateWindSystem(dt: number) {
     wind.gustLeft = 0;
     return;
   }
-  t += dt;
+  // The title runs the world but not the storm's clock
+  if (gameState.isPlaying) t += dt;
   const c = t % wind.period;
   const g0 = cfg.lull;
   const g1 = g0 + RISE;

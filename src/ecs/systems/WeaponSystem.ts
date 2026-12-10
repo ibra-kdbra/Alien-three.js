@@ -359,14 +359,26 @@ function aimPoint(entity: { object3d: THREE.Object3D }, up: THREE.Vector3, out: 
 
 /** Fixed tick: trigger, heat, hitscan. */
 export function updateWeaponSystem(dt: number) {
+  // Presses are taken every tick: a click before the cutter was in hand
+  // used to wait in the queue and fire the moment it was granted
+  const pulsed = inputManager.consumePressed("pulse");
+  const tapped = inputManager.consumePressed("fire");
   const player = queries.player.first;
   if (!player?.playerControl?.hasCutter) return;
 
   fireCooldown = Math.max(0, fireCooldown - dt);
   pulseCooldown = Math.max(0, pulseCooldown - dt);
 
+  // Heat sheds all the time (holding a charge too), faster once the trigger rests
+  sinceShot += dt;
+  heat = Math.max(0, heat - (sinceShot > COOL_DELAY ? COOL_IDLE : COOL_FIRING) * dt);
+  if (overheated && heat <= OVERHEAT_LOCK_UNTIL) {
+    overheated = false;
+    audioManager.playCutterReady();
+  }
+
   // Pulse
-  if (inputManager.consumePressed("pulse") && gameState.isPlaying && pulseCooldown <= 0) {
+  if (pulsed && gameState.isPlaying && pulseCooldown <= 0) {
     firePulse(player.object3d.position);
     pulseCooldown = PULSE_COOLDOWN;
   }
@@ -391,7 +403,6 @@ export function updateWeaponSystem(dt: number) {
 
   // A click always fires, however short (a tap between two ticks used to
   // be lost: only the held state was read)
-  const tapped = inputManager.consumePressed("fire");
   if (tapped && fireCooldown <= 0.05) queuedTap = true;
   const wantsFire =
     gameState.isPlaying && (inputManager.getAction("fire") > 0 || queuedTap) && !overheated;
@@ -403,14 +414,6 @@ export function updateWeaponSystem(dt: number) {
     fireCooldown = FIRE_INTERVAL;
     events.emit("player:fired"); // camera kick (render side)
   }
-  // Heat sheds all the time, faster once the trigger rests
-  sinceShot += dt;
-  heat = Math.max(0, heat - (sinceShot > COOL_DELAY ? COOL_IDLE : COOL_FIRING) * dt);
-  if (overheated && heat <= OVERHEAT_LOCK_UNTIL) {
-    overheated = false;
-    audioManager.playCutterReady();
-  }
-
 }
 
 /** Test-only: set the heat (and the lock) to capture the reticle states. */

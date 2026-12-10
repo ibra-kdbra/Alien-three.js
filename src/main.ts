@@ -29,18 +29,39 @@ import { physicsManager } from "./managers/PhysicsManager";
 import { debugManager } from "./managers/DebugManager";
 import RAPIER from "@dimforge/rapier3d-compat";
 
-// Global Error Overlay for debugging black screens
-window.addEventListener('error', (e) => {
-  const errDiv = document.createElement('div');
-  errDiv.style.cssText = 'position:fixed;top:0;left:0;background:red;color:white;z-index:9999;padding:20px;font-family:monospace;white-space:pre-wrap;width:100%;height:100%;overflow:auto;';
-  errDiv.innerHTML = `<h1>Fatal Error</h1><p>${e.message}</p><pre>${e.error?.stack || ''}</pre>`;
-  document.body.appendChild(errDiv);
-});
-window.addEventListener('unhandledrejection', (e) => {
-  const errDiv = document.createElement('div');
-  errDiv.style.cssText = 'position:fixed;top:0;left:0;background:darkred;color:white;z-index:9999;padding:20px;font-family:monospace;white-space:pre-wrap;width:100%;height:100%;overflow:auto;';
-  errDiv.innerHTML = `<h1>Unhandled Promise Rejection</h1><p>${e.reason}</p><pre>${e.reason?.stack || ''}</pre>`;
-  document.body.appendChild(errDiv);
+// Errors: say so in a corner panel the player can close. A full-screen red
+// wall for any error ended the session over things that don't matter (a
+// pointer-lock request refused, a sound that failed to decode).
+function reportError(title: string, detail: unknown) {
+  const stack = detail instanceof Error ? detail.stack ?? detail.message : String(detail);
+  let panel = document.getElementById("error-panel");
+  if (!panel) {
+    panel = document.createElement("div");
+    panel.id = "error-panel";
+    panel.setAttribute("role", "alert");
+    panel.style.cssText =
+      "position:fixed;right:12px;bottom:12px;z-index:9999;max-width:min(560px,calc(100vw - 24px));" +
+      "max-height:40vh;overflow:auto;background:rgba(40,8,8,.92);color:#ffd9d0;border:1px solid #ff6a4a;" +
+      "padding:10px 36px 10px 12px;font:12px/1.4 monospace;white-space:pre-wrap;border-radius:4px;";
+    const close = document.createElement("button");
+    close.type = "button";
+    close.textContent = "×";
+    close.setAttribute("aria-label", "Dismiss");
+    close.style.cssText =
+      "position:absolute;top:4px;right:6px;background:none;border:0;color:#ffd9d0;font:18px monospace;cursor:pointer;";
+    close.addEventListener("click", () => panel?.remove());
+    panel.appendChild(close);
+    document.body.appendChild(panel);
+  }
+  const entry = document.createElement("div");
+  entry.textContent = `${title}: ${stack}`;
+  panel.appendChild(entry);
+}
+window.addEventListener("error", (e) => reportError("Error", e.error ?? e.message));
+window.addEventListener("unhandledrejection", (e) => {
+  // A refused pointer lock is the browser asking for another click, not a fault
+  if (e.reason instanceof DOMException && e.reason.name === "NotAllowedError") return;
+  reportError("Unhandled rejection", e.reason);
 });
 
 import "./styles/style.css";
@@ -338,9 +359,12 @@ async function bootstrap() {
   const { prewarmShaders } = await import("./core/Prewarm");
   await prewarmShaders();
 
+  // Only now may a run start: the title held any press until here
+  const { events } = await import("./utils/EventBus");
+  events.emit("world:ready");
+
   // Auto quality: if the player never chose a tier, measure real frame cost
   // after the intro settles and step down until the machine keeps up.
-  const { events } = await import("./utils/EventBus");
   let storedQuality: string | null = null;
   try {
     storedQuality = localStorage.getItem("astra.quality");

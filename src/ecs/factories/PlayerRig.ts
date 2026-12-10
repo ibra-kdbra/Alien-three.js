@@ -214,8 +214,14 @@ function pickClip(rig: GltfAstronautRig, state: AstronautState): ClipKey {
   if (state.mantling) return "air"; // the leap pose, leaned over the edge
   if (state.hurt && state.grounded && rig.actions.hit) return "hit";
   const aiming = state.isAiming && state.hasCutter;
-  // Short hops over bumps stay on the feet; a real jump or fall leaps
-  if (!state.grounded && (Math.abs(state.verticalSpeed) > 2.5 || state.isJetpacking)) return "air";
+  // Short hops over bumps stay on the feet; a real jump or fall leaps, and
+  // stays leaping through the slow top of its arc (it used to run in mid-air
+  // for the quarter second either side of the apex)
+  if (
+    !state.grounded &&
+    ((state.airTime ?? 0) > 0.15 || Math.abs(state.verticalSpeed) > 2.5 || state.isJetpacking)
+  )
+    return "air";
   if (aiming && state.horizontalSpeed > 0.5) {
     // Facing is camera-locked while aiming: pick the locomotion clip that
     // matches how the body actually moves relative to that facing.

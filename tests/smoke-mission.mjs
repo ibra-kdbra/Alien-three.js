@@ -122,8 +122,15 @@ log(`stats: ${JSON.stringify(final.stats)}`);
 
 // CONTINUE goes straight into Chapter 2
 await Promise.all([page.waitForNavigation({ waitUntil: "domcontentloaded" }), page.click("#btn-next")]);
-await waitFor(page, () => window.__astra?.getMission?.().chapterId === "rim-station" && window.__astra.getMission().actIndex === 0, "chapter 2 act I", 120000);
-log("CONTINUE → Chapter 2, Act I");
+await waitFor(page, () => window.__astra?.getMission?.().chapterId === "rim-station", "chapter 2 world", 120000);
+// The reload spent the click's pointer lock: the run waits behind "click to
+// deploy", and the act opens once the player is back (not behind the overlay)
+await waitFor(page, () => document.getElementById("deploy-overlay")?.classList.contains("visible"), "deploy overlay", 60000);
+if ((await page.evaluate(() => window.__astra.getMission().actIndex)) !== -1)
+  throw new Error("act I opened behind the deploy overlay");
+await page.click("#deploy-overlay");
+await waitFor(page, () => window.__astra.getMission().actIndex === 0, "chapter 2 act I", 120000);
+log("CONTINUE → Chapter 2, deploy, Act I");
 
 reportErrors(errors);
 await browser.close();

@@ -4,7 +4,7 @@ import { renderer } from "../../core/Renderer";
 import { getMissionTarget, missionState } from "../../managers/MissionManager";
 import { gameState } from "../../core/GameState";
 import { relayBooting } from "./BeaconSystem";
-import { aliveCreatureCount } from "./CreatureSystem";
+import { fightLeft } from "./CreatureSystem";
 import { introPlaying } from "./CameraSystem";
 
 /**
@@ -157,7 +157,7 @@ export function updateWaypointSystem() {
   _touched.clear();
 
   // During a relay fight the objective is the wave, not the node
-  const fighting = relayBooting() && aliveCreatureCount() > 0;
+  const fighting = relayBooting() && fightLeft() > 0;
   // Nothing over the opening shot: the markers come in with the HUD
   const cinematic = introPlaying();
   const target = gameState.isPlaying && !fighting && !cinematic ? getMissionTarget() : null;

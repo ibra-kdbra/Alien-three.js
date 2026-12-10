@@ -8,7 +8,7 @@ import { missionState } from "../managers/MissionManager";
 import { saves } from "../managers/SaveManager";
 import { inputManager } from "../managers/InputManager";
 import { relayBooting } from "../ecs/systems/BeaconSystem";
-import { aliveCreatureCount } from "../ecs/systems/CreatureSystem";
+import { fightLeft } from "../ecs/systems/CreatureSystem";
 import { cutterState } from "../ecs/systems/WeaponSystem";
 import { introPlaying } from "../ecs/systems/CameraSystem";
 import { hud } from "./Hud";
@@ -283,11 +283,11 @@ class Hints {
     const cutter = cutterState();
     c.heat = cutter.heat;
     c.overheated = cutter.overheated;
-    c.wave = (relayBooting() || !!missionState.boot) && aliveCreatureCount() > 0;
+    c.wave = (relayBooting() || !!missionState.boot) && fightLeft() > 0;
     c.climb = missionState.objectiveId === "station";
     c.yanked = tetherState().yanks > 0;
     c.spitter = false;
-    c.waveSize = aliveCreatureCount();
+    c.waveSize = fightLeft();
     c.crowd = 0;
     const here = queries.player.first?.object3d?.position;
     if (here) {

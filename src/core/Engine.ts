@@ -10,7 +10,7 @@ import {
   updateCharacterVisuals,
 } from "../ecs/systems/CharacterSystem";
 import { updateCameraSystem } from "../ecs/systems/CameraSystem";
-import { updateScannerSystem } from "../ecs/systems/ScannerSystem";
+import { updateScannerSystem, updateScannerVisuals } from "../ecs/systems/ScannerSystem";
 import { updateWaypointSystem } from "../ecs/systems/WaypointSystem";
 import { updateBeaconSystem } from "../ecs/systems/BeaconSystem";
 import { updateOxygenSystem } from "../ecs/systems/OxygenSystem";
@@ -100,6 +100,7 @@ export class Engine {
     updateCharacterSystem(dt);
 
     // 2. Gameplay systems
+    updateScannerSystem(dt);
     updateBeaconSystem(dt, this.fixedElapsed);
     updateOxygenSystem(dt);
     updatePickupSystem(dt);
@@ -126,7 +127,7 @@ export class Engine {
 
     // 3. Visual-only systems
     updateCharacterVisuals(delta);
-    updateScannerSystem(delta);
+    updateScannerVisuals();
     updateWaypointSystem();
     updateHazardVisuals(delta, elapsed);
     updatePickupVisuals(delta, elapsed, alpha);

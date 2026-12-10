@@ -134,6 +134,8 @@ export type Entity = {
     retreated?: boolean;
     /** Spawn group, for the regroup when a wave loses half its number. */
     wave?: number;
+    /** The fight it surfaced into (a relay or console boot); see openFightGate. */
+    gate?: number;
     /** Spitter: the ring angle it is moving to after a shot. */
     perch?: number;
     /** Stunned by the pulse for this long. */

@@ -9,6 +9,7 @@ import { hud } from "../ui/Hud";
 import { hints } from "../ui/Hints";
 import { feed } from "../ui/Feed";
 import { endScreens } from "../ui/EndScreens";
+import { choiceUI } from "../ui/Choice";
 import { consumeQuickRestart, retryFromCheckpoint } from "../ui/Navigation";
 
 /**
@@ -31,7 +32,10 @@ export class UIManager {
   private deploy!: HTMLElement;
 
   private gameStarted = false;
-  private assetsLoaded = false;
+  /** The world is built: before this a start is held, not lost. */
+  private worldReady = false;
+  /** A start pressed while the world was still building (its resume flag). */
+  private heldStart: boolean | null = null;
   private quickRestart = consumeQuickRestart();
   private primary: HTMLButtonElement | null = null;
 
@@ -204,14 +208,17 @@ export class UIManager {
   private startGame(resume: boolean) {
     if (this.gameStarted) return;
     this.gameStarted = true;
-    events.emit("game:start", { resume });
+    // A press while the world is still building waits for it: starting into
+    // an empty world placed nobody, restored nothing and lit no refuge
+    if (this.worldReady) events.emit("game:start", { resume });
+    else this.heldStart = resume;
     this.startScreen.style.opacity = "0";
     audioManager.init();
     audioManager.startAmbientDrone();
 
     window.setTimeout(() => {
       this.startScreen.style.display = "none";
-      if (!this.assetsLoaded) {
+      if (!this.worldReady) {
         this.loadingScreen.style.display = "flex";
         this.loadingScreen.style.opacity = "1";
       }
@@ -223,8 +230,13 @@ export class UIManager {
 
   private pollGamepadMenus() {
     const poll = () => {
+      // The decision panel answers to A and X; it is the only reader then
+      if (choiceUI.open) {
+        if (inputManager.consumePressed("confirm")) choiceUI.pickIndex(0);
+        else if (inputManager.consumePressed("action")) choiceUI.pickIndex(1);
+      }
       // Consumed every frame so a press during play never lands on a menu later
-      if (inputManager.consumePressed("confirm")) {
+      else if (inputManager.consumePressed("confirm")) {
         const focused = document.activeElement instanceof HTMLButtonElement ? document.activeElement : null;
         let target: HTMLButtonElement | null = null;
         if (pauseMenu.isOpen) target = focused;
@@ -244,8 +256,12 @@ export class UIManager {
     events.on("assets:progress", (progress: number) => {
       this.loadingBar.style.width = `${progress * 100}%`;
     });
-    events.on("assets:loaded", () => {
-      this.assetsLoaded = true;
+    events.on("world:ready", () => {
+      this.worldReady = true;
+      if (this.heldStart !== null) {
+        events.emit("game:start", { resume: this.heldStart });
+        this.heldStart = null;
+      }
       if (this.gameStarted) this.hideLoadingScreen();
       this.maybeQuickStart();
     });
@@ -265,7 +281,7 @@ export class UIManager {
   // --- After a retry: frozen until the player clicks back in ---
 
   private maybeQuickStart() {
-    if (!this.quickRestart || this.gameStarted || !this.assetsLoaded) return;
+    if (!this.quickRestart || this.gameStarted || !this.worldReady) return;
     this.gameStarted = true;
     events.emit("game:start", { resume: true }); // a retry picks up at the checkpoint
     this.hideLoadingScreen();

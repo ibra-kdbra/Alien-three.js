@@ -5,7 +5,7 @@ import { renderer } from "../core/Renderer";
 import { queries } from "../ecs/World";
 import { missionManager, getMissionTarget } from "../managers/MissionManager";
 import { relayBooting } from "../ecs/systems/BeaconSystem";
-import { aliveCreatureCount, bruteHealth, wardenShielded } from "../ecs/systems/CreatureSystem";
+import { fightLeft, bruteHealth, wardenShielded } from "../ecs/systems/CreatureSystem";
 import { cutterState } from "../ecs/systems/WeaponSystem";
 import { introPlaying } from "../ecs/systems/CameraSystem";
 import { O2_CRITICAL, O2_LOW } from "../ecs/systems/OxygenSystem";
@@ -197,7 +197,7 @@ class Hud {
 
     // A fight around a booting relay or machine takes over the banner
     const fightLabel = relayBooting() ? "RELAY BOOTING" : state.boot ? state.boot.label : null;
-    const wave = !!fightLabel && aliveCreatureCount() > 0;
+    const wave = !!fightLabel && fightLeft() > 0;
     const evac = state.evac;
     const brute = wave || state.boss ? bruteHealth() : null;
 
@@ -208,7 +208,7 @@ class Hud {
 
     if (wave) {
       this.objEyebrow.textContent = fightLabel!;
-      this.setText(`CLEAR THE STORM-SPAWN · ${aliveCreatureCount()} LEFT`);
+      this.setText(`CLEAR THE STORM-SPAWN · ${fightLeft()} LEFT`);
       this.objDist.textContent = "";
     } else if (evac) {
       this.objEyebrow.textContent = evac.label;

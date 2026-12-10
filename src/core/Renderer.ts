@@ -49,6 +49,11 @@ export class Renderer {
       powerPreference: "high-performance",
     });
 
+    // Count the whole frame (shadows, scene, every post pass): by default
+    // each pass's render() resets the counters, which left only the last
+    // full-screen quad (1 call, 1 triangle) for the perf probe to read
+    this.renderer.info.autoReset = false;
+
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     // The tier sets the real ratio (see setQuality); 1.0 until then
     this.renderer.setPixelRatio(1);
@@ -201,6 +206,7 @@ export class Renderer {
       f.uWarn.value = 0;
     }
 
+    this.renderer.info.reset();
     this.composer.render();
   }
 }

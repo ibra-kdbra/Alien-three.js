@@ -15,7 +15,6 @@ class ChoiceUI {
   private options: HTMLElement;
   private resolve: ((id: string) => void) | null = null;
   private ids: string[] = [];
-  private pad: number | undefined;
   public open = false;
 
   constructor() {
@@ -75,14 +74,16 @@ class ChoiceUI {
     setPaused("choice", true);
     document.exitPointerLock?.();
     audioManager.playUIClick();
-    // A controller: A takes the first answer, X the second
-    window.clearInterval(this.pad);
-    this.pad = window.setInterval(() => {
-      if (!this.open) return;
-      if (inputManager.consumePressed("confirm")) this.pick(this.ids[0]);
-      else if (inputManager.consumePressed("action") && this.ids[1]) this.pick(this.ids[1]);
-    }, 50);
     return new Promise((resolve) => (this.resolve = resolve));
+  }
+
+  /**
+   * A controller's answer: A (0) takes the first option, X (1) the second.
+   * The menu router calls this, the one reader of A, so no press is lost to
+   * another poll.
+   */
+  public pickIndex(i: number) {
+    if (this.open && this.ids[i]) this.pick(this.ids[i]);
   }
 
   /** Test hook: answer as if clicked. */
@@ -93,7 +94,6 @@ class ChoiceUI {
   private pick(id: string) {
     if (!this.open) return;
     this.open = false;
-    window.clearInterval(this.pad);
     this.el.classList.remove("visible");
     setPaused("choice", false);
     inputManager.lockPointer();

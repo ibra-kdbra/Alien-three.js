@@ -836,6 +836,68 @@ The first one stands forty-five metres from where the game starts.
   everything else, the helmet's own sounds included. Halfway on a slider
   is about half as loud to the ear, not half the signal.
 
+## Era 20 — Ten reviews, and what they found wrong
+
+Ten reviews went over the game at once (code, feel, combat, audio, art,
+world, writing, interface, performance, and a search for what the best
+browser games do), each reading the source and writing up what a player
+would hit. They agreed on more than expected; the bugs went first.
+
+- **A run can't start before its world.** BEGIN, CONTINUE and a retry
+  could all start the run while the planet was still being built. A
+  chapter continued from the debrief started on the landing pad instead
+  of the rim station, with no refuge and the consoles dark; a retry in
+  the later chapters lost the station's air for the rest of the run. The
+  title now holds a press until the world is ready, then starts.
+- **The story keeps the game's time.** The pause between acts ran on the
+  wall clock, so dying in the three seconds after a relay opened the next
+  act on the death screen (card, music, ambush and all), and an act
+  started behind the pause menu was never seen. Acts now wait out pauses
+  and die with the run. A checkpoint is put back at once, so the world
+  behind "click to deploy" is already the one you'll play.
+- **Nothing pressed on a menu happens in play.** Space on the focused
+  Resume button jumped on resume; a key held while alt-tabbing walked the
+  astronaut on its own afterwards; a click before the cutter was in hand
+  fired the moment it was; F on the pause menu sent a sonar ping that
+  completed an objective under a frozen world. Held keys and queued
+  presses are dropped whenever focus or pause changes, every press is
+  taken whether or not it can act, and the sonar runs on the game's
+  clock. A ping now makes the relay's crystal flare as it passes (that
+  highlight had been dead since the relays were rebuilt).
+- **The decision hears the controller.** Two readers polled the same A
+  press, one of them twenty times a second, so the Chapter 4 choice saw
+  about one press in three. One reader now hands it over.
+- **A fight is over when its own creatures are.** A relay or a console
+  finished only when nothing at all was alive on the planet, so a stalker
+  in the storm or something stuck across the map held the objective
+  hostage. What surfaces for a fight now belongs to it, and the banner
+  counts those.
+- **The station's air in a storm.** The restored deck refilled the suit at
+  30 a second through Chapter 2's storm, faster than anything in it could
+  hurt, which made the chapter's climax unlosable on the deck it tells you
+  to hold. In a storm the scrubbers now only trickle.
+- **The evacuation is a chase.** It gave 180 seconds for a 50-second walk,
+  and the pursuers, slower than a walk, came from behind. Now 125 seconds,
+  and every other pack surfaces ahead and to one side of the run.
+- **Things lie where they are drawn.** The physics world's rays see a
+  collider only after a step, and the ground markings are built in the
+  same moment as the planet, so every decal had quietly fallen back to
+  the smooth height field. They ask the planet's collider directly now,
+  and the vent mounds and relay feet stand on the same ground. Two data
+  pads sat inside built rock (under the shelf's columns, under the
+  sinkhole's floor plate), their markers pointing into stone; each pad is
+  now set on the first solid thing under it once the world is up.
+- **Smaller things.** The stick's push is speed (a half push walks; it was
+  full speed or nothing, snapped to the axes). Walking off a ledge starts
+  the fall from rest. The leap pose holds through the top of a jump
+  instead of running in mid-air. The cutter cools while charging. The
+  storm's clock in Chapter 4 starts at BEGIN, not when the page loaded.
+  A harmless error shows in a corner panel instead of ending the session
+  under a red screen. A stored setting must have the right type and range
+  (a bad volume used to throw on every frame), and a save from a newer
+  build is never written over. The perf probe counts the whole frame; it
+  had been reading the last full-screen pass, one draw call.
+
 ---
 
 ## Engineering lessons the history encodes
@@ -874,6 +936,16 @@ The first one stands forty-five metres from where the game starts.
     "solid where it shows" fixes came from one harness that casts rays
     through each site and compares the renderer's hits with the physics
     engine's. Eyes find what looks wrong; only that finds what is a ghost.
+13. **Gameplay runs on the game's clock, nowhere else.** Every bug of the
+    review's worst cluster (acts on the death screen, a sonar under the
+    pause menu, a jump queued on a menu) was something timed or read
+    outside the fixed tick: a wall-clock timer, the render delta, an input
+    edge left waiting. The rule is now: decide in the tick, draw in the
+    frame, and take every press whether or not it can act.
+14. **A physics query sees the world as of the last step.** Anything built
+    and queried in the same moment (a decal asking for the ground, a pickup
+    looking for its floor) gets nothing from the world's ray cast and
+    silently falls back; ask the one collider directly, or wait a step.
 
 ## Stack
 

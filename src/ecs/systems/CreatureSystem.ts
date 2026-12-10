@@ -556,6 +556,38 @@ function surfacePlace(group: THREE.Group, dir: THREE.Vector3, sink = 0) {
   group.position.copy(dir).multiplyScalar(groundRadius(dir) - sink);
 }
 
+/**
+ * A fight that holds up progress: a relay or a console booting. What
+ * surfaces while it is open belongs to it and must be cleared; a stalker
+ * roaming the storm, or something stuck across the map from an earlier
+ * fight, does not hold the relay hostage.
+ */
+let openGate = 0;
+let gateSeq = 0;
+queries.creatures.onEntityAdded.subscribe((e) => {
+  if (openGate && e.creature.kind !== "stalker") e.creature.gate = openGate;
+});
+export function openFightGate(): number {
+  openGate = ++gateSeq;
+  return openGate;
+}
+export function closeFightGate(id: number) {
+  if (openGate === id) openGate = 0;
+}
+/** Creatures still standing in a gated fight. */
+export function gateAlive(id: number): number {
+  let n = 0;
+  for (const c of queries.creatures) {
+    if (c.creature.gate === id && c.creature.state !== "dying") n++;
+  }
+  return n;
+}
+
+/** What the player must still clear: the open fight's creatures, else all. */
+export function fightLeft(): number {
+  return openGate ? gateAlive(openGate) : aliveCreatureCount();
+}
+
 export function aliveCreatureCount(): number {
   let n = 0;
   for (const c of queries.creatures) {

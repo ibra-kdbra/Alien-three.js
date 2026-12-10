@@ -1,3 +1,5 @@
+import { events } from "../utils/EventBus";
+
 // Simple Input Action mapping
 export type InputAction =
   | "move_forward"
@@ -25,6 +27,9 @@ export type InputAction =
 export type InputDevice = "keyboard" | "gamepad";
 
 const LOOK_DEAD = 0.14;
+/** Left stick: a radial dead zone, rescaled so the push starts from zero. */
+const MOVE_DEAD = 0.15;
+const MOVE_OUTER = 0.05;
 const LOOK_CURVE = 1.7;
 
 export class InputManager {
@@ -74,6 +79,16 @@ export class InputManager {
     document.addEventListener("contextmenu", (e) => {
       if (this.pointerLocked) e.preventDefault();
     });
+
+    // A key let go in another window never sends its key-up here, and a
+    // press made on a menu belongs to the menu: start every stretch of play
+    // with nothing held and nothing queued
+    window.addEventListener("blur", () => this.clearTransient());
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) this.clearTransient();
+    });
+    events.on("pause:changed", () => this.clearTransient());
+    events.on("game:start", () => this.clearTransient());
 
     // Auto lock on canvas click
     document.addEventListener("click", (e) => {
@@ -125,6 +140,15 @@ export class InputManager {
     this.keys[event.code] = false;
   }
 
+  /** Forget every held key and button and every unconsumed press. */
+  public clearTransient() {
+    for (const code in this.keys) this.keys[code] = false;
+    this.pressedActions.clear();
+    this.fireHeld = false;
+    this.chargeHeld = false;
+    this.resetMouseDelta();
+  }
+
   // Mouse handling
   public pointerLocked: boolean = false;
   private fireHeld = false;
@@ -157,14 +181,22 @@ export class InputManager {
     }
     this.gamepadConnected = true;
 
-    const dz = (v: number) => (Math.abs(v) < 0.18 ? 0 : v);
     if (
       pad.buttons.some((b) => b?.pressed) ||
       pad.axes.some((a) => Math.abs(a) > 0.5)
     ) {
       this.setDevice("gamepad");
     }
-    this.gamepadDir = { x: dz(pad.axes[0] ?? 0), z: dz(pad.axes[1] ?? 0) };
+    // Left stick: radial (an axial dead zone snapped diagonals to the axes),
+    // and rescaled past it so a slight push is a slow walk, not a jump to 18%
+    const lx = pad.axes[0] ?? 0;
+    const ly = pad.axes[1] ?? 0;
+    const lm = Math.hypot(lx, ly);
+    if (lm < MOVE_DEAD) this.gamepadDir = { x: 0, z: 0 };
+    else {
+      const k = Math.min(1, (lm - MOVE_DEAD) / (1 - MOVE_DEAD - MOVE_OUTER)) / lm;
+      this.gamepadDir = { x: lx * k, z: ly * k };
+    }
 
     // Right stick: a deflection, which the camera turns into a turn rate
     // (it used to be added per frame like mouse pixels, so the view turned

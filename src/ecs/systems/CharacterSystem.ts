@@ -108,6 +108,9 @@ events.on("player:fired", () => (firedAgo = 0));
 // A real hit (a bolt, a slam, a strike) flinches the body; the slow contact
 // drain doesn't. The end of a run drops it where it stands.
 let hurtAgo = 9;
+let airTime = 0;
+/** Grounded on the tick before: an unplanned step into the air starts level. */
+let groundedBefore = false;
 let downed = false;
 events.on("player:damaged", (amount) => {
   if (amount >= 8) hurtAgo = 0;
@@ -136,11 +139,13 @@ export const charDiag = {
  * are never lost between simulation ticks.
  */
 export function pollCharacterInput() {
-  if (inputManager.consumePressed("jump")) {
-    jumpBufferTimer = JUMP_BUFFER_TIME;
-  }
+  const jump = inputManager.consumePressed("jump");
+  const roll = inputManager.consumePressed("dodge");
+  // Space on a focused menu button is the button's, not a jump on resume
+  if (isSimPaused()) return;
+  if (jump) jumpBufferTimer = JUMP_BUFFER_TIME;
   // Buffered like the jump: pressed a moment early (landing, mid-cooldown) still rolls
-  if (inputManager.consumePressed("dodge")) dodgeBuffer = 0.18;
+  if (roll) dodgeBuffer = 0.18;
 }
 
 /** One 60Hz simulation tick. */
@@ -209,6 +214,9 @@ export function updateCharacterSystem(dt: number) {
 
   _moveDir.set(0, 0, 0);
   const hasInput = input.x !== 0 || input.z !== 0;
+  // How far the stick is pushed (keys are always all the way): a half push
+  // walks, a full one runs
+  const moveAmount = Math.min(1, Math.hypot(input.x, input.z));
   if (hasInput) {
     _moveDir.addScaledVector(_right, input.x);
     _moveDir.addScaledVector(_forward, -input.z);
@@ -230,7 +238,7 @@ export function updateCharacterSystem(dt: number) {
   // Frame-rate-independent exponential acceleration toward the target
   // velocity. Releasing input decelerates at a lower rate — a readable skid
   // that preserves momentum instead of stopping on a dime.
-  _targetVel.copy(_moveDir).multiplyScalar(targetSpeed);
+  _targetVel.copy(_moveDir).multiplyScalar(targetSpeed * moveAmount);
   const accelRate = !playerControl.grounded
     ? AIR_ACCEL_RATE
     : hasInput
@@ -318,8 +326,13 @@ export function updateCharacterSystem(dt: number) {
       }
     }
   } else {
+    // Walking off a ledge starts the fall from rest: the downward stick that
+    // hugs slopes used to carry over, dropping 0.46 m inside the coyote
+    // window instead of 0.16 m and snapping straight into the fall pose
+    if (groundedBefore && vertical < 0) vertical = 0;
     vertical -= GRAVITY * dt;
   }
+  groundedBefore = grounded;
 
   const fuel = playerControl.jetpackFuel ?? 0;
 
@@ -640,6 +653,7 @@ export function updateCharacterVisuals(delta: number) {
 
   firedAgo += delta;
   hurtAgo += delta;
+  airTime = playerControl.grounded ? 0 : airTime + delta;
   // The music's fight layer, and low air closing in on the sound
   const live = gameState.isPlaying && !isSimPaused();
   const air = playerControl.oxygen / (playerControl.maxOxygen || 100);
@@ -673,6 +687,7 @@ export function updateCharacterVisuals(delta: number) {
       hurt: hurtAgo < HIT_TIME,
       dead: downed,
       mantling: mantleProgress() >= 0,
+      airTime,
     },
     delta,
   );

@@ -18,7 +18,9 @@ import {
   spawnWarden,
   wardenAlive,
   clearCreatures,
-  aliveCreatureCount,
+  openFightGate,
+  closeFightGate,
+  gateAlive,
 } from "../ecs/systems/CreatureSystem";
 import { sitePosition, setConsoleState, markConsolesOnline, playEcho, markEchoesRead } from "../ecs/factories/SiteFactory";
 import { restoreBeacons } from "../ecs/systems/BeaconSystem";
@@ -195,7 +197,14 @@ class MissionManager {
   /** Index into `steps` of the objective being played, -1 between acts. */
   private active = -1;
   private pendingAct = -1;
-  private actTimer: number | undefined;
+  /**
+   * The next act's start, counted in sim seconds: it waits out the pause
+   * menu and the deploy screen, and dies with the run (a wall-clock timer
+   * used to open an act on the death screen).
+   */
+  private due: { left: number; run: () => void } | null = null;
+  /** Sim seconds the act card has left on screen. */
+  private cardLeft = 0;
 
   private stats = { time: 0, distance: 0, o2Collected: 0, padsFound: 0, kills: 0 };
   private lastPos = new THREE.Vector3();
@@ -206,6 +215,8 @@ class MissionManager {
   private evacPackCounter = 0;
   private bootStarted = false;
   private bootTime = 0;
+  /** The console's own fight (0: it boots unopposed). */
+  private bootGate = 0;
   private bossSpawned = false;
   /** The answer to the chapter's choice (null until made). */
   private branch: string | null = null;
@@ -225,10 +236,10 @@ class MissionManager {
         const at = sitePosition(chapter.world.start);
         if (at) placePlayer(at);
       }
-      window.setTimeout(() => {
-        if (resume) this.restoreFromCheckpoint();
-        else this.startAct(0);
-      }, chapter.acts[0].enterDelayMs);
+      // A resumed run is put back at once (the world exists by now), so it
+      // shows behind "click to deploy"; the act itself opens on sim time
+      if (resume) this.restoreFromCheckpoint();
+      else this.openAct(0);
     });
 
     events.on("beacon:collected", (_count, _total, relay) => this.onRelayOnline(relay));
@@ -269,6 +280,8 @@ class MissionManager {
     events.on("mission:complete", () => this.onWin());
     events.on("game:over", () => {
       this.ended = true;
+      this.due = null;
+      this.actCard.classList.remove("visible");
       clearCreatures();
     });
   }
@@ -305,7 +318,14 @@ class MissionManager {
 
   /** Fixed-tick update, called from the engine at 60Hz. */
   public update(dt: number) {
-    if (this.ended || !gameState.isPlaying || missionState.actIndex < 0) return;
+    if (this.ended || !gameState.isPlaying) return;
+    if (this.cardLeft > 0 && (this.cardLeft -= dt) <= 0) this.actCard.classList.remove("visible");
+    if (this.due && (this.due.left -= dt) <= 0) {
+      const run = this.due.run;
+      this.due = null;
+      run();
+    }
+    if (missionState.actIndex < 0) return;
 
     const player = queries.player.first;
     if (!player?.object3d) return;
@@ -397,16 +417,23 @@ class MissionManager {
     missionState.objectiveId = null;
     if (this.pendingAct === act) return;
     this.pendingAct = act;
-    window.clearTimeout(this.actTimer);
-    this.actTimer = window.setTimeout(() => {
-      this.pendingAct = -1;
-      this.startAct(act);
-    }, chapter.acts[act].enterDelayMs);
+    this.openAct(act);
+  }
+
+  /** Open an act after its entry pause, counted in sim seconds. */
+  private openAct(act: number) {
+    this.due = {
+      left: chapter.acts[act].enterDelayMs / 1000,
+      run: () => {
+        this.pendingAct = -1;
+        this.startAct(act);
+      },
+    };
   }
 
   private startAct(index: number) {
     const act = chapter.acts[index];
-    if (!act) return;
+    if (!act || this.ended) return;
     missionState.actIndex = index;
 
     // One text block in the centre at a time: transmissions and routine
@@ -415,7 +442,7 @@ class MissionManager {
     this.actTitle.textContent = act.card.title;
     this.actSub.textContent = act.card.sub;
     this.actCard.classList.add("visible");
-    window.setTimeout(() => this.actCard.classList.remove("visible"), ACT_CARD_MS);
+    this.cardLeft = ACT_CARD_MS / 1000;
     transmissions.yieldTo(ACT_CARD_MS + 400);
     feed.quiet(ACT_CARD_MS);
     audioManager.playUIClick();
@@ -426,6 +453,7 @@ class MissionManager {
   }
 
   private activate(i: number) {
+    if (this.ended) return;
     this.active = i;
     const { objective } = steps[i];
     missionState.objectiveId = objective.id;
@@ -434,6 +462,7 @@ class MissionManager {
     missionState.boot = null;
     this.bootStarted = false;
     this.bootTime = 0;
+    this.bootGate = 0;
     this.bossSpawned = false;
     const me = queries.player.first?.object3d?.position;
     const a = objective.ambush;
@@ -534,8 +563,19 @@ class MissionManager {
       this.evacSpawnTimer = p.every;
       this.evacPackCounter++;
       if (queries.player.first?.playerControl?.hasCutter) {
-        // The storm hunts from behind: the warning chevrons show where
-        spawnWave(p.size, playerPos, this.evacPackCounter % p.spitterEvery === 0 ? 1 : 0, { behind: true });
+        const spitters = this.evacPackCounter % p.spitterEvery === 0 ? 1 : 0;
+        // Every other pack surfaces ahead, off to one side of the run, and
+        // cuts across it; the rest hunt from behind (the chevrons show where)
+        const pad = resolveTarget(objective.target, _reach)?.clone();
+        if (this.evacPackCounter % 2 === 0 && pad && pad.distanceTo(playerPos) > 45) {
+          const up = _evacUp.copy(playerPos).normalize();
+          const fwd = _evacFwd.copy(pad).sub(playerPos).projectOnPlane(up).normalize();
+          const side = this.evacPackCounter % 4 === 0 ? 10 : -10;
+          const at = playerPos.clone().addScaledVector(fwd, 26).addScaledVector(_evacSide.crossVectors(up, fwd), side);
+          spawnWave(p.size, at, spitters);
+        } else {
+          spawnWave(p.size, playerPos, spitters, { behind: true });
+        }
       }
     }
     return false;
@@ -578,6 +618,7 @@ class MissionManager {
         const site = target.kind === "site" ? chapter.world.sites?.find((x) => x.id === target.id) : undefined;
         const base = site?.on ? sitePosition(site.on) : null;
         const around = (base ?? at).clone();
+        this.bootGate = openFightGate();
         spawnWave(w.count, around, w.spitters);
         if (w.brute) spawnBrute(around);
         this.log([objective.bootLabel, "warn"]); // the surfacing warning follows
@@ -593,7 +634,8 @@ class MissionManager {
     if (missionState.boot) missionState.boot.progress = progress;
     const id = objective.target.kind === "site" ? objective.target.id : "";
     setConsoleState(id, progress, false);
-    if (progress >= 1 && aliveCreatureCount() === 0) {
+    if (progress >= 1 && (!this.bootGate || gateAlive(this.bootGate) === 0)) {
+      closeFightGate(this.bootGate);
       setConsoleState(id, 1, true);
       missionState.boot = null;
       this.complete(this.active);
@@ -650,7 +692,7 @@ class MissionManager {
 
   private restoreFromCheckpoint() {
     const cp = saves.checkpoint;
-    if (!cp || cp.chapter !== chapter.id) return this.startAct(0);
+    if (!cp || cp.chapter !== chapter.id) return this.openAct(0);
 
     for (const { objective } of steps) {
       const s = cp.status[objective.id];
@@ -715,7 +757,7 @@ class MissionManager {
 
     events.emit("log:message", "CHECKPOINT RESTORED — SUIT RECHARGED", "success");
     const i = this.firstOpen();
-    this.startAct(i >= 0 ? steps[i].act : chapter.acts.length - 1);
+    this.openAct(i >= 0 ? steps[i].act : chapter.acts.length - 1);
   }
 
   private onWin() {
@@ -806,6 +848,9 @@ class MissionManager {
 }
 
 const _reach = new THREE.Vector3();
+const _evacUp = new THREE.Vector3();
+const _evacFwd = new THREE.Vector3();
+const _evacSide = new THREE.Vector3();
 
 /** Put the player at a world position (a deck, a ledge). */
 function placePlayer(at: THREE.Vector3) {

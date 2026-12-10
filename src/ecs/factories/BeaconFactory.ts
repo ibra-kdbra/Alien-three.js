@@ -3,9 +3,8 @@ import { world } from "../World";
 import { renderer } from "../../core/Renderer";
 import { physicsManager } from "../../managers/PhysicsManager";
 import RAPIER from "@dimforge/rapier3d-compat";
-import { getPlanetHeight } from "./PlanetFactory";
+import { drawnGroundAt } from "./GroundDecal";
 import { halo } from "./DropshipModel";
-import { PLANET_RADIUS } from "../../core/Constants";
 
 /**
  * Places beacons on the planet surface in 3 distinct 3D directions.
@@ -71,11 +70,10 @@ function createBeacon(
   const uprightQuat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
   group.quaternion.copy(uprightQuat);
   group.updateMatrixWorld(true);
-  const planetRadius = PLANET_RADIUS;
   /** The ground under a local (x, z), as a local point. */
   const groundAt = (x: number, z: number) => {
     const w = new THREE.Vector3(x, 0, z).applyMatrix4(group.matrixWorld).normalize();
-    w.multiplyScalar(getPlanetHeight(w.clone(), planetRadius));
+    w.multiplyScalar(drawnGroundAt(w)); // the feet stand on the terrain as drawn
     return group.worldToLocal(w);
   };
 
@@ -297,7 +295,21 @@ function createBeacon(
  * The crystal's look for where the relay stands: dead, waiting (the current
  * target), booting (its wave is up), online. `t` drives the pulses.
  */
-export function paintRelay(group: THREE.Object3D, state: "dead" | "waiting" | "booting" | "online", t: number) {
+export function paintRelay(group: THREE.Object3D, state: RelayLook, t: number) {
+  paintState(group, state, t);
+  // A sonar wave just passed: the crystal flares and fades over a second
+  const ud = group.userData;
+  const flash = ud.pingFlash ?? 0;
+  if (flash <= 0) return;
+  const mat = ud.crystalMat as THREE.MeshStandardMaterial | undefined;
+  if (mat) mat.emissiveIntensity += 6 * flash * flash;
+  const coreMat = (ud.core as THREE.Mesh | undefined)?.material as THREE.MeshBasicMaterial | undefined;
+  if (coreMat) coreMat.opacity = Math.max(coreMat.opacity, flash);
+}
+
+type RelayLook = "dead" | "waiting" | "booting" | "online";
+
+function paintState(group: THREE.Object3D, state: RelayLook, t: number) {
   const ud = group.userData;
   const mat = ud.crystalMat as THREE.MeshStandardMaterial | undefined;
   if (!mat) return;

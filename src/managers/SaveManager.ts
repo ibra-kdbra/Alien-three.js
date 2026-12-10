@@ -117,14 +117,18 @@ function migrateSessionCheckpoint(save: SaveData) {
   }
 }
 
+/** Set when storage holds a newer build's save: nothing here may overwrite it. */
+let readOnly = false;
+
 function load(): SaveData {
   try {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
       if (parsed?.version === VERSION) return sanitize(parsed);
-      // Unknown version: newer saves are left untouched on disk (not
-      // persisted over until something is written) and play starts clean.
+      // A save from a newer build (an old cached page opened later): play
+      // starts clean and this session never writes, so the save survives
+      if (typeof parsed?.version === "number" && parsed.version > VERSION) readOnly = true;
     }
   } catch {
     /* blocked or corrupt storage */
@@ -225,6 +229,7 @@ class SaveManager {
   }
 
   private persist() {
+    if (readOnly) return;
     try {
       localStorage.setItem(KEY, JSON.stringify(this.data));
     } catch {

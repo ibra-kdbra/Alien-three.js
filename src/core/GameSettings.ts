@@ -1,3 +1,5 @@
+import { mergeSettings } from "./SettingsMerge";
+
 /**
  * Gameplay settings (separate from camera feel): assist mode softens the
  * survival pressure without changing the mission — slower O₂ loss, gentler
@@ -29,11 +31,13 @@ const DEFAULTS: GameSettingsData = {
   effectsVolume: 1,
 };
 const STORAGE_KEY = "astra.game.v1";
+const unit = { min: 0, max: 1 };
+const VOLUME_LIMITS = { masterVolume: unit, musicVolume: unit, effectsVolume: unit };
 
 function load(): GameSettingsData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...DEFAULTS, ...JSON.parse(raw) };
+    if (raw) return mergeSettings(DEFAULTS, JSON.parse(raw), VOLUME_LIMITS);
   } catch {
     /* corrupt/blocked storage → defaults */
   }

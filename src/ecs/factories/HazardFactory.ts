@@ -7,7 +7,7 @@ import { audioManager } from "../../managers/AudioManager";
 import { gameState } from "../../core/GameState";
 import { surfaceMaterial } from "../../core/Surfaces";
 import { puffTexture, ventCrustTexture } from "../../utils/ProceduralTexture";
-import { decalMaterial, groundDecal } from "./GroundDecal";
+import { decalMaterial, drawnGroundAt, groundDecal } from "./GroundDecal";
 
 /**
  * Toxic vents: fumarole fields where the ground breathes poison. Standing in
@@ -140,7 +140,7 @@ export function createHazards(
     const dir = d.clone().normalize();
     const height = getPlanetHeightFn(dir, planetRadius);
     const pos = dir.clone().multiplyScalar(height);
-    createHazard(pos, dir, radius, index, planetRadius, getPlanetHeightFn);
+    createHazard(pos, dir, radius, index);
   });
 }
 
@@ -149,8 +149,6 @@ function createHazard(
   normal: THREE.Vector3,
   radius: number,
   index: number,
-  planetRadius: number,
-  getPlanetHeightFn: (dir: THREE.Vector3, radius: number) => number,
 ) {
   const rand = seeded(9100 + index * 77);
   const group = new THREE.Group();
@@ -164,7 +162,7 @@ function createHazard(
   const f = new THREE.Vector3().crossVectors(normal, e); // "north"
   const onGround = (x: number, z: number, lift = 0) => {
     const dd = position.clone().addScaledVector(e, x).addScaledVector(f, z).normalize();
-    return dd.multiplyScalar(getPlanetHeightFn(dd.clone(), planetRadius) + lift);
+    return dd.multiplyScalar(drawnGroundAt(dd) + lift); // the crust lies on the same ground
   };
 
   // The mounds: where the vent actually breathes

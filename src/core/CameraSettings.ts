@@ -1,3 +1,5 @@
+import { mergeSettings } from "./SettingsMerge";
+
 /**
  * Player-tunable camera settings, persisted to localStorage and edited live
  * through the in-game settings panel (C key). CameraSystem reads this object
@@ -45,7 +47,7 @@ const LEGACY_KEY = "astra.camera.v1";
 function load(): CameraSettingsData {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return { ...CAMERA_DEFAULTS, ...JSON.parse(raw) };
+    if (raw) return mergeSettings(CAMERA_DEFAULTS, JSON.parse(raw), CAMERA_LIMITS);
     // v1 settings carry over, except values left at the old defaults
     // (smoothed look, the long boom), which move to the new ones
     const legacy = localStorage.getItem(LEGACY_KEY);
@@ -53,7 +55,7 @@ function load(): CameraSettingsData {
       const old = JSON.parse(legacy) as Partial<CameraSettingsData>;
       if (old.smoothing === 0.35) delete old.smoothing;
       if (old.distance === 5.5) delete old.distance;
-      return { ...CAMERA_DEFAULTS, ...old };
+      return mergeSettings(CAMERA_DEFAULTS, old, CAMERA_LIMITS);
     }
   } catch {
     // Corrupt/blocked storage falls back to defaults.

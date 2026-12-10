@@ -2,7 +2,6 @@ import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { getPlanetHeight } from "./PlanetFactory";
 import { PLANET_RADIUS } from "../../core/Constants";
-import { physicsManager } from "../../managers/PhysicsManager";
 import { queries } from "../World";
 
 const _ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
@@ -12,17 +11,21 @@ const _ray = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
  * ~4.4 m across, and on hollow ground they sit above the smooth height
  * field by tens of centimetres, enough to bury a decal laid on the field.
  * The planet's collider is that same mesh, so ask it.
+ *
+ * Asked of the collider itself, not the physics world: the world's ray
+ * query only sees colliders after a step, and the decals are built in the
+ * same moment as the planet (a world query found nothing and every decal
+ * quietly fell back to the smooth field).
  */
 export function drawnGroundAt(dir: THREE.Vector3): number {
   const d = dir.clone().normalize();
   const planet = queries.planets.first?.collider;
-  const w = physicsManager.world;
-  if (planet && w) {
+  if (planet) {
     const from = d.clone().multiplyScalar(PLANET_RADIUS * 1.4);
     _ray.origin = { x: from.x, y: from.y, z: from.z };
     _ray.dir = { x: -d.x, y: -d.y, z: -d.z };
-    const hit = w.castRay(_ray, PLANET_RADIUS, true, undefined, undefined, undefined, undefined, (c) => c.handle === planet.handle);
-    if (hit) return PLANET_RADIUS * 1.4 - hit.timeOfImpact;
+    const toi = planet.castRay(_ray, PLANET_RADIUS, true);
+    if (toi >= 0) return PLANET_RADIUS * 1.4 - toi;
   }
   return getPlanetHeight(d, PLANET_RADIUS);
 }

@@ -4,6 +4,8 @@ import EventEmitter from "eventemitter3";
 export interface GameEvents {
   "assets:progress": (progress: number) => void;
   "assets:loaded": () => void;
+  /** The planet, sites and player exist and the shaders are compiled. */
+  "world:ready": () => void;
 
   // Gameplay Events
   "player:jump": () => void;

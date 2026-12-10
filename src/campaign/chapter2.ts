@@ -46,8 +46,10 @@ export const CHAPTER_2: Chapter = {
         body: "“Rim station: Sol, Renn, me. Pilot stays with the lander until the ridge is surveyed.” The pilot's name has been scratched out of the roster with something sharp.",
       },
       {
-        // Under the shelf
-        dir: new THREE.Vector3(0.64, 0.16, 0.75).normalize(),
+        // At the foot of the shelf, among the broken columns on the lander
+        // side, 19.5 m out from the station (it used to sit 10 m out,
+        // inside the column field, where nobody could reach it)
+        dir: new THREE.Vector3(0.6277, 0.2133, 0.7487).normalize(),
         header: "DR. SOL — NOTE ON THE COLUMNS",
         body: "“The shelf is basalt, the only rock here that doesn't grow crystal. Renn calls it a callus. I'd rather sleep on a callus than anywhere the ground is listening.”",
       },

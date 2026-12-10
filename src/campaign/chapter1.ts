@@ -157,14 +157,16 @@ export const CHAPTER_1: Chapter = {
           kind: "evacuate",
           id: "evac",
           target: { kind: "dropship" },
-          // The final relay is ~374 m of surface from the pad: ~55 s walking,
-          // ~32 s at a sprint, so 180 s is a real threat over rough ground
-          // without being cruel.
-          seconds: 180,
-          warnings: [120, 60, 30, 10],
+          // The final relay is ~350 m of surface from the pad: ~50 s walking,
+          // ~30 s at a sprint. 125 s leaves room for a fight or two on the
+          // way and none for wandering (180 s was 3.6 walks: no chase at all).
+          seconds: 125,
+          warnings: [90, 60, 30, 10],
           // The storm hunts: pursuers along the evac run. Killing them drops
           // the O₂ that keeps the sprint alive; every other pack brings a
-          // spitter so the chase has incoming fire, not just pursuit.
+          // spitter so the chase has incoming fire, not just pursuit, and
+          // every other pack cuts in ahead from a flank (from behind,
+          // skitters slower than a walk could never close).
           pursuit: { firstAfter: 9, every: 22, size: 2, spitterEvery: 2 },
           text: "REACH THE DROPSHIP",
           marker: { label: "DROPSHIP", className: "waypoint-extract" },

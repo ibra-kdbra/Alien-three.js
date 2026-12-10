@@ -8,8 +8,10 @@ import { audioManager } from "../../managers/AudioManager";
 import { gameState } from "../../core/GameState";
 
 /**
- * Sonar scanner (F): expanding wireframe ping that highlights beacons in
- * range. Pure visual/feedback system — runs in the render phase.
+ * Sonar scanner (F): an expanding ping that reports what it reaches. The
+ * press, the wavefront and its finds run on the fixed tick, so the sonar
+ * stops under the pause menu and slows with hit-stop like everything else;
+ * the render tick only draws the shell.
  */
 
 let scannerMesh: THREE.Mesh | null = null;
@@ -34,97 +36,82 @@ function jammed(at: THREE.Vector3): boolean {
   return true;
 }
 
-export function updateScannerSystem(delta: number) {
+/** Fixed tick: the press, the wavefront, and what it reaches. */
+export function updateScannerSystem(dt: number) {
   const player = queries.player.first;
   if (!player || !player.object3d) return;
   const playerPos = player.object3d.position;
 
-  if (scannerCooldown > 0) scannerCooldown -= delta;
+  if (scannerCooldown > 0) scannerCooldown -= dt;
 
-  if (
-    gameState.isPlaying &&
-    inputManager.consumePressed("scanner") &&
-    scannerCooldown <= 0 &&
-    !scannerActive &&
-    !jammed(playerPos)
-  ) {
+  // Always take the press, so one made before it could fire doesn't wait
+  // and go off later
+  const pressed = inputManager.consumePressed("scanner");
+  if (pressed && gameState.isPlaying && scannerCooldown <= 0 && !scannerActive && !jammed(playerPos)) {
     scannerActive = true;
     scannerScale = 0.1;
     scannerCooldown = 3.0;
+    pingCount++;
+    found.clear();
+    events.emit("scanner:ping");
+    audioManager.playScannerPing();
+  }
+  if (!scannerActive) return;
 
-    if (!scannerMesh) {
-      const geo = new THREE.SphereGeometry(1, 32, 16);
-      const mat = new THREE.MeshBasicMaterial({
+  scannerScale += SCANNER_SPEED * dt;
+
+  // The wave also reads storm-spawn and vents (codex entries)
+  for (const e of queries.creatures) {
+    if (found.has(e) || !e.creature || e.creature.state === "dying") continue;
+    if (playerPos.distanceTo(e.object3d.position) <= scannerScale) {
+      found.add(e);
+      events.emit("scanner:found", e.creature.kind);
+    }
+  }
+  for (const h of queries.hazards) {
+    if (found.has(h) || !h.object3d) continue;
+    if (playerPos.distanceTo(h.object3d.position) <= scannerScale) {
+      found.add(h);
+      events.emit("scanner:found", "vent");
+    }
+  }
+  for (const beacon of queries.beacons) {
+    if (beacon.beacon?.collected || found.has(beacon)) continue;
+    const dist = playerPos.distanceTo(beacon.object3d.position);
+    if (dist > scannerScale) continue;
+    found.add(beacon);
+    events.emit("scanner:found", "relay");
+    events.emit("log:message", `SONAR: RELAY AT ${Math.round(dist)}m`, "info");
+    // The crystal flares as the wave passes (paintRelay fades it)
+    beacon.object3d.userData.pingFlash = 1;
+  }
+
+  if (scannerScale >= SCANNER_MAX_RADIUS) scannerActive = false;
+}
+
+/** Render tick: the wireframe shell rides with the player and fades out. */
+export function updateScannerVisuals() {
+  if (!scannerActive) {
+    if (scannerMesh?.parent) scannerMesh.parent.remove(scannerMesh);
+    return;
+  }
+  const player = queries.player.first;
+  if (!player?.object3d) return;
+  if (!scannerMesh) {
+    scannerMesh = new THREE.Mesh(
+      new THREE.SphereGeometry(1, 32, 16),
+      new THREE.MeshBasicMaterial({
         color: 0x00ffcc,
         wireframe: true,
         transparent: true,
         opacity: 0.25,
         side: THREE.DoubleSide,
-      });
-      scannerMesh = new THREE.Mesh(geo, mat);
-    }
-    scannerMesh.position.copy(playerPos);
-    scannerMesh.scale.setScalar(0.1);
-    renderer.scene.add(scannerMesh);
-    pingCount++;
-    events.emit("scanner:ping");
-    found.clear();
-    audioManager.playScannerPing();
+      }),
+    );
   }
-
-  if (scannerActive && scannerMesh) {
-    scannerScale += SCANNER_SPEED * delta;
-    scannerMesh.position.copy(playerPos);
-    scannerMesh.scale.setScalar(scannerScale);
-
-    const op = 0.25 * (1.0 - scannerScale / SCANNER_MAX_RADIUS);
-    (scannerMesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0.0, op);
-
-    // The wave also reads storm-spawn and vents (codex entries)
-    for (const e of queries.creatures) {
-      if (found.has(e) || !e.creature || e.creature.state === "dying") continue;
-      if (playerPos.distanceTo(e.object3d.position) <= scannerScale) {
-        found.add(e);
-        events.emit("scanner:found", e.creature.kind);
-      }
-    }
-    for (const h of queries.hazards) {
-      if (found.has(h) || !h.object3d) continue;
-      if (playerPos.distanceTo(h.object3d.position) <= scannerScale) {
-        found.add(h);
-        events.emit("scanner:found", "vent");
-      }
-    }
-
-    for (const beacon of queries.beacons) {
-      if (beacon.beacon?.collected) continue;
-      const dist = playerPos.distanceTo(beacon.object3d.position);
-      if (dist <= scannerScale && !(beacon as any)._pingedThisScan) {
-        (beacon as any)._pingedThisScan = true;
-        events.emit("scanner:found", "relay");
-        events.emit("log:message", `SONAR: RELAY AT ${Math.round(dist)}m`, "info");
-
-        // Visual highlight flash
-        const ud = beacon.object3d.userData;
-        if (ud && ud.light && ud.crystalMat) {
-          const origLightInt = ud.light.intensity;
-          const origEmInt = ud.crystalMat.emissiveIntensity;
-          ud.light.intensity = 24.0;
-          ud.crystalMat.emissiveIntensity = 8.0;
-          setTimeout(() => {
-            if (ud.light) ud.light.intensity = origLightInt;
-            if (ud.crystalMat) ud.crystalMat.emissiveIntensity = origEmInt;
-          }, 1500);
-        }
-      }
-    }
-
-    if (scannerScale >= SCANNER_MAX_RADIUS) {
-      scannerActive = false;
-      renderer.scene.remove(scannerMesh);
-      for (const beacon of queries.beacons) {
-        delete (beacon as any)._pingedThisScan;
-      }
-    }
-  }
+  if (!scannerMesh.parent) renderer.scene.add(scannerMesh);
+  scannerMesh.position.copy(player.object3d.position);
+  scannerMesh.scale.setScalar(scannerScale);
+  const op = 0.25 * (1.0 - scannerScale / SCANNER_MAX_RADIUS);
+  (scannerMesh.material as THREE.MeshBasicMaterial).opacity = Math.max(0.0, op);
 }

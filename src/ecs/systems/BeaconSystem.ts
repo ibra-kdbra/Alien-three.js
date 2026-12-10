@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { queries } from "../World";
 import { events } from "../../utils/EventBus";
 import { missionState, currentWave } from "../../managers/MissionManager";
-import { spawnWave, spawnBrute, aliveCreatureCount } from "./CreatureSystem";
+import { spawnWave, spawnBrute, openFightGate, closeFightGate, gateAlive } from "./CreatureSystem";
 import { audioManager } from "../../managers/AudioManager";
 import { relayLight, paintRelay } from "../factories/BeaconFactory";
 import { spawnImpact } from "./ParticleSystem";
@@ -32,6 +32,7 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
     const group = object3d as THREE.Group;
     const ud = group.userData;
     const t = elapsed + beacon.pulsePhase;
+    if (ud.pingFlash > 0) ud.pingFlash = Math.max(0, ud.pingFlash - delta / 1.2);
     // Online relays stand where they were brought up, lit, their lamp blinking
     if (beacon.collected) {
       paintRelay(group, "online", t);
@@ -73,6 +74,7 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
       const wave = currentWave();
       if (player.playerControl?.hasCutter && wave) {
         beacon.booting = true;
+        ud.gate = openFightGate();
         spawnWave(wave.count, object3d.position, wave.spitters);
         // The guardian rises behind the relay, not up through its mast
         if (wave.brute) {
@@ -92,7 +94,8 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
     // Only a live run brings a relay online: at a game over the creatures
     // are cleared, which used to count as the wave being beaten (and the
     // checkpoint then skipped the fight the player had just lost)
-    if (beacon.booting && gameState.isPlaying && aliveCreatureCount() === 0) {
+    if (beacon.booting && gameState.isPlaying && (!ud.gate || gateAlive(ud.gate) === 0)) {
+      if (ud.gate) closeFightGate(ud.gate);
       // Collect the beacon
       beacon.collected = true;
       collectedCount++;

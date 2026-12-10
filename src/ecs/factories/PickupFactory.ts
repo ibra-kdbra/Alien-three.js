@@ -1,5 +1,9 @@
 import * as THREE from "three";
-import { world } from "../World";
+import RAPIER from "@dimforge/rapier3d-compat";
+import { world, queries } from "../World";
+import { events } from "../../utils/EventBus";
+import { physicsManager } from "../../managers/PhysicsManager";
+import { interactionGroups, GROUP_WORLD } from "../../core/CollisionGroups";
 import { renderer } from "../../core/Renderer";
 import { getPlanetHeight } from "./PlanetFactory";
 import { BEACON_DIRECTIONS } from "./BeaconFactory";
@@ -200,3 +204,29 @@ export function createDataPads(planetRadius: number) {
     });
   });
 }
+
+/**
+ * Seat each data pad on whatever is solid under it: a shelf, a floor plate,
+ * a deck. Placed by terrain height alone, two sat inside built rock where
+ * nobody could reach them and their DATA marker pointed into a cliff. A ray
+ * only sees colliders once the physics world has stepped, so this waits for
+ * the world to be ready.
+ */
+const _padRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+const SOLID = interactionGroups(GROUP_WORLD, GROUP_WORLD);
+events.on("world:ready", () => {
+  const w = physicsManager.world;
+  if (!w) return;
+  for (const e of queries.pickups) {
+    if (e.pickup.kind !== "datapad" || e.pickup.collected) continue;
+    const at = e.object3d.position;
+    const n = at.clone().normalize();
+    // From a little above: high enough to find a floor plate built over the
+    // terrain, low enough not to land on top of a crystal spire
+    const from = at.clone().addScaledVector(n, 3.5);
+    _padRay.origin = { x: from.x, y: from.y, z: from.z };
+    _padRay.dir = { x: -n.x, y: -n.y, z: -n.z };
+    const hit = w.castRay(_padRay, 8, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, SOLID);
+    if (hit) at.copy(from).addScaledVector(n, 0.4 - hit.timeOfImpact);
+  }
+});

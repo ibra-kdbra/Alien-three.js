@@ -30,6 +30,8 @@ export interface AstronautState {
   dead?: boolean;
   /** Hauling up over a ledge. */
   mantling?: boolean;
+  /** Seconds since the feet left the ground (0 while grounded). */
+  airTime?: number;
 }
 
 export interface AstronautRig {

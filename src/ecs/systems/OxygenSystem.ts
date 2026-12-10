@@ -10,6 +10,12 @@ const BASE_DRAIN_RATE = 0.35;      // ~100 O₂ ≈ 4.75 minutes at baseline
 const SPRINT_DRAIN_RATE = 1.5;     // sprinting burns ~4x oxygen
 const HAZARD_BONUS_DRAIN = 5.0;    // stacks on top of base when in a hazard zone
 const REFUEL_RATE = 30.0;          // per second inside a refuel zone
+/**
+ * A station deck in a storm: the scrubbers choke on the dust and only keep
+ * pace with breathing plus a little. The hold is a fight on the deck, not a
+ * stand in a healing circle (at 30/s nothing in the storm could out-damage it).
+ */
+const STORM_REFUGE_RATE = 1.5;
 const DROPSHIP_REFUEL_RADIUS = 10.0;
 const BEACON_REFUEL_RADIUS = 4.0;
 
@@ -22,6 +28,8 @@ export const O2_LOW = 30;
 export const O2_CRITICAL = 15;
 
 let lastOxygen = -1;
+/** Said once per storm: the deck's air is down to a trickle. */
+let stormRefugeTold = false;
 
 export function updateOxygenSystem(delta: number) {
   // Oxygen only ticks during active play — not on the start screen,
@@ -68,16 +76,26 @@ export function updateOxygenSystem(delta: number) {
       }
     }
 
-    // A restored station refills the suit across its deck
+    // A restored station refills the suit across its deck; in a storm the
+    // scrubbers only trickle
+    let rate = REFUEL_RATE;
     if (!isRefueling && missionState.refuge && playerPos.distanceTo(missionState.refuge) < refugeRadius()) {
       isRefueling = true;
+      if (missionState.stormActive) {
+        rate = STORM_REFUGE_RATE;
+        if (!stormRefugeTold) {
+          stormRefugeTold = true;
+          events.emit("log:message", "STORM IN THE SCRUBBERS — DECK AIR AT A TRICKLE", "warn");
+        }
+      }
     }
+    if (!missionState.stormActive) stormRefugeTold = false;
 
     if (isRefueling) {
-      if (playerControl.oxygen < playerControl.maxOxygen) reportRate("uplink", -REFUEL_RATE);
+      if (playerControl.oxygen < playerControl.maxOxygen) reportRate("uplink", -rate);
       playerControl.oxygen = Math.min(
         playerControl.maxOxygen,
-        playerControl.oxygen + REFUEL_RATE * delta,
+        playerControl.oxygen + rate * delta,
       );
     } else {
       reportRate(sprinting ? "sprint" : "breathing", breath * scale);
