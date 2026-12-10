@@ -90,7 +90,9 @@ await untilSim(
       const s = c.positions.find((q) => q.kind === "spitter");
       const r = Math.hypot(s.x, s.y, s.z);
       const pr = Math.hypot(p.x, p.y, p.z);
-      const core = { x: s.x * (1 + 0.85 / r), y: s.y * (1 + 0.85 / r), z: s.z * (1 + 0.85 / r) };
+      // The line the tether will fire along: to the core itself (a point
+      // 0.85 m up passed over rises that the line to the core, 0.6 m up, hit)
+      const core = window.__astra.creatureCore("spitter") ?? { x: s.x * (1 + 0.85 / r), y: s.y * (1 + 0.85 / r), z: s.z * (1 + 0.85 / r) };
       const hand = { x: p.x * (1 + 1.2 / pr), y: p.y * (1 + 1.2 / pr), z: p.z * (1 + 1.2 / pr) };
       return { core, d: Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z), blocked: window.__astra.rayProbe(hand, core) };
     });

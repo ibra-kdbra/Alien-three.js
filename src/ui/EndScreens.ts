@@ -60,7 +60,7 @@ function tipFor(reason: string, top: O2Cause | undefined): string {
       return "Storm-spawn drain your suit on contact. Fire in bursts, sidestep when one crouches to lunge, and move when a spitter flares amber.";
   }
   if (top === "sprint") return "Sprinting burns oxygen four times faster. Walk when you can; sprint when you must.";
-  if (top === "vent") return "Green ground is a gas vent. Walk around it, not through it.";
+  if (top === "vent") return "Crusted yellow ground with gas rising off it is a vent. Walk around it, not through it.";
   if (top === "contact" || top === "bolt") return "Kills drop O₂ shards. Clear a wave and walk over what it leaves.";
   return "O₂ refills at relays that aren't online yet, at the dropship pad, and from shards dropped by kills.";
 }

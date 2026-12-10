@@ -787,6 +787,57 @@ a corner turns into a short haul over it.
 
 ---
 
+## Era 19 — The places: vents, relays, and solid where it shows
+
+A report of "a green helipad, placed wrong, that physics ignores and that
+looks poor" was first read as the landing pad, which got rebuilt in Era 18.
+It was the toxic vents: a flat translucent green disc six to ten metres
+across with a spinning ring, a dome and a few pale cylinders, laid flat on
+whatever slope was there, its downhill edge floating up to a metre and a
+half over the ground, a random size every load, and nothing about it solid.
+The first one stands forty-five metres from where the game starts.
+
+- **Vents are fumarole fields.** A crust of pale sinter, ochre and sulphur
+  lies on the ground (on it: every vertex is set on the drawn terrain),
+  cracked into plates, wet and dark round each mouth, thinning out at its
+  ragged edge where the danger ends. Two or three squat mounds of crusted
+  rock stand in it, solid, each with a dark mouth; gas rises from the
+  mouths and spreads, and a low haze creeps over the crust. Close enough,
+  you hear it hiss. Each is the same size every run.
+- **Relays are machines.** A relay was a crystal standing on its point over
+  two flat rings, with nothing solid about it, and bringing it online made
+  it balloon to four times its size and vanish. Now it is a mast on three
+  legs, each foot set on the ground where it is, a junction box with its
+  cable run into the dirt, the signal crystal held in a cage at chest
+  height, and an instrument head with a dish, a whip antenna and a lamp.
+  The crystal says where the relay stands: dark when dead, amber and
+  pulsing when it is the one to go to, flickering while it boots, cyan
+  once it is up, its lamp blinking green. It stays up, and in the later
+  chapters the network you brought online stands across the planet, lit.
+  The guardian rises behind the relay instead of up through its mast.
+- **Solid where it shows.** A harness cast rays through every site in every
+  chapter, straight down on a grid and inward in rings at five heights,
+  and compared what is drawn with what blocks. Besides the vents and
+  relays it found: the console pedestals you stand at were ghosts and one
+  box stood in for each machine behind them (the generator's drum and the
+  scrubbers' tanks stuck out of it); the crashed lander's wing and fin
+  could be walked through; the trail beacons, the memory crystals, the
+  column of crystal round Renn and Vasquez herself had no body at all; the
+  windbreak boulders were balls round rocks a third again as tall as they
+  are wide; the station's sixteen-metre mast had nothing; the supply
+  cache's open lid stood above its box. All fitted now.
+- **Decals lie on the drawn ground.** The terrain is drawn in triangles
+  about four and a half metres across; on hollow ground they sit above the
+  smooth height field the game places things with, by tens of centimetres,
+  enough to bury a marking laid on the field. Ground markings now take
+  their heights from the planet's own collider, which is that same mesh.
+- **Volume.** Master, music and effects sliders in Settings. Music is the
+  drone, the melody and the beat that comes in with a fight; effects are
+  everything else, the helmet's own sounds included. Halfway on a slider
+  is about half as loud to the ear, not half the signal.
+
+---
+
 ## Engineering lessons the history encodes
 
 1. **Fixed timestep + seeded procgen = testable game.** Determinism was built
@@ -819,6 +870,10 @@ a corner turns into a short haul over it.
 11. **Measure input per second, not per frame.** Anything added up per
     rendered frame (a stick's deflection, a decay, a timer) is a frame-rate
     setting in disguise; it reads right on the machine it was tuned on.
+12. **Audit drawn against solid, everywhere, by machine.** Two eras of
+    "solid where it shows" fixes came from one harness that casts rays
+    through each site and compares the renderer's hits with the physics
+    engine's. Eyes find what looks wrong; only that finds what is a ghost.
 
 ## Stack
 

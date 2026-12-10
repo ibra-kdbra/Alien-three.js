@@ -36,7 +36,7 @@ export const CHAPTER_1: Chapter = {
         // Near a gas vent field
         dir: new THREE.Vector3(-0.52, 0.24, 0.5).normalize(),
         header: "DR. SOL — MEDICAL LOG",
-        body: "“The vents burn the lungs even through filters. Green ground means walk AROUND, not through. I keep telling Renn this.”",
+        body: "“The vents burn the lungs even through filters. Yellow crust and steam means walk AROUND, not through. I keep telling Renn this.”",
       },
       {
         // The Scar rim

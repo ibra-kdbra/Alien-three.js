@@ -1,4 +1,5 @@
 import { engine } from "./core/Engine";
+import { ALL_GROUPS, STATIC_ONLY, interactionGroups } from "./core/CollisionGroups";
 import { createPlayer } from "./ecs/factories/PlayerFactory";
 import { createPlanet, getPlanetHeight } from "./ecs/factories/PlanetFactory";
 import { createBeacons, BEACON_DIRECTIONS } from "./ecs/factories/BeaconFactory";
@@ -418,6 +419,14 @@ async function bootstrap() {
       return debugTetherAt(target);
     },
     /** Test-only: fire the tether at a creature's core, aimed and fired in one step. */
+    // Test-only: where a creature's core is (what the tether and the cutter aim at)
+    creatureCore(kind: string) {
+      const e = queries.creatures.entities.find((c) => c.creature.kind === kind && c.creature.state !== "dying");
+      const core = e?.object3d.userData.core as THREE.Object3D | undefined;
+      if (!core) return null;
+      const p = core.getWorldPosition(new THREE.Vector3());
+      return { x: p.x, y: p.y, z: p.z };
+    },
     async tetherAtCreature(kind: string) {
       const { debugTetherAt } = await import("./ecs/systems/TetherSystem");
       const e = queries.creatures.entities.find((c) => c.creature.kind === kind && c.creature.state !== "dying");
@@ -720,7 +729,11 @@ async function bootstrap() {
       if (player.playerControl) player.playerControl.velocity = { x: 0, y: 0, z: 0 };
       snapTransform(player);
     },
-    /** Test-only: what static geometry a line between two points hits first. */
+    /**
+     * Test-only: what static geometry a line between two points hits first
+     * (what the tether's line stops at: not creatures, cargo or debris, so a
+     * line into a creature's core isn't "blocked" by the creature itself).
+     */
     rayProbe(from: { x: number; y: number; z: number }, to: { x: number; y: number; z: number }) {
       const a = new THREE.Vector3(from.x, from.y, from.z);
       const d = new THREE.Vector3(to.x, to.y, to.z).sub(a);
@@ -731,7 +744,7 @@ async function bootstrap() {
         len,
         true,
         RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
-        undefined,
+        interactionGroups(ALL_GROUPS, STATIC_ONLY),
         undefined,
         queries.player.first?.rigidBody,
       );

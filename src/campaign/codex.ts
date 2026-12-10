@@ -58,7 +58,7 @@ export const CODEX: CodexEntry[] = [
     hint: "Meet one on the Scar's floor.",
   },
   {
-    id: "mites",
+    id: "mite",
     category: "STORM-SPAWN",
     title: "MITES",
     source: "DR. A. SOL — SPECIMEN NOTE 22",
@@ -142,7 +142,7 @@ export const CODEX: CodexEntry[] = [
     category: "THE PLANET",
     title: "GAS VENTS",
     source: "DR. A. SOL — MEDICAL LOG",
-    body: "Green ground means a vent. The gas burns through filters in seconds. The vents breathe in time with the storm cycle: out when the wind comes, in when it goes. Walk around them, never through.",
+    body: "Crusted yellow ground and a plume mean a vent. The gas burns through filters in seconds. The vents breathe in time with the storm cycle: out when the wind comes, in when it goes. Walk around them, never through.",
     hint: "Sonar ping a gas vent.",
   },
   {
