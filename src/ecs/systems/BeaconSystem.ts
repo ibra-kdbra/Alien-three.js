@@ -36,6 +36,9 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
     // Online relays stand where they were brought up, lit, their lamp blinking
     if (beacon.collected) {
       paintRelay(group, "online", t);
+      // Up, it keeps a thin line to the sky: the network you brought online
+      // is drawn across the horizon
+      if (ud.beamCore) ud.beamCore.material.opacity = 0.12 + Math.max(0, Math.sin(t * 0.8)) * 0.06;
       continue;
     }
     const isCurrent = ud.index === missionState.currentBeaconIndex;
@@ -103,7 +106,6 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
 
       // The beam's job is done: the relay itself lights up and stays up
       if (ud.beam) ud.beam.visible = false;
-      if (ud.beamCore) ud.beamCore.visible = false;
       paintRelay(group, "online", t);
       group.localToWorld(_lightAt.set(0, ud.crystalY ?? 1.8, 0));
       spawnImpact(_lightAt, _lightAt.clone().normalize(), 0x66ffdd, 26, 4);
@@ -154,9 +156,9 @@ export function restoreBeacons(indices: number[]) {
     beacon.collected = true;
     collectedCount++;
     signalStrength = Math.min(100, signalStrength + beacon.signalBoost);
-    // Already up: it stands lit, its beam off
+    // Already up: it stands lit, a thin line to the sky
     if (object3d.userData.beam) object3d.userData.beam.visible = false;
-    if (object3d.userData.beamCore) object3d.userData.beamCore.visible = false;
+    if (object3d.userData.beamCore) object3d.userData.beamCore.material.opacity = 0.12;
     paintRelay(object3d, "online", 0);
   }
   events.emit("signal:strength:changed", signalStrength);

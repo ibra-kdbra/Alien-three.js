@@ -1061,6 +1061,37 @@ tells, and its ranked rewrites are in:
   air") instead of taglines, and the Scar's floor, Renn's descent and
   Sol's warning about healed things now agree on when the ground opened.
 
+## Era 25 — A sky with a key
+
+The art review measured the frame: a grey sky that read as overcast Earth,
+a haze on the land that didn't match the haze on the horizon, a grade that
+took colour away after the tone curve had already taken some, and a vent
+crust that was the brightest thing on screen.
+
+- **Butterscotch by day, blue round the sun.** The thin dusty air scatters
+  red, so the sky is a warm tan over a dark umber zenith, and round the
+  sun fine dust turns it blue, the way a Martian sky does. The haze on the
+  land is the same colour as the horizon, and below the horizon there is
+  no band any more, only the same air.
+- **A dust storm is ochre.** It used to be the grey of a rain cloud.
+- **AgX with a look.** The tone curve now has a little more contrast and
+  its colour back, and the grade no longer desaturates after it.
+- **Vents at the ground's value.** The crust is about two thirds as bright
+  and the mounds a warmer, darker rock.
+- **The network in the sky.** A relay's beam is narrow at the mast and
+  wide in the sky instead of swallowing the mast, and a relay brought
+  online keeps a thin line to the sky, so the network you rebuilt is
+  drawn across the horizon.
+- **Sky light from the local sky.** The light that fills shadows with the
+  sky's colour took its "up" from the world, not the planet: away from the
+  north pole flat ground got half of it from the ground colour, and on the
+  far side the sky lit things from underneath. It follows the player now.
+- **A night you can read.** The night side's median brightness was 2% of
+  white, with a maroon cast from a sky captured by day. Night is now a
+  cool blue sky light, eyes that adjust (the exposure rises after dark),
+  and the vent gas lit like the ground under it instead of glowing like a
+  lamp.
+
 ---
 
 ## Engineering lessons the history encodes

@@ -501,10 +501,10 @@ export function ventCrustTexture(seed: number, mouths: [number, number][]): THRE
     const kind = rand();
     const col =
       kind > 0.72
-        ? `${196 + rand() * 30},${178 + rand() * 30},${70 + rand() * 30}`
+        ? `${150 + rand() * 25},${130 + rand() * 25},${45 + rand() * 20}`
         : kind > 0.35
-          ? `${168 + rand() * 30},${140 + rand() * 25},${92 + rand() * 25}`
-          : `${196 + rand() * 25},${190 + rand() * 25},${168 + rand() * 25}`;
+          ? `${120 + rand() * 25},${96 + rand() * 20},${62 + rand() * 18}`
+          : `${140 + rand() * 20},${132 + rand() * 20},${112 + rand() * 18}`;
     g.addColorStop(0, `rgba(${col},${0.22 + rand() * 0.25})`);
     g.addColorStop(1, `rgba(${col},0)`);
     ctx.fillStyle = g;

@@ -136,13 +136,15 @@ void main() {
     float hc = clamp(h, 0.0, 1.0);
     float airmass = 1.0 / (hc + 0.05);                 // 1 overhead, ~20 at the horizon
     float toHorizon = pow(1.0 - hc, 6.0);
-    // Thin dusty air: a dark slate zenith over a warm dust-coloured horizon
-    vec3 zenith = vec3(0.045, 0.038, 0.036);
-    vec3 horizon = vec3(0.30, 0.235, 0.205);
+    // Thin dusty air: a dark umber zenith over a butterscotch horizon (the
+    // dust scatters red; a grey sky read as overcast Earth)
+    vec3 zenith = vec3(0.060, 0.040, 0.034);
+    vec3 horizon = vec3(0.40, 0.255, 0.155);
     vec3 skyDay = mix(zenith, horizon, toHorizon);
-    // Forward scattering off the dust: a wide glow and a tight aureole
+    // Forward scattering off fine dust: round the sun the sky turns blue
+    // (the Martian sunset), with a faint warm glow wider out
     float fwd = max(cosSun, 0.0);
-    skyDay += vec3(1.0, 0.80, 0.60) * (pow(fwd, 6.0) * 0.22 + pow(fwd, 60.0) * 0.8) * (0.35 + 0.65 * toHorizon);
+    skyDay += (vec3(0.62, 0.78, 1.0) * (pow(fwd, 8.0) * 0.18 + pow(fwd, 64.0) * 0.9) + vec3(1.0, 0.85, 0.7) * pow(fwd, 3.0) * 0.06) * (0.35 + 0.65 * toHorizon);
     // Twilight: when the sun is near the horizon, the horizon on its side warms
     float twilight = exp(-pow(sunElev / 0.12, 2.0));
     vec3 sunAz = normalize(uSunDir - uUp * sunElev + 1e-5);
@@ -175,7 +177,7 @@ void main() {
     col += vec3(1.0, 0.93, 0.82) * disc * 60.0 * trans;
 
     // Below the horizon (only seen past distant terrain): the haze
-    col = mix(col, horizon * mix(0.06, 0.7, day), smoothstep(0.0, -0.08, h));
+    col = mix(col, air, smoothstep(0.0, -0.08, h)); // no band: the same air as the horizon
 
     // A storm swallows the sky
     col = mix(col, uStormColor, uStorm);

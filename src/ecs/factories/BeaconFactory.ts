@@ -216,7 +216,7 @@ function createBeacon(
   // only ~27m away at eye height, and a beacon half the planet away needs a
   // beam this tall to peek over the curvature and the mountain ranges.
   // This is the player's primary wayfinding tool.
-  const beamGeo = new THREE.CylinderGeometry(1.0, 3.0, 300, 12, 1, true);
+  const beamGeo = new THREE.CylinderGeometry(2.6, 0.45, 300, 12, 1, true); // narrow at the mast
   const beamMat = new THREE.MeshBasicMaterial({
     color: 0x7fe0d0,
     transparent: true,
@@ -232,7 +232,7 @@ function createBeacon(
   group.add(beam);
 
   // Bright inner core beam so the column reads even against a lit sky
-  const beamCoreGeo = new THREE.CylinderGeometry(0.25, 0.8, 300, 8, 1, true);
+  const beamCoreGeo = new THREE.CylinderGeometry(0.6, 0.12, 300, 8, 1, true);
   const beamCoreMat = new THREE.MeshBasicMaterial({
     color: 0xd6fff5,
     transparent: true,

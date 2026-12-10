@@ -1,3 +1,4 @@
+import { SUN_DIRECTION } from "../../core/Sun";
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { world, queries } from "../World";
@@ -72,14 +73,20 @@ let gasMat: THREE.ShaderMaterial | null = null;
 function gasMaterial(): THREE.ShaderMaterial {
   if (gasMat) return gasMat;
   gasMat = new THREE.ShaderMaterial({
-    uniforms: { uMap: { value: puffTexture() }, uColor: { value: GAS }, uScale: { value: 400 } },
+    uniforms: { uMap: { value: puffTexture() }, uColor: { value: GAS }, uScale: { value: 400 }, uSun: { value: SUN_DIRECTION } },
     vertexShader: `
       attribute float aSize;
       attribute float aAlpha;
       uniform float uScale;
+      uniform vec3 uSun;
       varying float vAlpha;
+      varying float vLight;
       void main() {
         vec4 mv = modelViewMatrix * vec4(position, 1.0);
+        // Lit like the ground under it: bright by day, near dark at night
+        // (unlit, the gas glowed like a lamp on the night side)
+        vec3 wp = (modelMatrix * vec4(position, 1.0)).xyz;
+        vLight = 0.1 + 0.9 * smoothstep(-0.12, 0.3, dot(normalize(wp), uSun));
         float d = -mv.z;
         // Up close a puff would cover the screen at full cost: fade it out
         // and cap its size
@@ -91,10 +98,11 @@ function gasMaterial(): THREE.ShaderMaterial {
       uniform sampler2D uMap;
       uniform vec3 uColor;
       varying float vAlpha;
+      varying float vLight;
       void main() {
         float a = texture2D(uMap, gl_PointCoord).a * vAlpha;
         if (a < 0.004) discard;
-        gl_FragColor = vec4(uColor, a);
+        gl_FragColor = vec4(uColor * vLight, a);
       }`,
     transparent: true,
     depthWrite: false,
@@ -176,7 +184,7 @@ function createHazard(
     color: "rock_color",
     normal: "rock_normal",
     scale: 0.55,
-    tint: 0xe6d8b0,
+    tint: 0xc9a982,
     saturation: 0.45,
     roughness: 0.95,
     normalStrength: 1.1,

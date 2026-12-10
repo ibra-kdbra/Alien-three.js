@@ -55,13 +55,17 @@ export class FinalPass extends Pass {
             c.b = texture2D(tDiffuse, vUv - vec2(uOffset, 0.0)).b;
           }
           c = AgXToneMapping(c);
+          // AgX's "punchy" look: a touch warmer, more contrast, back the chroma
+          float lm = dot(c, vec3(0.2126, 0.7152, 0.0722));
+          c = pow(max(c * vec3(1.02, 1.0, 0.97), 0.0), vec3(1.18));
+          c = lm + 1.2 * (c - lm);
           #ifdef SRGB_TRANSFER
             c = sRGBTransferOETF(vec4(c, 1.0)).rgb;
           #endif
           // Grade: a gentle filmic curve, a little less saturation, cool
           // shadows and warm highlights
           float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-          c = mix(vec3(l), c, 0.9);
+          c = max(c, 0.0);
           c = mix(c, c * c * (3.0 - 2.0 * c), 0.16);
           c += vec3(-0.008, 0.0, 0.01) * (1.0 - l) + vec3(0.01, 0.004, -0.008) * l;
           vec2 q = vUv - 0.5;

@@ -13,16 +13,16 @@ import { wind, windGusting } from "../ecs/systems/WindSystem";
  */
 
 /** Haze at the horizon by day and by night (linear, as the sky shader). */
-const HAZE_DAY = new THREE.Color().setRGB(0.25, 0.2, 0.18);
-const HAZE_NIGHT = new THREE.Color().setRGB(0.012, 0.013, 0.018);
-const STORM = new THREE.Color().setRGB(0.07, 0.075, 0.08);
+const HAZE_DAY = new THREE.Color().setRGB(0.4, 0.255, 0.155); // the sky's horizon
+const HAZE_NIGHT = new THREE.Color().setRGB(0.02, 0.025, 0.035);
+const STORM = new THREE.Color().setRGB(0.17, 0.095, 0.055); // a dust storm is ochre, not a rain cloud
 const FOG_CLEAR = 0.0032;
 const FOG_STORM = 0.012;
 
 const SUN_DAY = new THREE.Color(0xfff1e0);
 const SUN_LOW = new THREE.Color(0xffb27a);
-const SKY_DAY = new THREE.Color(0x9c8878); // dust-coloured: thin dusty air scatters the ground's colour
-const SKY_NIGHT = new THREE.Color(0x26303f);
+const SKY_DAY = new THREE.Color(0xa07a5e); // dust-coloured: thin dusty air scatters the ground's colour
+const SKY_NIGHT = new THREE.Color(0x4a5e80); // starlight and the gas giant: cool, and enough to read by
 
 export const atmosphere = {
   /** 0 night, 1 full day, at the player. */
@@ -82,8 +82,18 @@ export function updateAtmosphere(playerPos: THREE.Vector3) {
     sun.color.copy(SUN_LOW).lerp(SUN_DAY, smoothstep(0.05, 0.4, sunElev));
   }
   if (hemi) {
+    // Sky light comes from the local sky: a hemisphere light's "up" is its
+    // position, which sat at world +Y, so away from the north pole flat
+    // ground got half its light from the ground colour, and on the far
+    // side of the planet the sky lit things from underneath
+    hemi.position.copy(_up);
     hemi.color.copy(SKY_NIGHT).lerp(SKY_DAY, day);
-    hemi.intensity = THREE.MathUtils.lerp(0.3, 0.3, day) * (1 - 0.3 * storm);
+    hemi.intensity = THREE.MathUtils.lerp(3.0, 0.3, day) * (1 - 0.3 * storm);
   }
-  renderer.scene.environmentIntensity = THREE.MathUtils.lerp(0.22, 0.45, day) * (1 - 0.4 * storm);
+  // The sky was captured by day: at night its reflection is a maroon cast,
+  // so the night leans on the cool sky light instead
+  renderer.scene.environmentIntensity = THREE.MathUtils.lerp(0.06, 0.45, day) * (1 - 0.4 * storm);
+  // Eyes adjust: the night side is exposed up so it reads as night, not as
+  // a black screen (its median brightness was 2% of white)
+  renderer.renderer.toneMappingExposure = THREE.MathUtils.lerp(2.0, 1.45, day);
 }
