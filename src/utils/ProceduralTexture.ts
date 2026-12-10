@@ -477,3 +477,115 @@ export function consoleScreenTexture(): THREE.CanvasTexture {
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }
+
+/**
+ * A fumarole field's crust, for a disc (centre in the middle): sulphur and
+ * pale sinter crusted round the vents, cracked into plates, stained dark
+ * and wet around each mouth, ragged at its edge where it thins into the
+ * regolith. `mouths` are the vents' positions in the disc, −1..1.
+ */
+export function ventCrustTexture(seed: number, mouths: [number, number][]): THREE.CanvasTexture {
+  const size = 512;
+  const [canvas, ctx] = makeCanvas(size);
+  const rand = mulberry32(seed);
+  const c = size / 2;
+  // A ragged blob of crust: many overlapping soft patches, densest inside
+  for (let i = 0; i < 260; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = Math.pow(rand(), 0.7) * c * 0.82;
+    const x = c + Math.cos(a) * r;
+    const y = c + Math.sin(a) * r;
+    const s = 18 + rand() * 46;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, s);
+    // Mostly pale sinter and ochre; sulphur yellow in patches
+    const kind = rand();
+    const col =
+      kind > 0.72
+        ? `${196 + rand() * 30},${178 + rand() * 30},${70 + rand() * 30}`
+        : kind > 0.35
+          ? `${168 + rand() * 30},${140 + rand() * 25},${92 + rand() * 25}`
+          : `${196 + rand() * 25},${190 + rand() * 25},${168 + rand() * 25}`;
+    g.addColorStop(0, `rgba(${col},${0.22 + rand() * 0.25})`);
+    g.addColorStop(1, `rgba(${col},0)`);
+    ctx.fillStyle = g;
+    ctx.fillRect(x - s, y - s, s * 2, s * 2);
+  }
+  // Cracks: dark polylines wandering across the crust
+  ctx.lineCap = "round";
+  for (let i = 0; i < 70; i++) {
+    let x = c + (rand() - 0.5) * size * 0.7;
+    let y = c + (rand() - 0.5) * size * 0.7;
+    let a = rand() * Math.PI * 2;
+    ctx.strokeStyle = `rgba(40,32,18,${0.25 + rand() * 0.35})`;
+    ctx.lineWidth = 0.8 + rand() * 1.8;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let k = 0; k < 6; k++) {
+      a += (rand() - 0.5) * 1.2;
+      x += Math.cos(a) * (8 + rand() * 18);
+      y += Math.sin(a) * (8 + rand() * 18);
+      ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  // Each mouth: a dark wet stain with a bright rim of fresh crystals
+  for (const [mx, my] of mouths) {
+    const x = c + mx * c;
+    const y = c - my * c;
+    const wet = ctx.createRadialGradient(x, y, 0, x, y, 48);
+    wet.addColorStop(0, "rgba(34,30,14,0.85)");
+    wet.addColorStop(0.5, "rgba(70,62,20,0.5)");
+    wet.addColorStop(1, "rgba(70,62,20,0)");
+    ctx.fillStyle = wet;
+    ctx.fillRect(x - 48, y - 48, 96, 96);
+    for (let k = 0; k < 60; k++) {
+      const a = rand() * Math.PI * 2;
+      const r = 22 + rand() * 30;
+      ctx.fillStyle = `rgba(${230 + rand() * 25},${215 + rand() * 30},${70 + rand() * 50},${0.4 + rand() * 0.5})`;
+      ctx.fillRect(x + Math.cos(a) * r, y + Math.sin(a) * r, 1.5 + rand() * 2.5, 1.5 + rand() * 2.5);
+    }
+  }
+  // Thin it out toward the edge, unevenly
+  ctx.globalCompositeOperation = "destination-in";
+  const edge = ctx.createRadialGradient(c, c, c * 0.45, c, c, c);
+  edge.addColorStop(0, "rgba(0,0,0,1)");
+  edge.addColorStop(0.75, "rgba(0,0,0,0.55)");
+  edge.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = edge;
+  ctx.fillRect(0, 0, size, size);
+  ctx.globalCompositeOperation = "destination-out";
+  for (let i = 0; i < 900; i++) {
+    const a = rand() * Math.PI * 2;
+    const r = c * (0.62 + rand() * 0.38);
+    ctx.fillStyle = `rgba(0,0,0,${0.1 + rand() * 0.4})`;
+    ctx.beginPath();
+    ctx.ellipse(c + Math.cos(a) * r, c + Math.sin(a) * r, 1.5 + rand() * 5, 1 + rand() * 3, rand() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+let puff: THREE.CanvasTexture | null = null;
+/** A soft, lumpy puff of gas or smoke (white; tinted by whoever draws it). */
+export function puffTexture(): THREE.CanvasTexture {
+  if (puff) return puff;
+  const size = 64;
+  const [canvas, ctx] = makeCanvas(size);
+  const rand = mulberry32(31);
+  for (let i = 0; i < 9; i++) {
+    const x = 32 + (rand() - 0.5) * 18;
+    const y = 32 + (rand() - 0.5) * 18;
+    const r = 12 + rand() * 12;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, "rgba(255,255,255,0.35)");
+    g.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, size, size);
+  }
+  puff = new THREE.CanvasTexture(canvas);
+  return puff;
+}

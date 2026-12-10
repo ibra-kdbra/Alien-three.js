@@ -13,9 +13,21 @@ export interface GameSettingsData {
   reduceMotion: boolean;
   /** Controller only: the stick slows over a target and follows it a little. */
   aimAssist: boolean;
+  /** Volumes, 0–1: everything, the music (drone, melody, fight beat), and effects. */
+  masterVolume: number;
+  musicVolume: number;
+  effectsVolume: number;
 }
 
-const DEFAULTS: GameSettingsData = { assist: false, hints: true, reduceMotion: false, aimAssist: true };
+const DEFAULTS: GameSettingsData = {
+  assist: false,
+  hints: true,
+  reduceMotion: false,
+  aimAssist: true,
+  masterVolume: 1,
+  musicVolume: 1,
+  effectsVolume: 1,
+};
 const STORAGE_KEY = "astra.game.v1";
 
 function load(): GameSettingsData {

@@ -1,11 +1,11 @@
 import * as THREE from "three";
 import { queries } from "../World";
 import { events } from "../../utils/EventBus";
-import { renderer } from "../../core/Renderer";
 import { missionState, currentWave } from "../../managers/MissionManager";
 import { spawnWave, spawnBrute, aliveCreatureCount } from "./CreatureSystem";
 import { audioManager } from "../../managers/AudioManager";
-import { relayLight } from "../factories/BeaconFactory";
+import { relayLight, paintRelay } from "../factories/BeaconFactory";
+import { spawnImpact } from "./ParticleSystem";
 import { gameState } from "../../core/GameState";
 
 let totalBeacons = 3;
@@ -28,39 +28,26 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
 
   for (const beaconEntity of queries.beacons) {
     const { beacon, object3d } = beaconEntity;
-    if (!beacon || !object3d || beacon.collected) continue;
-
+    if (!beacon || !object3d) continue;
     const group = object3d as THREE.Group;
     const ud = group.userData;
     const t = elapsed + beacon.pulsePhase;
+    // Online relays stand where they were brought up, lit, their lamp blinking
+    if (beacon.collected) {
+      paintRelay(group, "online", t);
+      continue;
+    }
     const isCurrent = ud.index === missionState.currentBeaconIndex;
     const dim = isCurrent ? 1.0 : IDLE_DIM;
 
     // --- Animate beacon ---
-    // Crystal bobbing and rotation
-    if (ud.crystal) {
-      ud.crystal.position.y = 1.5 + Math.sin(t * 2.0) * 0.3;
-      ud.crystal.rotation.y += delta * 1.5;
-    }
-
-    // Core pulsing
-    if (ud.core) {
-      const pulse = 0.5 + Math.sin(t * 3.0) * 0.5;
-      ud.core.scale.setScalar(0.8 + pulse * 0.4);
-      ud.core.position.y = 1.5 + Math.sin(t * 2.0) * 0.3;
-    }
-
-    // Ring rotation
-    if (ud.ring) {
-      ud.ring.rotation.z += delta * 2.0;
-    }
-    if (ud.outerRing) {
-      ud.outerRing.rotation.z -= delta * 0.8;
-    }
+    // The crystal turns slowly in its cage; its light says where it stands
+    if (ud.crystal) ud.crystal.rotation.y += delta * (beacon.booting ? 2.4 : 0.6);
+    paintRelay(group, beacon.booting ? "booting" : isCurrent ? "waiting" : "dead", t);
 
     // The shared relay light sits on the live relay and pulses
     if (isCurrent) {
-      group.localToWorld(_lightAt.set(0, 2, 0));
+      group.localToWorld(_lightAt.set(0, ud.crystalY ?? 1.8, 0));
       relayLight.position.copy(_lightAt);
       relayLight.intensity = 6 + Math.sin(t * 3.0) * 4;
       litThisTick = true;
@@ -87,7 +74,13 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
       if (player.playerControl?.hasCutter && wave) {
         beacon.booting = true;
         spawnWave(wave.count, object3d.position, wave.spitters);
-        if (wave.brute) spawnBrute(object3d.position);
+        // The guardian rises behind the relay, not up through its mast
+        if (wave.brute) {
+          const up = object3d.position.clone().normalize();
+          const away = object3d.position.clone().sub(playerPos).projectOnPlane(up);
+          if (away.lengthSq() < 1e-4) away.set(1, 0, 0).projectOnPlane(up);
+          spawnBrute(object3d.position.clone().addScaledVector(away.normalize(), 6));
+        }
         events.emit("log:message", "RELAY BOOTING — CLEAR THE STORM-SPAWN", "warn");
         audioManager.playLowOxygenWarning();
         continue;
@@ -105,39 +98,12 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
       collectedCount++;
       signalStrength = Math.min(100, signalStrength + beacon.signalBoost);
 
-      // Drop the sky beams immediately — scaling a 300m additive beam up 4x
-      // during the collect animation would white out the whole screen.
+      // The beam's job is done: the relay itself lights up and stays up
       if (ud.beam) ud.beam.visible = false;
       if (ud.beamCore) ud.beamCore.visible = false;
-
-      // Collection effect — scale up and fade out
-      const collectAnim = { progress: 0 };
-
-      const animateCollection = () => {
-        collectAnim.progress += 0.02;
-        const p = collectAnim.progress;
-
-        if (p < 1.0) {
-          // Expand and fade
-          const scale = 1.0 + p * 3.0;
-          group.scale.setScalar(scale);
-
-          group.traverse((child) => {
-            if ((child as THREE.Mesh).material) {
-              const mat = (child as THREE.Mesh).material as THREE.Material;
-              if (mat.transparent !== undefined) {
-                mat.opacity = Math.max(0, 1.0 - p);
-              }
-            }
-          });
-
-          requestAnimationFrame(animateCollection);
-        } else {
-          // Remove from scene
-          renderer.scene.remove(group);
-        }
-      };
-      animateCollection();
+      paintRelay(group, "online", t);
+      group.localToWorld(_lightAt.set(0, ud.crystalY ?? 1.8, 0));
+      spawnImpact(_lightAt, _lightAt.clone().normalize(), 0x66ffdd, 26, 4);
 
       // Emit events
       events.emit("beacon:collected", collectedCount, totalBeacons, ud.index);
@@ -185,7 +151,10 @@ export function restoreBeacons(indices: number[]) {
     beacon.collected = true;
     collectedCount++;
     signalStrength = Math.min(100, signalStrength + beacon.signalBoost);
-    renderer.scene.remove(object3d);
+    // Already up: it stands lit, its beam off
+    if (object3d.userData.beam) object3d.userData.beam.visible = false;
+    if (object3d.userData.beamCore) object3d.userData.beamCore.visible = false;
+    paintRelay(object3d, "online", 0);
   }
   events.emit("signal:strength:changed", signalStrength);
 }

@@ -188,6 +188,11 @@ class PauseMenu {
     const settings = document.createElement("div");
     settings.setAttribute("role", "tabpanel");
     settings.append(
+      this.section("AUDIO", [
+        this.level("Master volume", "masterVolume"),
+        this.level("Music", "musicVolume", "The drone, the melody, and the beat that comes in with a fight"),
+        this.level("Effects", "effectsVolume", "Everything else: the cutter, creatures, footsteps, wind, your breathing"),
+      ]),
       this.section("CAMERA", [
         this.slider("Mouse sensitivity", "sensitivity", CAMERA_LIMITS.sensitivity, (v) => v.toFixed(2)),
         this.toggle("Invert look up/down", () => cameraSettings.invertY, (v) => this.setCam("invertY", v)),
@@ -380,6 +385,40 @@ class PauseMenu {
       paint();
     });
     row.append(this.label(text, id), input, value);
+    return row;
+  }
+
+  /** A 0–100 % level slider for one of the volumes; applies as it moves. */
+  private level(text: string, key: "masterVolume" | "musicVolume" | "effectsVolume", desc?: string) {
+    const row = document.createElement("div");
+    row.className = "setting";
+    const id = `set-${++uid}`;
+    const input = document.createElement("input");
+    input.type = "range";
+    input.className = "range";
+    input.id = id;
+    input.min = "0";
+    input.max = "100";
+    input.step = "5";
+    input.setAttribute("aria-valuetext", "");
+    const value = document.createElement("span");
+    value.className = "setting-value";
+    const paint = () => {
+      const v = Math.round(gameSettings[key] * 100);
+      input.value = String(v);
+      value.textContent = v === 0 ? "OFF" : `${v}%`;
+      input.setAttribute("aria-valuetext", value.textContent);
+      input.style.setProperty("--fill", `${v}%`);
+    };
+    this.refreshers.push(paint);
+    paint();
+    input.addEventListener("input", () => {
+      gameSettings[key] = parseInt(input.value, 10) / 100;
+      saveGameSettings();
+      audioManager.applyVolumes();
+      paint();
+    });
+    row.append(this.label(text, id, desc), input, value);
     return row;
   }
 

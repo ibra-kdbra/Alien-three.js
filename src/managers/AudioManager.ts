@@ -1,5 +1,6 @@
 import { events } from "../utils/EventBus";
 import { footing } from "../core/Footing";
+import { gameSettings } from "../core/GameSettings";
 
 class AudioManager {
   private ctx: AudioContext | null = null;
@@ -27,8 +28,21 @@ class AudioManager {
   // closes when the suit runs out of air. What is inside the helmet (breath,
   // heartbeat, the suit's alarms, the HUD) goes straight out, clear.
   private bus: BiquadFilterNode | null = null;
+  // The mixer: master over everything; music (drone, melody, fight beat)
+  // and world effects into the air bus; the helmet's own sounds (breath,
+  // heartbeat, alarms, the HUD) beside it, on the effects level
+  private master: GainNode | null = null;
+  private musicBus: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private helmetBus: GainNode | null = null;
   private get out(): AudioNode {
-    return this.bus ?? this.ctx!.destination;
+    return this.sfxBus ?? this.ctx!.destination;
+  }
+  private get musicOut(): AudioNode {
+    return this.musicBus ?? this.ctx!.destination;
+  }
+  private get helmetOut(): AudioNode {
+    return this.helmetBus ?? this.ctx!.destination;
   }
   // The fight layer: a pulse under the music while something hunts you
   private fightBus: GainNode | null = null;
@@ -64,15 +78,73 @@ class AudioManager {
       this.bus.type = "lowpass";
       this.bus.frequency.value = 20000;
       this.bus.Q.value = 0.5;
-      this.bus.connect(this.ctx.destination);
+      this.master = this.ctx.createGain();
+      this.master.connect(this.ctx.destination);
+      this.bus.connect(this.master);
+      this.musicBus = this.ctx.createGain();
+      this.musicBus.connect(this.bus);
+      this.sfxBus = this.ctx.createGain();
+      this.sfxBus.connect(this.bus);
+      this.helmetBus = this.ctx.createGain();
+      this.helmetBus.connect(this.master);
       this.fightBus = this.ctx.createGain();
       this.fightBus.gain.value = 0;
-      this.fightBus.connect(this.bus);
+      this.fightBus.connect(this.musicBus);
+      this.applyVolumes(true);
       
       this.setupJetpackNode();
     } catch (e) {
       console.warn("Web Audio API not supported", e);
     }
+  }
+
+  /**
+   * The volume settings changed (or the context just started). Sliders are
+   * linear to the ear, not to the signal: half way is about a quarter of
+   * the power, which is how loudness is heard.
+   */
+  public applyVolumes(now = false) {
+    if (!this.ctx || !this.master || !this.musicBus || !this.sfxBus || !this.helmetBus) return;
+    const t = this.ctx.currentTime;
+    const curve = (v: number) => Math.pow(Math.min(1, Math.max(0, v)), 1.7);
+    const set = (g: GainNode, v: number) => (now ? g.gain.setValueAtTime(curve(v), t) : g.gain.setTargetAtTime(curve(v), t, 0.03));
+    set(this.master, gameSettings.masterVolume);
+    set(this.musicBus, gameSettings.musicVolume);
+    set(this.sfxBus, gameSettings.effectsVolume);
+    set(this.helmetBus, gameSettings.effectsVolume);
+  }
+
+  // A toxic vent's hiss, louder the closer the nearest one is
+  private hissGain: GainNode | null = null;
+  private hissLevel = -1;
+  public ventHiss(level: number) {
+    if (!this.ctx) return;
+    if (!this.hissGain) {
+      if (level <= 0) return;
+      const noise = this.getNoiseBuffer();
+      if (!noise) return;
+      const src = this.ctx.createBufferSource();
+      src.buffer = noise;
+      src.loop = true;
+      src.playbackRate.value = 0.9;
+      const hp = this.ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 1400;
+      const bp = this.ctx.createBiquadFilter();
+      bp.type = "bandpass";
+      bp.frequency.value = 3200;
+      bp.Q.value = 0.6;
+      this.hissGain = this.ctx.createGain();
+      this.hissGain.gain.value = 0;
+      src.connect(hp);
+      hp.connect(bp);
+      bp.connect(this.hissGain);
+      this.hissGain.connect(this.out);
+      src.start();
+    }
+    if (Math.abs(level - this.hissLevel) < 0.01) return;
+    this.hissLevel = level;
+    this.hissGain.gain.setTargetAtTime(0.06 * level * level, this.ctx.currentTime, 0.25);
   }
 
   public startAmbientDrone() {
@@ -114,7 +186,7 @@ class AudioManager {
     osc1.connect(filter);
     osc2.connect(filter);
     filter.connect(this.ambientGain);
-    this.ambientGain.connect(this.out);
+    this.ambientGain.connect(this.musicOut);
     
     osc1.start();
     osc2.start();
@@ -265,7 +337,7 @@ class AudioManager {
         g.gain.linearRampToValueAtTime(peak * mul, s + 0.012);
         g.gain.exponentialRampToValueAtTime(0.001, s + 0.17);
         o.connect(g);
-        g.connect(this.ctx!.destination);
+        g.connect(this.helmetOut);
         o.start(s);
         o.stop(s + 0.18);
       }
@@ -282,7 +354,7 @@ class AudioManager {
     gain.gain.exponentialRampToValueAtTime(0.035, t + 0.08);
     gain.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
     osc.connect(gain);
-    gain.connect(this.out);
+    gain.connect(this.musicOut);
     osc.start(t);
     osc.stop(t + 2.3);
   }
@@ -381,7 +453,7 @@ class AudioManager {
     gain.gain.linearRampToValueAtTime(0.0, this.ctx.currentTime + 0.3); // Quick fade out
     
     osc.connect(gain);
-    gain.connect(this.ctx.destination);
+    gain.connect(this.helmetOut);
     
     osc.start();
     osc.stop(this.ctx.currentTime + 0.4);
@@ -638,7 +710,7 @@ class AudioManager {
     src.connect(bp);
     bp.connect(lp);
     lp.connect(g);
-    g.connect(this.ctx.destination);
+    g.connect(this.helmetOut);
     src.start(t);
     src.stop(t + duration + 0.05);
   }
@@ -854,7 +926,7 @@ class AudioManager {
       gain.gain.setValueAtTime(0.09, t + offset);
       gain.gain.exponentialRampToValueAtTime(0.001, t + offset + 0.12);
       osc.connect(gain);
-      gain.connect(this.ctx!.destination);
+      gain.connect(this.helmetOut);
       osc.start(t + offset);
       osc.stop(t + offset + 0.14);
     });
@@ -1221,7 +1293,7 @@ class AudioManager {
       gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + 0.05);
       
       osc.connect(gain);
-      gain.connect(this.ctx.destination);
+      gain.connect(this.helmetOut);
       
       osc.start();
       osc.stop(this.ctx.currentTime + 0.06);

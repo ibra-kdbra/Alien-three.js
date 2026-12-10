@@ -98,7 +98,8 @@ export function createSupplyCache(planetRadius: number) {
     .setTranslation(pos.x, pos.y, pos.z)
     .setRotation(group.quaternion);
   const body = physicsManager.world.createRigidBody(bodyDesc);
-  physicsManager.world.createCollider(RAPIER.ColliderDesc.cuboid(0.75, 0.4, 0.5), body);
+  // The crate and its lid (ajar, it stood above a box only as tall as the hull)
+  physicsManager.world.createCollider(RAPIER.ColliderDesc.cuboid(0.77, 0.46, 0.52).setTranslation(0, 0.03, 0), body);
 
   return group;
 }

@@ -10,6 +10,8 @@ import { clone as skeletonClone } from "three/addons/utils/SkeletonUtils.js";
 import { assetManager } from "../../managers/AssetManager";
 import { fitHelmet } from "./Helmet";
 import { wind } from "../systems/WindSystem";
+import { decalMaterial, groundDecal } from "./GroundDecal";
+import { scorchTexture } from "../../utils/ProceduralTexture";
 import type { Chapter, Site } from "../../campaign/types";
 
 /**
@@ -345,7 +347,9 @@ function buildEcho(site: Site) {
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.25, 12, 8), dark);
     head.position.y = 2.0;
     group.add(body, head, column);
+    group.userData.parts = [{ shape: RAPIER.ColliderDesc.cylinder(2.2, 1.08), at: new THREE.Vector3(0, 2.2, 0) }];
   } else {
+    group.userData.parts = [];
     const spikes: [number, number, number, number][] = [
       [0, 0, 2.8, 0],
       [0.45, 0.2, 1.7, 0.35],
@@ -358,9 +362,12 @@ function buildEcho(site: Site) {
       m.position.set(x, h / 2, z);
       m.rotation.z = tilt;
       group.add(m);
+      const hull = hullOf(m);
+      if (hull) group.userData.parts.push(hull);
     }
   }
   renderer.scene.add(group);
+  solidParts(group, group.userData.parts);
   echoes.set(site.id, { mat, phase: rand() * 6, read: false, fused: site.fused });
   positions.set(site.id, dir.clone().multiplyScalar(floor + 1.2));
 }
@@ -387,6 +394,10 @@ function buildBeacon(site: Site) {
   lamp.position.y = 1.85;
   group.add(box, lamp);
   renderer.scene.add(group);
+  solidParts(group, [
+    { shape: RAPIER.ColliderDesc.capsule(0.55, 0.36), at: new THREE.Vector3(0, 0.95, 0) },
+    { shape: RAPIER.ColliderDesc.cuboid(0.25, 0.18, 0.18), at: box.position.clone() },
+  ]);
   positions.set(site.id, dir.clone().multiplyScalar(ground + 1));
 }
 
@@ -443,6 +454,43 @@ function blinker(color: number): THREE.MeshStandardMaterial {
 }
 
 /** A fixed body at `pos`, oriented so local +Y is `up`. */
+/**
+ * Solid parts of a placed group: each shape at a point in the group's own
+ * frame (and turned by `q` in it), on one fixed body that carries the
+ * group's transform. What is drawn is what blocks.
+ */
+function solidParts(group: THREE.Object3D, parts: { shape: RAPIER.ColliderDesc; at: THREE.Vector3; q?: THREE.Quaternion }[]) {
+  group.updateMatrixWorld(true);
+  const body = physicsManager.world.createRigidBody(
+    RAPIER.RigidBodyDesc.fixed()
+      .setTranslation(group.position.x, group.position.y, group.position.z)
+      .setRotation({ x: group.quaternion.x, y: group.quaternion.y, z: group.quaternion.z, w: group.quaternion.w }),
+  );
+  for (const p of parts) {
+    p.shape.setTranslation(p.at.x, p.at.y, p.at.z);
+    if (p.q) p.shape.setRotation({ x: p.q.x, y: p.q.y, z: p.q.z, w: p.q.w });
+    physicsManager.world.createCollider(p.shape, body);
+  }
+  return body;
+}
+
+/** A convex hull of a mesh's own points, placed as the mesh is within its group. */
+function hullOf(mesh: THREE.Mesh): { shape: RAPIER.ColliderDesc; at: THREE.Vector3; q: THREE.Quaternion } | null {
+  mesh.updateMatrix();
+  const src = mesh.geometry.getAttribute("position");
+  const pts = new Float32Array(src.count * 3);
+  const v = new THREE.Vector3();
+  const s = mesh.scale;
+  for (let i = 0; i < src.count; i++) {
+    v.fromBufferAttribute(src, i).multiply(s);
+    pts[i * 3] = v.x;
+    pts[i * 3 + 1] = v.y;
+    pts[i * 3 + 2] = v.z;
+  }
+  const shape = RAPIER.ColliderDesc.convexHull(pts);
+  return shape ? { shape, at: mesh.position.clone(), q: mesh.quaternion.clone() } : null;
+}
+
 function fixedBody(pos: THREE.Vector3, up: THREE.Vector3, quat?: THREE.Quaternion) {
   const q = quat ?? new THREE.Quaternion().setFromUnitVectors(UP, up);
   return physicsManager.world.createRigidBody(
@@ -607,6 +655,7 @@ function buildShelf(site: Site) {
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), blinker(0xff3344));
   lamp.position.copy(mastPos.clone().multiplyScalar(top + 16.3));
   renderer.scene.add(lamp);
+  physicsManager.world.createCollider(RAPIER.ColliderDesc.capsule(7.8, 0.22), fixedBody(mast.position, mastPos, mast.quaternion));
 
   positions.set(site.id, dir.clone().multiplyScalar(top + 1.2));
 
@@ -691,9 +740,20 @@ function buildConsole(site: Site) {
   });
   renderer.scene.add(group);
 
-  // One collider for the machine block behind the pedestal
-  const back = new THREE.Vector3(0, 1.2, -1.9).applyQuaternion(q).add(group.position);
-  physicsManager.world.createCollider(RAPIER.ColliderDesc.cuboid(1.5, 1.2, 1.1), fixedBody(back, d, q));
+  // Solid as drawn: the pedestal you stand at, and the machine behind it
+  // (one box stood in for all three: the generator's drum and the
+  // scrubbers' tanks stuck out of it, the pedestal was a ghost)
+  const parts: { shape: RAPIER.ColliderDesc; at: THREE.Vector3 }[] = [
+    { shape: RAPIER.ColliderDesc.cuboid(0.35, 0.55, 0.225), at: new THREE.Vector3(0, 0.55, 0) },
+  ];
+  if (site.label === "GENERATOR") {
+    parts.push({ shape: RAPIER.ColliderDesc.cylinder(1.1, 1.22), at: new THREE.Vector3(0, 1.1, -1.8) });
+  } else if (site.label === "SCRUBBERS") {
+    for (let k = -1; k <= 1; k++) parts.push({ shape: RAPIER.ColliderDesc.cylinder(1.3, 0.46), at: new THREE.Vector3(k * 1.1, 1.3, -1.6) });
+  } else {
+    parts.push({ shape: RAPIER.ColliderDesc.cuboid(1.6, 1.2, 1.2), at: new THREE.Vector3(0, 1.2, -2.1) });
+  }
+  solidParts(group, parts);
 
   consoles.set(site.id, { screen, glow, online: false });
   positions.set(site.id, d.clone().multiplyScalar(floor + 1));
@@ -712,14 +772,10 @@ function buildLander(site: Site) {
   group.position.copy(dir.clone().multiplyScalar(ground));
   group.quaternion.copy(q);
 
-  // Scorched ground
-  const scorch = new THREE.Mesh(
-    new THREE.CircleGeometry(7, 24),
-    new THREE.MeshStandardMaterial({ color: 0x0c0a0c, roughness: 1, transparent: true, opacity: 0.85 }),
-  );
-  scorch.rotation.x = -Math.PI / 2;
-  scorch.position.y = 0.08;
-  group.add(scorch);
+  // Scorched ground, lying on the ground (a flat disc floated over the
+  // downhill side of the slope it crashed on)
+  const scorch = groundDecal(group.position, 7.5, decalMaterial(scorchTexture(0.4, 7.5)));
+  renderer.scene.add(scorch);
 
   // Fuselage nose-down in the dirt, one wing torn off beside it
   const hull = new THREE.Mesh(new THREE.CapsuleGeometry(1.3, 4.6, 6, 12), metal);
@@ -739,10 +795,13 @@ function buildLander(site: Site) {
   });
   renderer.scene.add(group);
 
-  // Hull collider (a capsule along the fuselage)
-  const hullQ = q.clone().multiply(new THREE.Quaternion().setFromEuler(hull.rotation));
-  const hullPos = hull.position.clone().applyQuaternion(q).add(group.position);
-  physicsManager.world.createCollider(RAPIER.ColliderDesc.capsule(2.3, 1.25), fixedBody(hullPos, dir, hullQ));
+  // Solid as drawn: the hull (a capsule along the fuselage), the torn wing
+  // and the fin (you used to walk through both)
+  solidParts(group, [
+    { shape: RAPIER.ColliderDesc.capsule(2.3, 1.25), at: hull.position.clone(), q: hull.quaternion.clone() },
+    { shape: RAPIER.ColliderDesc.cuboid(2.5, 0.09, 0.8), at: wing.position.clone(), q: wing.quaternion.clone() },
+    { shape: RAPIER.ColliderDesc.cuboid(0.075, 0.9, 0.7), at: fin.position.clone(), q: fin.quaternion.clone() },
+  ]);
 
   // Reach point: the open cockpit side
   positions.set(site.id, offsetDir(dir, east, north, 2.5, -2).multiplyScalar(ground + 1));
@@ -809,7 +868,18 @@ function buildWindbreak(site: Site) {
     rock.castShadow = true;
     rock.receiveShadow = true;
     renderer.scene.add(rock);
-    physicsManager.world.createCollider(RAPIER.ColliderDesc.ball(size * 0.85), fixedBody(rock.position, d));
+    // Its own shape (coarser), scaled and turned like the rock; a ball of
+    // 0.85 × size stood off a rock 1.3 × as tall as it is wide
+    const coarse = boulderGeometry(11 + k * 3.7 + windbreaks.length * 5.1, 1);
+    const pts = new Float32Array(coarse.getAttribute("position").array);
+    coarse.dispose();
+    for (let i = 0; i < pts.length; i += 3) {
+      pts[i] *= size;
+      pts[i + 1] *= size * 1.3;
+      pts[i + 2] *= size;
+    }
+    const hull = RAPIER.ColliderDesc.convexHull(pts) ?? RAPIER.ColliderDesc.ball(size * 0.85);
+    physicsManager.world.createCollider(hull, fixedBody(rock.position, d, rock.quaternion));
   });
   windbreaks.push(dir.clone().multiplyScalar(groundAt(dir)));
   positions.set(site.id, dir.clone().multiplyScalar(groundAt(dir) + 1));
@@ -963,6 +1033,7 @@ function buildVasquez(site: Site) {
   });
   group.add(quartz);
   renderer.scene.add(group);
+  solidParts(group, [{ shape: RAPIER.ColliderDesc.capsule(0.6, 0.34), at: new THREE.Vector3(0, 0.95, 0) }]);
   positions.set(site.id, dir.clone().multiplyScalar(ground + 1));
 }
 
