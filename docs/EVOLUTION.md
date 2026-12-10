@@ -1018,6 +1018,49 @@ round and down behind the player. Past 35° it clipped the terrain, past
   their measured strides now (the run capped before it turns frantic), and
   the body runs from 2.4 m/s instead of 4.
 
+## Era 24 — Menus for every hand, and words that hold together
+
+- **A controller works every menu.** The title advertised a controller,
+  but A only pressed the focused button and nothing moved the focus:
+  settings (with assist mode and reduced motion in it), the journal,
+  restart and quit were out of reach. Now the D-pad or the left stick
+  moves the focus through every screen (wrapping, repeating while held),
+  left and right step a slider, B backs out of the pause menu, the
+  bumpers change tab, and the focus is always outlined while a
+  controller is in use.
+- **Resume only with a camera.** After Esc the browser refuses to give the
+  pointer back straight away, and the world used to resume while the
+  camera couldn't turn. If the pointer doesn't come back, the run now
+  waits behind "click to resume" (Enter or Space work too), and ends the
+  wait by itself if the pointer returns.
+- **Nothing over the aim point.** A marker near the crosshair fades to its
+  mark; its label and distance come back when it moves away.
+
+The writing review read every line in the game against the story it
+tells, and its ranked rewrites are in:
+
+- **Renn's last echo**, the emotional peak, was a thesis that named the
+  player. It is a survey note now, and a warning to Sol.
+- **The choice** said "home today" and "forty days" without saying why
+  both were true. Chapter 1's last transmission now plants the rule (no
+  descent through storm cover without a ground lock; the next clear
+  window in forty days), and each answer says what it costs.
+- **Vasquez** turns in her last log instead of announcing it, knows the
+  player's name because the ship keeps saying it, and at the Heart pays
+  off what she carries: Sol, who sat down beside Renn, and Hale, the
+  pilot she left on a ridge. "The fourth name" is Hale's, and the roster
+  shows it.
+- **The beacon** at the bottom of the Scar was found with fresh prints
+  leading away, which Chapter 4 then contradicted. It is a grave marker
+  now: RENN. SOL. scratched into its casing, the old prints glazed with
+  crystal.
+- **The endings** end on words, not static: the broadcast on Vasquez
+  logging her crew, commander last; silence on forty days of mornings at
+  the Heart.
+- **The act cards** say what is at stake in numbers ("Nine days of cabin
+  air") instead of taglines, and the Scar's floor, Renn's descent and
+  Sol's warning about healed things now agree on when the ground opened.
+
 ---
 
 ## Engineering lessons the history encodes

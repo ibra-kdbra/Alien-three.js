@@ -1,6 +1,6 @@
 import { events } from "../utils/EventBus";
 import { gameState } from "../core/GameState";
-import { pauseState, setPaused } from "../core/Pause";
+import { isSimPaused, pauseState, setPaused } from "../core/Pause";
 import { inputManager } from "../managers/InputManager";
 import { audioManager } from "../managers/AudioManager";
 import { renderer } from "../core/Renderer";
@@ -119,8 +119,32 @@ class PauseMenu {
     this.root.classList.remove("open");
     setPaused("menu", false);
     audioManager.playUIClick();
-    if (this.mode === "game") inputManager.lockPointer();
-    else (document.getElementById("btn-settings") as HTMLElement | null)?.focus();
+    if (this.mode !== "game") {
+      (document.getElementById("btn-settings") as HTMLElement | null)?.focus();
+      return;
+    }
+    inputManager.lockPointer();
+    // A controller needs no pointer. A mouse does: if the browser refused
+    // the lock (it does after Esc), the world must not run without a camera.
+    if (inputManager.lastDevice !== "gamepad") {
+      window.setTimeout(() => {
+        if (!inputManager.pointerLocked && gameState.isPlaying && !isSimPaused()) this.refused.forEach((fn) => fn());
+      }, 250);
+    }
+  }
+
+  private refused: Array<() => void> = [];
+  /** Resume found no pointer lock: the caller holds the run for a click. */
+  public onResumeRefused(fn: () => void) {
+    this.refused.push(fn);
+  }
+
+  /** LB/RB: the next or previous tab (settings only on the title). */
+  public cycleTab(step: number) {
+    if (this.mode !== "game") return;
+    const order: Tab[] = ["controls", "journal", "settings"];
+    const i = order.indexOf(this.tab);
+    this.showTab(order[(i + step + order.length) % order.length]);
   }
 
   private applyMotion() {

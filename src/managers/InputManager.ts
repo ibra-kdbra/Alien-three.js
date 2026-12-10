@@ -21,7 +21,15 @@ export type InputAction =
   /** Short-range stun (Q, RB). */
   | "pulse"
   /** Roll out of the way (X, B). */
-  | "dodge";
+  | "dodge"
+  /** Menus: move the focus, step a slider, go back, change tab. */
+  | "ui_up"
+  | "ui_down"
+  | "ui_left"
+  | "ui_right"
+  | "back"
+  | "tab_prev"
+  | "tab_next";
 
 /** What the player last touched: hints show that device's buttons. */
 export type InputDevice = "keyboard" | "gamepad";
@@ -165,6 +173,8 @@ export class InputManager {
   private gamepadJumpHeld = false;
   private gamepadSprintHeld = false;
   private gamepadPrevButtons: boolean[] = [];
+  private stickDir: InputAction | null = null;
+  private stickRepeatAt = 0;
 
   /** Called once per render frame by the engine (gamepads are poll-only). */
   public pollGamepad() {
@@ -230,11 +240,30 @@ export class InputManager {
       [9, "pause"], // Start
       [5, "pulse"], // RB
       [1, "dodge"], // B
+      [12, "ui_up"],
+      [13, "ui_down"],
+      [14, "ui_left"],
+      [15, "ui_right"],
+      [1, "back"],
+      [4, "tab_prev"],
+      [5, "tab_next"],
     ];
     for (const [i, action] of edgeMap) {
       if (btn(i) && !this.gamepadPrevButtons[i]) this.pressedActions.add(action);
     }
     this.gamepadPrevButtons = pad.buttons.map((b) => !!b?.pressed);
+
+    // The left stick works menus like a D-pad, repeating while held
+    const sx = pad.axes[0] ?? 0;
+    const sy = pad.axes[1] ?? 0;
+    const dir: InputAction | null =
+      Math.abs(sy) > 0.6 ? (sy < 0 ? "ui_up" : "ui_down") : Math.abs(sx) > 0.6 ? (sx < 0 ? "ui_left" : "ui_right") : null;
+    const now = performance.now();
+    if (dir && (dir !== this.stickDir || now >= this.stickRepeatAt)) {
+      this.pressedActions.add(dir);
+      this.stickRepeatAt = now + (dir === this.stickDir ? 120 : 380);
+    }
+    this.stickDir = dir;
   }
   // Accumulate mouse movement between frames (don't overwrite!)
   public mouseDelta = { x: 0, y: 0 };

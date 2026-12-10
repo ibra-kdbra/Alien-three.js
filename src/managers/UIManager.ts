@@ -50,6 +50,8 @@ export class UIManager {
   private loadingMsgIndex = 0;
 
   constructor() {
+    // A visible focus ring while a controller is in use
+    inputManager.onDeviceChange((d) => document.body.classList.toggle("pad", d === "gamepad"));
     // The UI modules build their DOM on import; touch them so they exist
     void [pauseMenu, hud, hints, feed, endScreens];
     pauseMenu.onOpen(() => hints.notePaused());
@@ -230,6 +232,7 @@ export class UIManager {
 
   private pollGamepadMenus() {
     const poll = () => {
+      this.menuNavigation();
       // The decision panel answers to A and X; it is the only reader then
       if (choiceUI.open) {
         if (inputManager.consumePressed("confirm")) choiceUI.pickIndex(0);
@@ -248,6 +251,66 @@ export class UIManager {
       requestAnimationFrame(poll);
     };
     requestAnimationFrame(poll);
+  }
+
+  /** The screen a pad (or arrow-less keyboard) is working, if any. */
+  private menuRoot(): HTMLElement | null {
+    if (choiceUI.open) return document.getElementById("choice");
+    if (pauseMenu.isOpen) return document.getElementById("pause-menu");
+    if (endScreens.active) return endScreens.active;
+    if (this.startScreen.style.display !== "none" && !this.gameStarted) return this.startScreen;
+    return null;
+  }
+
+  /**
+   * Up and down move the focus through what can be pressed (wrapping),
+   * left and right step a slider, B backs out, the bumpers change tab.
+   * The presses are taken every frame, so none waits to fire in play.
+   */
+  private menuNavigation() {
+    const take = (a: Parameters<typeof inputManager.consumePressed>[0]) => inputManager.consumePressed(a);
+    const up = take("ui_up");
+    const down = take("ui_down");
+    const left = take("ui_left");
+    const right = take("ui_right");
+    const back = take("back");
+    const prevTab = take("tab_prev");
+    const nextTab = take("tab_next");
+    const root = this.menuRoot();
+    if (!root) return;
+    const items = [...root.querySelectorAll<HTMLElement>("button:not([disabled]), input[type=range]")].filter(
+      (el) => el.offsetParent !== null,
+    );
+    const focused = document.activeElement as HTMLElement | null;
+    const at = focused ? items.indexOf(focused) : -1;
+    const move = (step: number) => {
+      if (!items.length) return;
+      const next = at < 0 ? (step > 0 ? 0 : items.length - 1) : (at + step + items.length) % items.length;
+      items[next].focus();
+      items[next].scrollIntoView?.({ block: "nearest" });
+    };
+    if (down) move(1);
+    if (up) move(-1);
+    if (left || right) {
+      if (focused instanceof HTMLInputElement && focused.type === "range") {
+        if (right) focused.stepUp();
+        else focused.stepDown();
+        focused.dispatchEvent(new Event("input", { bubbles: true }));
+        focused.dispatchEvent(new Event("change", { bubbles: true }));
+      } else move(right ? 1 : -1);
+    }
+    if (back && pauseMenu.isOpen) pauseMenu.close();
+    if ((prevTab || nextTab) && pauseMenu.isOpen) pauseMenu.cycleTab(nextTab ? 1 : -1);
+  }
+
+  /** The run waits behind the overlay until the player clicks back in. */
+  private holdForClick(title: string, sub: string) {
+    const t = this.deploy.querySelector(".deploy-title");
+    const s = this.deploy.querySelector(".deploy-sub");
+    if (t) t.textContent = title;
+    if (s) s.textContent = sub;
+    setPaused("deploy", true);
+    this.deploy.classList.add("visible");
   }
 
   // --- Loading ----------------------------------------------------------
@@ -308,6 +371,20 @@ export class UIManager {
       '<div class="deploy-sub">Your run resumes from the checkpoint</div></div>';
     this.deploy.addEventListener("click", () => this.engage());
     document.body.appendChild(this.deploy);
+    // Enter or Space count as the click (a key press is a user gesture), and
+    // the pointer coming back by itself ends the wait
+    window.addEventListener("keydown", (e) => {
+      if (pauseState.deploy && (e.code === "Enter" || e.code === "Space")) {
+        e.preventDefault();
+        this.engage();
+      }
+    });
+    document.addEventListener("pointerlockchange", () => {
+      if (pauseState.deploy && document.pointerLockElement) this.engage();
+    });
+    // Resuming from the pause menu without the pointer: the world would run
+    // while the camera couldn't turn. Hold it until the player clicks in.
+    pauseMenu.onResumeRefused(() => this.holdForClick("CLICK TO RESUME", "The run waits for you"));
   }
 
   private buildVignette() {

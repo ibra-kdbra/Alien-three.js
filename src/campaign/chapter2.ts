@@ -43,7 +43,7 @@ export const CHAPTER_2: Chapter = {
         // Between the lander and the rim
         dir: new THREE.Vector3(0.6, 0.45, 0.66).normalize(),
         header: "VASQUEZ — DUTY ROSTER",
-        body: "“Rim station: Sol, Renn, me. Pilot stays with the lander until the ridge is surveyed.” The pilot's name has been scratched out of the roster with something sharp.",
+        body: "“Rim station: Sol, Renn, me. Pilot stays with the lander until the ridge is surveyed.” Signed E. Vasquez. The word “stays” has been scored through so many times the screen has cracked.",
       },
       {
         // At the foot of the shelf, among the broken columns on the lander
@@ -58,7 +58,7 @@ export const CHAPTER_2: Chapter = {
 
   acts: [
     {
-      card: { num: "ACT I", title: "THE FOURTH NAME", sub: "Follow MERIDIAN's trail to the rim." },
+      card: { num: "ACT I", title: "THE FOURTH NAME", sub: "Nine days of cabin air. MERIDIAN's station had more." },
       tone: 0,
       enterDelayMs: 1600,
       objectives: [
@@ -72,7 +72,7 @@ export const CHAPTER_2: Chapter = {
           onComplete: {
             transmissions: [
               {
-                header: "LANDER BLACK BOX — PILOT, LAST ENTRY",
+                header: "LANDER BLACK BOX — PILOT J. HALE",
                 body: "“Storm caught me on the ridge run. I'm down, I'm fine, the hull isn't. Vasquez, if you come for the tether rig it's in the cargo bay, it'll get you up the shelf faster than the stairs ever did. The stairs are gone, by the way. Something took them.”",
               },
             ],
@@ -156,7 +156,7 @@ export const CHAPTER_2: Chapter = {
             transmissions: [
               {
                 header: "DR. A. SOL — RESEARCH SUMMARY",
-                body: "“They are not animals. They have no lineage, no young, no waste. They crystallise out of the crust where it is disturbed and dissolve back when the disturbance stops. Inflammation. Antibodies. We are not being hunted. We are being treated.”",
+                body: "“No lineage, no young, no waste. They grow out of the crust wherever it's disturbed and sink back when the disturbance stops. Onset tracks the generator, the relays, our footsteps. In a patient I'd call it inflammation. We're the splinter.”",
               },
             ],
             codex: ["immune"],

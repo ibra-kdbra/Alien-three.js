@@ -54,14 +54,14 @@ export const CHAPTER_1: Chapter = {
         // Far plains, near the last relay leg
         dir: new THREE.Vector3(-0.55, -0.55, -0.63).normalize(),
         header: "MERIDIAN CREW ROSTER",
-        body: "Four names. Three are crossed out in Vasquez's handwriting. The last one — her own — is underlined, with a single word after it: “走 — walking.”",
+        body: "Four names. Three are crossed out, each with a date; one so hard the stylus tore the page. The fourth is Vasquez's own. Beside it, no date, one word: “Walking.”",
       },
     ],
   },
 
   acts: [
     {
-      card: { num: "ACT I", title: "SYSTEMS CHECK", sub: "The pad is stable. Nothing else is." },
+      card: { num: "ACT I", title: "SYSTEMS CHECK", sub: "Five minutes of air. MERIDIAN's cache is close." },
       tone: 0,
       enterDelayMs: 1600, // let the landing settle
       objectives: [
@@ -91,7 +91,7 @@ export const CHAPTER_1: Chapter = {
       card: {
         num: "ACT II",
         title: "THE RELAY NETWORK",
-        sub: "Three nodes. Three echoes of the Meridian crew.",
+        sub: "Each node still holds the crew's last logs.",
       },
       tone: 1,
       enterDelayMs: 2600,
@@ -107,7 +107,7 @@ export const CHAPTER_1: Chapter = {
             transmissions: [
               {
                 header: "MERIDIAN LOG 114 — CARTOGRAPHER I. RENN",
-                body: "“We mapped the ranges today. The dust here sings against the visor. Wind from the west every nineteen hours, regular as a heartbeat. It doesn't feel like weather. It feels like breathing.”",
+                body: "“Western ranges mapped. Wind from the west every nineteen hours, never more than four minutes off. Sixty cycles logged. Sol says weather isn't that punctual. I said lungs are. She didn't laugh.”",
               },
             ],
           },
@@ -141,7 +141,7 @@ export const CHAPTER_1: Chapter = {
             transmissions: [
               {
                 header: "MERIDIAN LOG 233 — CMDR. E. VASQUEZ",
-                body: "“Last node. If anyone hears this: the cycle isn't nineteen hours anymore. It's NOW. We're going down into the Scar — the rock holds off the worst of it. If we don't come back up, the network stays dark. Whoever you are: bring it online. Then leave before the sky closes.”",
+                body: "“Last node. The wind doesn't cycle any more; it just blows. Sol thought the network was calling them up out of the rock, so I'm shutting it down behind me and sheltering in the Scar. If anyone switches it back on, the sky closes within the hour.”",
               },
             ],
           },
@@ -187,7 +187,7 @@ export const CHAPTER_1: Chapter = {
     epitaph: "AURA rides out the storm on the pad. Down in the Scar, a beacon nobody should be alive to run is still transmitting.",
     transmission: {
       header: "INCOMING — MERIDIAN BEACON, LIVE",
-      body: "Source: the Scar, deep below the basin floor. Carrier: MERIDIAN survey band. Last keyed: forty seconds ago. AURA: “Rescue window confirmed, forty days. Lift-off not possible through the storm front. Beacon is not a recording. Repeat: not a recording.”",
+      body: "Source: the Scar, below the basin floor. Carrier: MERIDIAN survey band. Last keyed: two minutes ago. AURA: “ASTRA acknowledges. No descent through storm cover without a ground lock; next clear window in forty days. The beacon is not a recording. Repeat: not a recording.”",
       channel: "radio",
     },
     next: "rim-station",

@@ -77,7 +77,7 @@ export const CHAPTER_3: Chapter = {
             transmissions: [
               {
                 header: "AURA — SURVEY",
-                body: "“Vega, the beacon is directly below you, thirty metres under the floor. The floor has collapsed since MERIDIAN's last survey. Falls past fifteen metres will crack the suit: brake with the jetpack.”",
+                body: "“Vega, the floor's opened up since you crossed it. Sinkhole, thirty metres, old basalt ledges down the wall, and the beacon's at the bottom. Falls past fifteen metres will crack the suit: brake with the jetpack.”",
                 channel: "radio",
               },
             ],
@@ -97,7 +97,7 @@ export const CHAPTER_3: Chapter = {
             transmissions: [
               {
                 header: "RENN — ECHO",
-                body: "“Day three. The floor gave way under the rover. There are ledges, old basalt, going down like stairs. Something is calling. Not a sound, Sol. A pull.”",
+                body: "“Third day out. The floor opened an hour after I left the rover. Ledges going down, old basalt, spaced like stairs. And the air moves, Sol: down into the hole for a slow count of twenty, then back up. I'm following it.”",
               },
             ],
             codex: ["echoes"],
@@ -123,7 +123,7 @@ export const CHAPTER_3: Chapter = {
             transmissions: [
               {
                 header: "RENN — ECHO",
-                body: "“The crystal down here remembers. I touched one and saw Vasquez walking, a year from now. How can it remember something that hasn't happened yet?”",
+                body: "“The crystal down here records. I touched one and heard myself from this morning, word for word. It's been taking notes on me. Sol would want a sample. I'm leaving it a few things worth keeping.”",
               },
             ],
           },
@@ -182,7 +182,7 @@ export const CHAPTER_3: Chapter = {
             transmissions: [
               {
                 header: "I. RENN — LAST ECHO",
-                body: "“It isn't a planet with a sickness. It's a body. The crust is skin, the storms are its breath, and the crystal is memory: it keeps everything it takes. It kept me. It's warm in here, Vega. Tell Sol I was right.”",
+                body: "“Last survey note. The breath doesn't start here: the wind goes into the ground at a vent upwind of the rim. The Scar is only where it was hurt once. The crystal's up to my chest and it doesn't hurt. Sol, you told me not to come down. Don't you come down.”",
               },
             ],
             codex: ["renn"],
@@ -200,7 +200,7 @@ export const CHAPTER_3: Chapter = {
             transmissions: [
               {
                 header: "SUIT BEACON — CMDR. E. VASQUEZ",
-                body: "Not dropped: set up, on its stand, and switched on by hand. Footprints in the crystal dust lead away from it, further down. They are fresh.",
+                body: "Set up on its stand beside the column and slaved to a suit radio: someone keys it from far off. Scratched into the casing: RENN. SOL. The boot prints leading away are glazed with crystal. They climb out of the Scar, into the wind.",
               },
             ],
           },
@@ -234,12 +234,12 @@ export const CHAPTER_3: Chapter = {
     launch: false,
     next: "the-breathing-heart",
     title: "THE WARDEN FALLS",
-    band: { eyebrow: "THE SCAR · FORTY METRES DOWN", title: "SOMEONE IS ALIVE" },
-    headline: "Renn is in the crystal. The Warden is dead. Vasquez is alive, somewhere below.",
-    epitaph: "The planet is a body, and it is awake. Its storms are breath; its crystal remembers everything it takes.",
+    band: { eyebrow: "THE SCAR · THIRTY METRES DOWN", title: "WARDEN DOWN" },
+    headline: "The Warden is down. Renn and Sol stay with the crystal. Vasquez went on, into the wind.",
+    epitaph: "On the sinkhole floor, crystal is already closing over the place where the Warden fell.",
     transmission: {
       header: "CMDR. E. VASQUEZ — LIVE",
-      body: "“You killed its Warden. It'll grow another; it always does. I'm below you, Vega. Keep walking. And don't broadcast. Not yet.”",
+      body: "“That was its Warden. It'll grow another; it always does. Your ship says your name a lot, Vega. I'm not down there. I'm where the wind starts. Follow it, and send nothing on that network until we've talked.”",
       channel: "radio",
     },
   },

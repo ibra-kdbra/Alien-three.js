@@ -94,7 +94,7 @@ export const CODEX: CodexEntry[] = [
     category: "THE PLANET",
     title: "THE IMMUNE RESPONSE",
     source: "DR. A. SOL — RESEARCH SUMMARY",
-    body: "No lineage, no young, no waste. They crystallise out of the crust where it is disturbed and dissolve back when the disturbance stops. The relays, the generator, our footsteps: the planet feels them as wounds. We are not being hunted. We are being treated.",
+    body: "No lineage, no young, no waste. They grow out of the crust wherever it is disturbed and sink back when the disturbance stops. Onset tracks the generator, the relays, the crew's footsteps. In a patient it would be inflammation. MERIDIAN was the splinter.",
     hint: "Open Dr. Sol's lab at the rim station.",
   },
   {
@@ -102,7 +102,7 @@ export const CODEX: CodexEntry[] = [
     category: "THE PLANET",
     title: "THE OPEN FLOOR",
     source: "AURA — SURVEY",
-    body: "The Scar's floor has fallen into a sinkhole thirty metres deep since MERIDIAN's last survey. Old basalt ledges step down its wall. The rock at the bottom is warm, and it moves.",
+    body: "The Scar's floor has opened into a sinkhole thirty metres deep since the network came back on. Old basalt ledges step down its wall, and someone has been down them before. The rock at the bottom is warm, and it moves.",
     hint: "Reach the opening in the Scar.",
   },
   {
@@ -150,7 +150,7 @@ export const CODEX: CodexEntry[] = [
     category: "MERIDIAN",
     title: "THE FOURTH NAME",
     source: "LANDER BLACK BOX",
-    body: "MERIDIAN's pilot came down on the ridge in the first storm. The black box records the crash, a joke about the stairs, and then nine hours of wind. The name on the roster is scratched out too hard to read.",
+    body: "MERIDIAN's pilot, J. Hale, came down on the ridge in the first big storm. The black box records the crash, a joke about the stairs, and then nine hours of wind. Vasquez had ordered Hale to stay with the lander.",
     hint: "Find the crashed lander.",
   },
   {

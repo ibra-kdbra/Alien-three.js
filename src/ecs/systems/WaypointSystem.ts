@@ -135,6 +135,10 @@ function placeMarker(
   marker.root.style.left = `${x}px`;
   marker.root.style.top = `${y}px`;
   marker.root.classList.toggle("close", dist < 10 && !outside);
+  // Nothing is drawn over the aim point: near it a marker fades to a mark
+  const ax = x - w / 2;
+  const ay = y - h / 2;
+  marker.root.classList.toggle("near-aim", !outside && ax * ax + ay * ay < 130 * 130);
   marker.distLabel.textContent = `${dist} m`;
   return true;
 }

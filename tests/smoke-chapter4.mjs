@@ -152,12 +152,12 @@ await waitFor(page, () => !document.getElementById("btn-replay").disabled, "debr
     tx: document.getElementById("win-tx-body").textContent,
     next: document.getElementById("btn-next").hidden,
   }));
-  if (d.title !== "SIGNAL HOME" || !d.tx.includes("it was—") || !d.next) throw new Error(`broadcast debrief: ${JSON.stringify(d)}`);
+  if (d.title !== "SIGNAL HOME" || !d.tx.includes("Commander last") || !d.next) throw new Error(`broadcast debrief: ${JSON.stringify(d)}`);
   const rec = (await ev(() => window.__astra.getSave())).chapters["the-breathing-heart"];
   if (!rec?.endings?.includes("broadcast")) throw new Error("broadcast ending not recorded");
 }
 await shot("c4-broadcast");
-log("WON — SIGNAL HOME (Vasquez cut off mid-sentence)");
+log("WON — SIGNAL HOME (Vasquez logs the crew: commander last)");
 
 // --- SILENCE, from a checkpoint just before the choice ---
 await ev(() => {

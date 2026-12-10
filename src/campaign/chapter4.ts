@@ -145,17 +145,17 @@ export const CHAPTER_4: Chapter = {
             transmissions: [
               {
                 header: "CMDR. E. VASQUEZ — LIVE",
-                body: "“Don't come closer; the crystal's in the suit now. It kept me alive. Three years of it breathing for me. Renn was right: it's a body. The relays are a needle in it.”",
+                body: "“That's close enough. The crystal's in the suit now; it's been breathing for me for three years. Sol got to Renn before I did. She sat down beside him and it took her too. I walked until the wind stopped pushing. This is where it stops.”",
                 channel: "radio",
               },
               {
                 header: "CMDR. E. VASQUEZ — LIVE",
-                body: "“Your call got home because the network sang it. A small song wakes it a little: the storms, the spawn. A full broadcast, loud enough to give a ship a landing lock today, wakes all of it. One storm, the whole sky. Nothing on the surface lives through that. Not me.”",
+                body: "“Renn was right about what it is. The relays are a needle in it. A little traffic wakes it a little. A full broadcast, loud enough to land a capsule today, wakes all of it: one storm, the whole sky. Nothing on the surface lives through that. Not me.”",
                 channel: "radio",
               },
               {
                 header: "CMDR. E. VASQUEZ — LIVE",
-                body: "“Or we turn it off. Every node dark. It goes back to sleep, and we wait forty days for a ship that has to find us without a signal. I can't make this one for you. I've had three years, and I still can't.”",
+                body: "“Or we shut every node down and it goes back to sleep. The ship comes in forty days and has to find us blind. I shut it down once. Before that I left Hale on a ridge in a storm. I'm done making these calls. The uplink's behind you.”",
                 channel: "radio",
               },
             ],
@@ -170,10 +170,10 @@ export const CHAPTER_4: Chapter = {
           text: "DECIDE AT THE UPLINK",
           marker: { label: "UPLINK", className: "waypoint-extract" },
           title: "THE NETWORK",
-          body: "A full broadcast gives the rescue ship a landing lock now, and wakes the whole planet into one storm. Silence shuts the network down: the planet sleeps, and you wait forty days for a ship that has to find you by looking.",
+          body: "BROADCAST puts every node behind one call: the capsule gets its lock and comes down today, through the storm the call starts. SILENCE shuts every node down: the planet settles, and in forty days a ship comes looking for you blind.",
           options: [
-            { id: "broadcast", label: "BROADCAST", cost: "Go home today. The planet wakes, and Vasquez dies in the storm." },
-            { id: "silence", label: "SILENCE", cost: "Shut the network down. Wait forty days with Vasquez while the planet sleeps." },
+            { id: "broadcast", label: "BROADCAST", cost: "Go home today. The planet wakes into one storm, and Vasquez dies in it." },
+            { id: "silence", label: "SILENCE", cost: "Forty days on the station's air. With no lock, the ship may not find you." },
           ],
         },
       ],
@@ -236,10 +236,10 @@ export const CHAPTER_4: Chapter = {
       title: "SIGNAL HOME",
       band: { eyebrow: "RESCUE LOCK · ACQUIRED", title: "THE PLANET WAKES" },
       headline: "The capsule found your lock through the storm. You are going home.",
-      epitaph: "Behind you the whole sky turned to weather, and the relays sang until they burned.",
+      epitaph: "Behind you the whole sky turned to weather, and the relays held the lock until they burned.",
       transmission: {
         header: "CMDR. E. VASQUEZ — LIVE",
-        body: "“Vega. It's all right. Tell them what it was. Tell them it was alive, and it was—”",
+        body: "“Vega. Log it properly. MERIDIAN: four crew, all accounted for. Commander last.”",
         channel: "radio",
       },
     },
@@ -247,8 +247,8 @@ export const CHAPTER_4: Chapter = {
       launch: false,
       title: "SILENCE",
       band: { eyebrow: "MERIDIAN NETWORK · DARK", title: "THE PLANET SLEEPS" },
-      headline: "The network is dark. The storms are slowing. Forty days.",
-      epitaph: "Two people sit at the edge of a vent that breathes slower every hour, waiting for a ship that has to find them by looking.",
+      headline: "The network is dark, and the storms are already coming further apart.",
+      epitaph: "The station has air for forty days. Every morning you walk out to the Heart and sit with her.",
       transmission: {
         header: "CMDR. E. VASQUEZ — LIVE",
         body: "“Listen. It's breathing slower. Day one of forty, Vega. Tell me about home.”",
@@ -260,7 +260,7 @@ export const CHAPTER_4: Chapter = {
   ending: {
     launch: false,
     title: "SILENCE",
-    headline: "The network is dark. The storms are slowing. Forty days.",
-    epitaph: "Two people sit at the edge of a vent that breathes slower every hour.",
+    headline: "The network is dark, and the storms are already coming further apart.",
+    epitaph: "The station has air for forty days. Every morning you walk out to the Heart and sit with her.",
   },
 };

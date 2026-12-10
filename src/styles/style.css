@@ -1110,6 +1110,24 @@ kbd {
   display: none;
 }
 
+/* Nothing over the aim point: a marker near the crosshair fades to its mark */
+.waypoint {
+  transition: opacity 0.15s;
+}
+.waypoint.near-aim {
+  opacity: 0.35;
+}
+.waypoint.near-aim .waypoint-label,
+.waypoint.near-aim .waypoint-dist {
+  display: none;
+}
+
+/* A controller in hand: the focus is always visible */
+body.pad :focus {
+  outline: 2px solid var(--sys);
+  outline-offset: 3px;
+}
+
 /* Optional finds: small, violet, never pinned to the edge */
 .waypoint.waypoint-data {
   color: var(--data);
