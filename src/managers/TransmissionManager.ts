@@ -150,7 +150,7 @@ class TransmissionManager {
     this.panel.classList.toggle("radio", radio);
     this.panel.classList.add("visible");
     this.updateCount();
-    audioManager.playUIClick();
+    audioManager.playTransmissionOpen(radio);
 
     const resumed = this.setAside.get(line);
     if (resumed) {

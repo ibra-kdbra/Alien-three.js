@@ -86,7 +86,7 @@ class AudioManager {
     events.on("player:mantle", (h) => this.playMantle(h));
     events.on("player:evaded", () => this.playEvade());
     events.on("pickup:collected", () => this.playPickup());
-    events.on("datapad:collected", () => this.playPickup());
+    events.on("datapad:collected", () => this.playDataChirp());
     events.on("beacon:collected", () => this.playBeaconActivate());
     // Every slam and eruption lands with a sound, where it lands
     events.on("brute:slam", (pos) => this.playSlam(pos));
@@ -1415,6 +1415,78 @@ class AudioManager {
    * Two bright notes. Pickups taken close together climb a step each (up
    * to a fifth), so sweeping up a brute's shards sounds like a run.
    */
+  /**
+   * A transmission opening, in the suit: a live voice breaks squelch (a
+   * burst of band-passed static, then the carrier tone); a recording
+   * starts with the click of a deck and a breath of tape hiss.
+   */
+  public playTransmissionOpen(radio: boolean) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const buffer = this.getNoiseBuffer();
+    if (buffer) {
+      const n = ctx.createBufferSource();
+      n.buffer = buffer;
+      const f = ctx.createBiquadFilter();
+      f.type = radio ? "bandpass" : "highpass";
+      f.frequency.value = radio ? 2000 : 4500;
+      f.Q.value = radio ? 1.4 : 0.7;
+      const g = ctx.createGain();
+      const len = radio ? 0.09 : 0.35;
+      g.gain.setValueAtTime(radio ? 0.16 : 0.025, t);
+      g.gain.exponentialRampToValueAtTime(0.0005, t + len);
+      n.connect(f);
+      f.connect(g);
+      g.connect(this.helmetOut);
+      n.start(t);
+      n.stop(t + len + 0.02);
+    }
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    if (radio) {
+      // The carrier: a short tone as the channel opens
+      o.type = "sine";
+      o.frequency.value = 2500;
+      g.gain.setValueAtTime(0.0001, t + 0.07);
+      g.gain.exponentialRampToValueAtTime(0.05, t + 0.08);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+      o.start(t + 0.07);
+      o.stop(t + 0.18);
+    } else {
+      // The deck's click: a short low knock
+      o.type = "square";
+      o.frequency.setValueAtTime(140, t);
+      o.frequency.exponentialRampToValueAtTime(60, t + 0.03);
+      g.gain.setValueAtTime(0.06, t);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.04);
+      o.start(t);
+      o.stop(t + 0.05);
+    }
+    o.connect(g);
+    g.connect(this.helmetOut);
+  }
+
+  /** A data pad read into the suit: a quick rising chirp of tones, not the O₂ chime. */
+  public playDataChirp() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    [1320, 1760, 2349].forEach((freq, i) => {
+      const o = this.ctx!.createOscillator();
+      const g = this.ctx!.createGain();
+      o.type = "square";
+      o.frequency.value = freq;
+      const at = t + i * 0.045;
+      g.gain.setValueAtTime(0.0001, at);
+      g.gain.exponentialRampToValueAtTime(0.03, at + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, at + 0.05);
+      o.connect(g);
+      g.connect(this.helmetOut);
+      o.start(at);
+      o.stop(at + 0.06);
+    });
+  }
+
   public playPickup() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;

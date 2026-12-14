@@ -1463,3 +1463,14 @@ commits.
   it used to open straight back up. Now it stays closed while the debrief
   comes up, and the chapter's bells fall away under it, fifth, third,
   root, an octave down. The next run opens it again.
+
+## Era 46 — A voice on the radio
+
+- **Radio and recordings sound different coming in.** Every transmission
+  opened with the menu's click. A live voice on the suit radio now breaks
+  squelch (a burst of band-passed static, then the carrier's tone); a
+  recording starts with the knock of a deck and a breath of tape hiss. You
+  know before reading it whether someone is out there now or speaking
+  from three years ago.
+- **A data pad sounds like data.** Reading one used to make the O₂ shard
+  chime; it now chirps, a quick rising run of tones in the helmet.
