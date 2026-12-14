@@ -1,20 +1,8 @@
 import { events } from "../utils/EventBus";
 import { footing } from "../core/Footing";
 import { gameSettings } from "../core/GameSettings";
+import { MODES, SIGNAL, cadence, degreeFreq, nextDegree, type Walk } from "../audio/MusicTheory";
 
-/**
- * Each chapter's voice: its mode (semitone steps from the root), the
- * melody's root (never below 200 Hz, so laptops still carry it), the
- * drone's root, and how bright the glass bell strikes.
- */
-const MODES: Record<number, { root: number; steps: number[]; drone: number; bright: number }> = {
-  1: { root: 220.0, steps: [0, 2, 3, 5, 7, 8, 10], drone: 55.0, bright: 2.5 }, // A Aeolian: lost, plain
-  2: { root: 293.66, steps: [0, 2, 3, 5, 7, 9, 10], drone: 73.42, bright: 2.8 }, // D Dorian: work, a little hope
-  3: { root: 329.63, steps: [0, 1, 3, 5, 7, 8, 10], drone: 82.41, bright: 1.6 }, // E Phrygian: down, the flat second
-  4: { root: 293.66, steps: [0, 2, 4, 6, 7, 9, 11], drone: 73.42, bright: 3.2 }, // D Lydian: wonder, the raised fourth
-};
-/** The Signal: the relays, AURA, the call home (scale degrees, then lengths in beats). */
-const SIGNAL = { degrees: [4, 7, 6, 3], beats: [0.5, 0.5, 1, 2] };
 /** The reverb send on the open plain, and on a pit's floor. */
 export const SPACE_OPEN = 0.12;
 export const SPACE_DEEP = 0.5;
@@ -40,9 +28,8 @@ class AudioManager {
   // The melody's state: a scale degree that moves mostly by step, phrases
   // of a few notes with rests between, and the Signal now and then
   private mode = MODES[1];
-  private degree = 4;
+  private walk: Walk = { degree: 4, lastLeap: 0 };
   private phraseLeft = 0;
-  private lastLeap = 0;
   private motifIn = 75;
   private droneRoot = 55;
 
@@ -328,34 +315,6 @@ class AudioManager {
     }
   }
 
-  private degreeFreq(d: number): number {
-    const steps = this.mode.steps;
-    const octave = Math.floor(d / 7);
-    const semis = steps[((d % 7) + 7) % 7] + 12 * octave;
-    return this.mode.root * Math.pow(2, semis / 12);
-  }
-
-  /** The next degree: a step mostly, sometimes a skip or a leap (then back). */
-  private nextDegree(): number {
-    let d = this.degree;
-    if (this.lastLeap !== 0) {
-      d -= Math.sign(this.lastLeap);
-      this.lastLeap = 0;
-    } else {
-      const r = Math.random();
-      const dir = Math.random() < 0.5 ? -1 : 1;
-      if (r < 0.55) d += dir;
-      else if (r < 0.8) d += 2 * dir;
-      else if (r < 0.92) {
-        this.lastLeap = dir * (3 + Math.floor(Math.random() * 3));
-        d += this.lastLeap;
-      }
-    }
-    if (d < 0) d = -d;
-    if (d > 11) d = 22 - d;
-    return d;
-  }
-
   private scheduleMusic() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
@@ -377,15 +336,14 @@ class AudioManager {
         this.phraseLeft = 3 + Math.floor(Math.random() * 4);
         continue;
       }
-      this.degree = this.nextDegree();
+      this.walk.degree = nextDegree(this.walk, Math.random);
       this.phraseLeft--;
       if (this.phraseLeft === 0) {
         // A phrase comes to rest on a chord tone (root, third, fifth)
-        const chord = (d: number) => [0, 2, 4].includes(((d % 7) + 7) % 7);
-        if (!chord(this.degree)) this.degree += chord(this.degree - 1) ? -1 : 1;
+        this.walk.degree = cadence(this.walk.degree);
       }
-      this.playBell(this.degreeFreq(this.degree), this.nextNoteTime, 0.045);
-      if (Math.random() < 0.15) this.playBell(this.degreeFreq(this.degree + 2), this.nextNoteTime + 0.05, 0.02);
+      this.playBell(degreeFreq(this.mode, this.walk.degree), this.nextNoteTime, 0.045);
+      if (Math.random() < 0.15) this.playBell(degreeFreq(this.mode, this.walk.degree + 2), this.nextNoteTime + 0.05, 0.02);
       const span = gap * (0.75 + Math.random() * 0.5);
       this.nextNoteTime += span;
       this.motifIn -= span;
@@ -551,7 +509,7 @@ class AudioManager {
   private playMotif(t: number, beat: number, peak: number, notes = SIGNAL.degrees.length): number {
     let at = t;
     for (let i = 0; i < notes; i++) {
-      this.playBell(this.degreeFreq(SIGNAL.degrees[i]), at, peak);
+      this.playBell(degreeFreq(this.mode, SIGNAL.degrees[i]), at, peak);
       at += SIGNAL.beats[i] * beat;
     }
     return at - t + 0.4;

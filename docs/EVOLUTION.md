@@ -1352,3 +1352,24 @@ commits.
   already the objective, or when you are standing in it. The O₂ panel
   said how long the air would last; now the screen also says where to go
   to get more.
+
+## Era 38 — Checked in half a second
+
+- **Unit tests.** The game has been tested end to end in a real browser
+  with real input (eight suites, about forty minutes). It now also has 62
+  unit tests that run in Node in under a second (`npm run test:unit`, or
+  `npm run check` with the typecheck):
+  - stored settings are trusted key by key (wrong types, NaN, out of
+    range);
+  - the music: every degree of every chapter's mode lands in tune on a
+    note of that mode, the walk stays in range and answers a leap with a
+    step back, every phrase rests on a chord tone, the Signal fits;
+  - the Warden's pull: toward it, flat to the ground, strongest close in,
+    letting go a body length away and past its reach;
+  - the O₂ telemetry the HUD and the death screen read;
+  - the campaign as data, every chapter read the way the director will:
+    unique objective ids, every target, deck, refuge and codex entry
+    exists, every choice has its ending, every countdown's warnings fall
+    inside it, only the `{n}`/`{total}` placeholders are used.
+- The music's theory (modes, degrees, the walk, cadences) moved out of
+  the audio code into its own module so it could be tested on its own.

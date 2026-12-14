@@ -8,7 +8,9 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
-    "test": "node tests/run.mjs"
+    "test": "node tests/run.mjs",
+    "test:unit": "vitest run",
+    "check": "tsc --noEmit && vitest run"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.19.3",
@@ -23,6 +25,7 @@
     "@types/three": "^0.182.0",
     "puppeteer-core": "^25.3.0",
     "typescript": "^5.9.3",
-    "vite": "^7.3.1"
+    "vite": "^7.3.1",
+    "vitest": "^5.1.2"
   }
 }
