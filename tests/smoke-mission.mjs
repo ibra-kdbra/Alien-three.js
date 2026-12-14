@@ -43,24 +43,29 @@ for (let leg = 0; leg < 3; leg++) {
   let sawSpitters = 0;
   let sawBoss = false;
   let sawBolt = false;
+  let stages = 0; // the fight comes in stages: count the times it refilled
+  let wasEmpty = true;
+  let spittersSince = null; // sim time the spitters' stage came up
   for (;;) {
     const m = await page.evaluate(() => window.__astra.getMission());
     if (m.beaconsOnline >= leg + 1) break;
     const combat = await page.evaluate(() => window.__astra.getCombat());
     if (combat.alive > 0) {
-      sawSpitters = Math.max(
-        sawSpitters,
-        combat.positions.filter((p) => p.kind === "spitter").length,
-      );
+      if (wasEmpty) stages++;
+      wasEmpty = false;
+      const spittersUp = combat.positions.filter((p) => p.kind === "spitter").length;
+      if (spittersUp > 0 && spittersSince === null) spittersSince = m.stats.time;
+      sawSpitters = Math.max(sawSpitters, spittersUp);
       if (combat.positions.some((p) => p.kind === "brute")) sawBoss = true;
       if (combat.boltsFired > firedStart) sawBolt = true;
       // On spitter legs, let a spitter fire before clearing the wave
       // (wind-up 0.8 s, first shot within ~3 s of surfacing)
-      if (EXPECT_SPITTERS[leg] > 0 && !sawBolt && m.stats.time - simStart < 30) {
+      if (spittersUp > 0 && !sawBolt && m.stats.time - spittersSince < 30) {
         await sleep(400);
         continue;
       }
       await page.evaluate(() => window.__astra.killWave());
+      wasEmpty = true;
     }
     if (Date.now() - start > 300000) throw new Error(`TIMEOUT relay ${leg + 1}`);
     await sleep(300);
@@ -70,7 +75,9 @@ for (let leg = 0; leg < 3; leg++) {
   if (EXPECT_SPITTERS[leg] > 0 && !sawBolt)
     throw new Error(`leg ${leg + 1}: spitter never fired`);
   if (leg === 2 && !sawBoss) throw new Error("final relay: no brute guarded the node");
-  log(`relay ${leg + 1}/3 online (spitters=${sawSpitters}${sawBoss ? ", brute present" : ""})`);
+  const EXPECT_STAGES = [1, 2, 3];
+  if (stages < EXPECT_STAGES[leg]) throw new Error(`leg ${leg + 1}: the fight came in ${stages} stage(s), expected ${EXPECT_STAGES[leg]}`);
+  log(`relay ${leg + 1}/3 online (spitters=${sawSpitters}${sawBoss ? ", brute present" : ""}, ${stages} stages)`);
 }
 
 // The final relay must sit inside the Scar basin (story payoff): its

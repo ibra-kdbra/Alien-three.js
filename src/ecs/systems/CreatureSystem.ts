@@ -661,7 +661,13 @@ export function gateAlive(id: number): number {
 
 /** What the player must still clear: the open fight's creatures, else all. */
 export function fightLeft(): number {
-  return openGate ? gateAlive(openGate) : aliveCreatureCount();
+  return openGate ? gateAlive(openGate) + fightPending : aliveCreatureCount();
+}
+
+/** Still to come in the open fight (its later stages), counted in what is left. */
+let fightPending = 0;
+export function setFightPending(n: number) {
+  fightPending = n;
 }
 
 export function aliveCreatureCount(): number {

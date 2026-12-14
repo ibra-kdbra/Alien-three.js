@@ -2,11 +2,12 @@ import * as THREE from "three";
 import { queries } from "../World";
 import { events } from "../../utils/EventBus";
 import { missionState, currentWave } from "../../managers/MissionManager";
-import { spawnWave, spawnBrute, openFightGate, closeFightGate, gateAlive } from "./CreatureSystem";
+import { spawnWave, spawnBrute, openFightGate, closeFightGate, gateAlive, setFightPending } from "./CreatureSystem";
 import { audioManager } from "../../managers/AudioManager";
 import { relayLight, paintRelay } from "../factories/BeaconFactory";
 import { spawnImpact } from "./ParticleSystem";
 import { gameState } from "../../core/GameState";
+import { relayStages, stageSize, nextStageAt, type Stage } from "./RelayStages";
 
 let totalBeacons = 3;
 let collectedCount = 0;
@@ -15,6 +16,20 @@ let signalStrength = 0;
 // Non-objective relays idle at a fraction of full brightness; the current
 // target burns at full so the horizon always tells you where to go next.
 const IDLE_DIM = 0.22;
+
+function spawnStage(s: Stage, relay: THREE.Vector3, playerPos: THREE.Vector3) {
+  if (s.skitters + s.spitters > 0) {
+    if (s.behind) spawnWave(s.skitters + s.spitters, playerPos, s.spitters, { behind: true });
+    else spawnWave(s.skitters + s.spitters, relay, s.spitters);
+  }
+  if (s.brute) {
+    // The guardian rises behind the relay, not up through its mast
+    const up = relay.clone().normalize();
+    const away = relay.clone().sub(playerPos).projectOnPlane(up);
+    if (away.lengthSq() < 1e-4) away.set(1, 0, 0).projectOnPlane(up);
+    spawnBrute(relay.clone().addScaledVector(away.normalize(), 6));
+  }
+}
 
 const _lightAt = new THREE.Vector3();
 let litThisTick = false;
@@ -78,14 +93,11 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
       if (player.playerControl?.hasCutter && wave) {
         beacon.booting = true;
         ud.gate = openFightGate();
-        spawnWave(wave.count, object3d.position, wave.spitters);
-        // The guardian rises behind the relay, not up through its mast
-        if (wave.brute) {
-          const up = object3d.position.clone().normalize();
-          const away = object3d.position.clone().sub(playerPos).projectOnPlane(up);
-          if (away.lengthSq() < 1e-4) away.set(1, 0, 0).projectOnPlane(up);
-          spawnBrute(object3d.position.clone().addScaledVector(away.normalize(), 6));
-        }
+        const stages = relayStages(wave);
+        spawnStage(stages[0], object3d.position, playerPos);
+        ud.stages = stages;
+        ud.stage = 1;
+        setFightPending(stages.slice(1).reduce((n, s) => n + stageSize(s), 0));
         events.emit("log:message", "RELAY BOOTING — CLEAR THE STORM-SPAWN", "warn");
         audioManager.playLowOxygenWarning();
         continue;
@@ -94,11 +106,26 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
       beacon.booting = true;
     }
 
+    // The next stage, as the last one is nearly down
+    const stages = ud.stages as Stage[] | undefined;
+    if (beacon.booting && gameState.isPlaying && ud.gate && stages && ud.stage < stages.length && gateAlive(ud.gate) <= nextStageAt(stages[ud.stage - 1])) {
+      const s = stages[ud.stage++];
+      spawnStage(s, object3d.position, playerPos);
+      setFightPending(stages.slice(ud.stage).reduce((n, x) => n + stageSize(x), 0));
+      if (s.brute) events.emit("log:message", "THE GROUND BEHIND THE RELAY IS MOVING — THE GUARDIAN", "danger");
+      else if (s.behind) {
+        events.emit("log:message", "MORE SURFACING — BEHIND YOU", "danger");
+        events.emit("sound:caption", "Shrieks behind you", playerPos);
+      }
+    }
+
     // Only a live run brings a relay online: at a game over the creatures
     // are cleared, which used to count as the wave being beaten (and the
     // checkpoint then skipped the fight the player had just lost)
-    if (beacon.booting && gameState.isPlaying && (!ud.gate || gateAlive(ud.gate) === 0)) {
+    const allUp = !stages || ud.stage >= stages.length;
+    if (beacon.booting && gameState.isPlaying && allUp && (!ud.gate || gateAlive(ud.gate) === 0)) {
       if (ud.gate) closeFightGate(ud.gate);
+      setFightPending(0);
       // Collect the beacon
       beacon.collected = true;
       collectedCount++;

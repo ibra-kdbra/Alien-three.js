@@ -1373,3 +1373,15 @@ commits.
     inside it, only the `{n}`/`{total}` placeholders are used.
 - The music's theory (modes, degrees, the walk, cadences) moved out of
   the audio code into its own module so it could be tested on its own.
+
+## Era 39 — A fight with a shape
+
+- **Relay fights come in stages.** Bringing a relay up used to raise its
+  whole wave at once; the last one put eight creatures and the brute on
+  the field together. Now each comes as the last is nearly down (two or
+  fewer left): the skitters first, then two more behind you with the
+  spitters, then the guardian alone, rising behind the relay. Each relay
+  fight has a rise to it, the spitters arrive when you are already
+  turned toward the skitters, and the brute gets the stage a set piece
+  needs. The objective's count says how many are left in all, the stages
+  still to come included.
