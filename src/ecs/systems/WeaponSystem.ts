@@ -68,6 +68,20 @@ let pulseFx: { mesh: THREE.Mesh; life: number } | null = null;
 let fireCooldown = 0;
 let beamLife = 0;
 let sinceShot = 9;
+/**
+ * A roll timed through an attack vents the cutter at once and overcharges
+ * it for a moment: shots hit half as hard again (a skitter in two) and the
+ * beam runs thicker. The roll becomes a way in, not only a way out.
+ */
+const OVERCHARGE_TIME = 2;
+const OVERCHARGE_MULT = 1.5;
+let overcharge = 0;
+events.on("player:evaded", () => {
+  heat = 0;
+  overheated = false;
+  overcharge = OVERCHARGE_TIME;
+});
+events.on("game:start", () => (overcharge = 0));
 let queuedTap = false;
 
 let beamMesh: THREE.Mesh | null = null;
@@ -283,11 +297,12 @@ function shoot(pad: boolean) {
   if (creature) {
     weak = flaringCoreHit(creature, pad ? PAD_BEAM_RADIUS : BEAM_RADIUS);
     if (weak) (creature.object3d!.userData.core as THREE.Object3D).getWorldPosition(_hitPoint);
-    killed = damageCreature(creature, weak ? DAMAGE * CORE_MULT : DAMAGE, false, _dirV);
+    const hot = overcharge > 0 ? OVERCHARGE_MULT : 1;
+    killed = damageCreature(creature, (weak ? DAMAGE * CORE_MULT : DAMAGE) * hot, false, _dirV);
   }
   impact(creature, world, killed);
   if (creature && weak) coreBroken(creature, killed);
-  drawBeam(1, 1);
+  drawBeam(overcharge > 0 ? 1.6 : 1, 1);
 
   audioManager.playArcFire(heat / 100);
   heat += HEAT_PER_SHOT;
@@ -431,6 +446,7 @@ export function updateWeaponSystem(dt: number) {
 
   // Heat sheds all the time (holding a charge too), faster once the trigger rests
   sinceShot += dt;
+  overcharge = Math.max(0, overcharge - dt);
   heat = Math.max(0, heat - (sinceShot > COOL_DELAY ? COOL_IDLE : COOL_FIRING) * dt);
   if (overheated && heat <= OVERHEAT_LOCK_UNTIL) {
     overheated = false;
@@ -489,8 +505,10 @@ export function cutterState(): {
   charge: number;
   pulseCooldown: number;
   pulseCooldownTotal: number;
+  /** Seconds of overcharge left (a roll through an attack). */
+  overcharge: number;
 } {
-  return { heat, overheated, charge: charging ? charge : 0, pulseCooldown, pulseCooldownTotal: PULSE_COOLDOWN };
+  return { heat, overheated, charge: charging ? charge : 0, pulseCooldown, pulseCooldownTotal: PULSE_COOLDOWN, overcharge };
 }
 
 /** Test-only: fire a full-charge shot along the camera, return how many it hit. */

@@ -421,6 +421,10 @@ async function bootstrap() {
     emit(name: string, ...args: unknown[]) {
       (events.emit as (n: string, ...a: unknown[]) => boolean)(name, ...args);
     },
+    async cutter() {
+      const { cutterState } = await import("./ecs/systems/WeaponSystem");
+      return cutterState();
+    },
     async setHeat(value: number, lock = false) {
       const { debugSetHeat } = await import("./ecs/systems/WeaponSystem");
       debugSetHeat(value, lock);

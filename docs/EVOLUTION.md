@@ -1309,3 +1309,21 @@ commits.
   slam, clean up between them. Waiting spitters keep their perches and
   waiting skitters their place in the ring. The idea is the attack token
   from DOOM's combat AI, applied to every kind instead of one.
+
+## Era 35 — The bite, and the roll as a way in
+
+- **Skitters bite.** A skitter's lunge used to end in nothing you could
+  feel: it pressed against you and the suit lost air, about 3.5 O₂ a
+  pass, under every threshold that shows a hit. Now the lunge ends in one
+  bite (8 O₂, the hit flash and thud, once per lunge) and the skitter
+  lets go and hops back a metre and a half. Its crouch is the tell; a
+  roll through the bite takes nothing. The slow drain of something
+  pressed against you is down from 7 to 3 O₂ a second.
+- **Overcharge.** A roll that passes through an attack (a bite, a bolt,
+  a slam) now vents the cutter on the spot, clears an overheat lock and
+  overcharges it for two seconds: shots hit half as hard again (two take
+  a skitter), the beam runs thicker, the crosshair glows and says so. The
+  slow motion on a perfect roll is shorter (0.2 s), since the overcharge
+  is the reward. The roll becomes a way in as well as a way out, the way
+  Returnal's Overload and Gears' active reload turn a defensive beat into
+  an offensive one.

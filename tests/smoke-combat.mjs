@@ -175,6 +175,15 @@ await untilSim(
   log(`attack budget holds: at most ${maxLoad} of 3 points`);
 }
 
+// --- 4d. A roll through an attack vents the cutter and overcharges it ---
+await page.evaluate(() => window.__astra.setHeat(80, true));
+await page.evaluate(() => window.__astra.emit("player:evaded", { x: 0, y: 0, z: 0 }));
+{
+  const c = await page.evaluate(() => window.__astra.cutter());
+  if (c.heat > 0 || c.overheated || !(c.overcharge > 1.5)) throw new Error(`evade did not overcharge: ${JSON.stringify(c)}`);
+  log(`a perfect roll: heat ${c.heat}, overcharged ${c.overcharge.toFixed(1)} s`);
+}
+
 // --- 5. Spitters move to a new perch after a shot ---
 await page.evaluate(() => window.__astra.killWave());
 await untilSim(async () => (await window.__astra.getCombat()).alive === 0, "cleared", 5);

@@ -59,7 +59,8 @@ const KILL_HOLD: Record<string, number> = {
   warden: 0.2,
 };
 events.on("creature:shatter", (_pos, kind) => hitStop(KILL_HOLD[kind] ?? 0.04));
-events.on("player:evaded", () => slowMo(0.32, 0.35));
+// A beat of slow motion on a perfect roll; short, since the overcharge is the reward
+events.on("player:evaded", () => slowMo(0.2, 0.35));
 events.on("game:start", () => {
   state.hold = 0;
   state.slow = 0;

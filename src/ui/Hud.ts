@@ -405,15 +405,16 @@ class Hud {
       this.vitals.classList.remove("armed");
       return;
     }
-    const { heat, overheated, charge, pulseCooldown, pulseCooldownTotal } = cutterState();
+    const { heat, overheated, charge, pulseCooldown, pulseCooldownTotal, overcharge } = cutterState();
     this.reticle.classList.toggle("hot", heat > 0.5 || overheated);
     this.reticle.classList.toggle("warm", heat > 70 && !overheated);
     this.reticle.classList.toggle("locked", overheated);
     this.reticle.classList.toggle("charging", charge > 0);
     this.reticle.classList.toggle("charged", charge >= 1);
+    this.reticle.classList.toggle("overcharged", overcharge > 0);
     this.heatFill.style.strokeDashoffset = String(100 - heat);
     this.chargeFill.style.strokeDashoffset = String(100 - charge * 100);
-    this.reticleLabel.textContent = overheated ? "VENTING" : charge >= 1 ? "CHARGED · RELEASE" : "";
+    this.reticleLabel.textContent = overheated ? "VENTING" : charge >= 1 ? "CHARGED · RELEASE" : overcharge > 0 ? "OVERCHARGED" : "";
     this.reticleLabel.style.color = overheated ? "" : "var(--sys)";
 
     // Pulse readiness

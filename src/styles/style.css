@@ -582,6 +582,12 @@ kbd {
   animation: crosshair-hit 0.18s ease-out;
 }
 
+/* A roll through an attack: the cutter runs hot, the crosshair glows */
+#reticle.overcharged #crosshair {
+  color: var(--sys);
+  filter: drop-shadow(0 0 4px var(--sys)) drop-shadow(0 0 10px var(--sys));
+}
+
 /* A beam into a flaring core: bigger still, in the core's own colour */
 #crosshair.crit {
   animation: crosshair-crit 0.36s ease-out;

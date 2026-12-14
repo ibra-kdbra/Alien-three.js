@@ -115,6 +115,8 @@ export type Entity = {
     speed: number;
     phase: number; // animation phase offset
     lungeDir?: { x: number; y: number; z: number };
+    /** Skitter: this lunge has already bitten (once per lunge). */
+    bitten?: boolean;
     /** Seconds it has wanted to move and couldn't (wedged in rock). */
     stuckFor?: number;
     /** Knocked back by a hit: seconds left, and which way (world). */

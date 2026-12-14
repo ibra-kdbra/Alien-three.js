@@ -73,7 +73,13 @@ function revent(entity: Entity, playerPos: THREE.Vector3) {
 const FLINCH_TIME = 0.12; // a hit shoves a creature back...
 const FLINCH_SPEED = 3.0; // ...this fast (~0.35 m)
 const DRAIN_RANGE = 1.7; // suit drain radius while hunting/lunging
-const DRAIN_RATE = 7.0; // O₂ per second on contact
+const DRAIN_RATE = 3.0; // O₂ per second on contact (the skitter's damage is its bite now)
+// A skitter's lunge ends in one bite you can see coming (the crouch) and
+// roll through, then it lets go and hops back. (It used to just press in
+// and drain, 3.5 O₂ a pass that never registered as a hit.)
+const BITE_REACH = 1.3; // centre to centre
+const BITE_DAMAGE = 8;
+const BITE_HOP = 0.5; // seconds of being knocked back: about 1.5 m
 const HEAVY_DRAIN = 4.0; // the big ones' damage belongs to their slams
 const MAX_ALIVE = 12;
 
@@ -544,6 +550,7 @@ let slamFill: THREE.Mesh | null = null;
 const SLAM_LUNGE_DIST = LUNGE_SPEED * 0.7 * LUNGE_TIME; // how far the brute travels before it lands
 const _slamCenter = new THREE.Vector3();
 const _slamAt = new THREE.Vector3();
+const _bite = new THREE.Vector3();
 const SLAM_RED = new THREE.Color(0xff4757);
 const SLAM_WHITE = new THREE.Color(0xffffff);
 
@@ -1492,6 +1499,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         if (c.stateTime >= telegraphTime) {
           c.state = "lunge";
           c.stateTime = 0;
+          c.bitten = false;
           const lunge = playerPos.clone().sub(group.position).normalize();
           c.lungeDir = { x: lunge.x, y: lunge.y, z: lunge.z };
           if (heavy(c.kind)) {
@@ -1554,6 +1562,17 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           // Keep clamped to the surface
           _dir.copy(group.position).normalize();
           surfacePlace(group as THREE.Group, _dir);
+        }
+        if (c.kind === "skitter" && !c.bitten && playing && group.position.distanceTo(playerPos) < BITE_REACH) {
+          c.bitten = true;
+          if (!evaded(group.position)) {
+            hurtPlayer(player.playerControl, BITE_DAMAGE, group.position, "contact", "SUIT BREACHED BY STORM-SPAWN");
+          }
+          // It lets go and hops back out of reach
+          c.lungeDir = undefined;
+          _bite.copy(group.position).sub(playerPos);
+          c.flinch = BITE_HOP;
+          c.flinchDir = { x: _bite.x, y: _bite.y, z: _bite.z };
         }
         if (c.stateTime >= LUNGE_TIME) {
           // Brute slam lands as an AoE — being inside the radius when it
