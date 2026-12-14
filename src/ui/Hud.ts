@@ -130,9 +130,10 @@ class Hud {
       const k = this.hint.querySelector("kbd");
       if (k) k.textContent = pad ? "START" : "ESC";
       const p = this.pulseRow.querySelector("kbd");
-      if (p) p.textContent = pad ? "RB" : "Q";
+      if (p) p.textContent = pad ? "RB" : inputManager.keyLabel("pulse");
     };
     inputManager.onDeviceChange(paintHint);
+    inputManager.onBindingsChange(paintHint);
 
     window.addEventListener("resize", () => this.updateScale());
     events.on("ui:size", () => this.updateScale());

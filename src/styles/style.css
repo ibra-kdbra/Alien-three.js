@@ -588,6 +588,29 @@ kbd {
   filter: drop-shadow(0 0 4px var(--sys)) drop-shadow(0 0 10px var(--sys));
 }
 
+/* Controls: a rebindable key */
+.controls-table .bind {
+  min-width: 64px;
+  padding: 3px 10px;
+  border: 1px solid var(--line-1);
+  background: var(--surface-1);
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+
+.controls-table .bind:hover,
+.controls-table .bind:focus-visible {
+  border-color: var(--sys);
+}
+
+.controls-table .bind.listening {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
 /* A beam into a flaring core: bigger still, in the core's own colour */
 #crosshair.crit {
   animation: crosshair-crit 0.36s ease-out;

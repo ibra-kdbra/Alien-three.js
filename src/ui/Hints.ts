@@ -1,4 +1,5 @@
 import { events } from "../utils/EventBus";
+import type { BindableAction } from "../core/KeyBindings";
 import { wind } from "../ecs/systems/WindSystem";
 import { tetherState } from "../ecs/systems/TetherSystem";
 import { gameState } from "../core/GameState";
@@ -27,6 +28,8 @@ const compact = window.matchMedia("(max-width: 899px), (max-height: 499px)");
 
 type Device = "keyboard" | "gamepad";
 const key = (k: string) => `<kbd>${k}</kbd>`;
+/** The key the player has bound to an action (it may not be the default). */
+const kb = (a: BindableAction) => inputManager.keyLabel(a);
 
 interface Ctx {
   playTime: number;
@@ -100,28 +103,28 @@ const HINTS: Hint[] = [
   },
   {
     id: "pulse",
-    text: (d) => `${d === "gamepad" ? key("RB") : key("Q")} pulse <span class="note">· stuns and shoves everything close</span>`,
+    text: (d) => `${d === "gamepad" ? key("RB") : key(kb("pulse"))} pulse <span class="note">· stuns and shoves everything close</span>`,
     ready: (c) => c.hasCutter > 0 && c.crowd >= 3,
     done: (c) => c.pulsed,
     timeout: 12,
   },
   {
     id: "dodge",
-    text: (d) => `${d === "gamepad" ? key("B") : key("X")} roll <span class="note">· slams, strikes and bolts pass through you mid-roll</span>`,
+    text: (d) => `${d === "gamepad" ? key("B") : key(kb("dodge"))} roll <span class="note">· slams, strikes and bolts pass through you mid-roll</span>`,
     ready: (c) => c.hasCutter > 0 && c.struck,
     done: (c) => c.dodged,
     timeout: 10,
   },
   {
     id: "quake",
-    text: (d) => `Jump the shockwave <span class="note">· or ${d === "gamepad" ? key("B") : key("X")} roll through it</span>`,
+    text: (d) => `Jump the shockwave <span class="note">· or ${d === "gamepad" ? key("B") : key(kb("dodge"))} roll through it</span>`,
     ready: (c) => c.quake,
     done: (c) => c.quakeCleared,
     timeout: 8,
   },
   {
     id: "inhale",
-    text: (d) => `${d === "gamepad" ? key("RB") : key("Q")} pulse or a charged shot while it breathes in <span class="note">· it chokes, and takes double</span>`,
+    text: (d) => `${d === "gamepad" ? key("RB") : key(kb("pulse"))} pulse or a charged shot while it breathes in <span class="note">· it chokes, and takes double</span>`,
     ready: (c) => c.inhale,
     done: (c) => c.choked,
     timeout: 10,
@@ -142,20 +145,20 @@ const HINTS: Hint[] = [
   },
   {
     id: "brake",
-    text: (d) => `Hold ${d === "gamepad" ? key("A") : key("SPACE")} while falling <span class="note">· the jetpack brakes the drop</span>`,
+    text: (d) => `Hold ${d === "gamepad" ? key("A") : key(kb("jump"))} while falling <span class="note">· the jetpack brakes the drop</span>`,
     ready: (c) => c.falling > 0.3,
     done: (c) => c.braked,
     timeout: 6,
   },
   {
     id: "tether",
-    text: (d) => `Aim at the cliff top and press ${d === "gamepad" ? key("X") : key("E")} to tether up`,
+    text: (d) => `Aim at the cliff top and press ${d === "gamepad" ? key("X") : key(kb("action"))} to tether up`,
     ready: (c) => c.hasTether > 2 && c.climb,
     done: (c) => c.tethered,
   },
   {
     id: "yank",
-    text: (d) => `${d === "gamepad" ? key("X") : key("E")} on a spitter <span class="note">· the tether drags it off its perch</span>`,
+    text: (d) => `${d === "gamepad" ? key("X") : key(kb("action"))} on a spitter <span class="note">· the tether drags it off its perch</span>`,
     ready: (c) => c.hasTether > 0 && c.spitter && c.tethered,
     done: (c) => c.yanked,
     timeout: 12,
@@ -185,27 +188,27 @@ const HINTS: Hint[] = [
     text: (d) =>
       d === "gamepad"
         ? `${key("LS")} move · ${key("RS")} look`
-        : `${key("W")}${key("A")}${key("S")}${key("D")} move · ${key("MOUSE")} look`,
+        : `${key(kb("move_forward"))}${key(kb("move_left"))}${key(kb("move_backward"))}${key(kb("move_right"))} move · ${key("MOUSE")} look`,
     ready: (c) => c.playTime > 4.5,
     done: (c) => c.moving > 3,
   },
   {
     id: "sprint",
-    text: (d) => `${d === "gamepad" ? key("LT") : key("SHIFT")} sprint <span class="note">· burns O₂ ×4</span>`,
+    text: (d) => `${d === "gamepad" ? key("LT") : key(kb("sprint"))} sprint <span class="note">· burns O₂ ×4</span>`,
     ready: (c) => c.moving > 3,
     done: (c) => c.sprinting > 2,
     timeout: 20,
   },
   {
     id: "jump",
-    text: (d) => `${d === "gamepad" ? key("A") : key("SPACE")} jump · hold in the air for the jetpack`,
+    text: (d) => `${d === "gamepad" ? key("A") : key(kb("jump"))} jump · hold in the air for the jetpack`,
     ready: (c) => c.sprinting > 2 || c.playTime > 45,
     done: (c) => c.jetpacking > 0.5,
     timeout: 30,
   },
   {
     id: "sonar",
-    text: (d) => `${d === "gamepad" ? key("SELECT") : key("F")} sonar ping <span class="note">· finds relays</span>`,
+    text: (d) => `${d === "gamepad" ? key("SELECT") : key(kb("scanner"))} sonar ping <span class="note">· finds relays</span>`,
     ready: (c) => missionState.actIndex >= 1 && c.actTime > 25,
     done: (c) => c.pinged,
     timeout: 15,

@@ -1405,3 +1405,18 @@ commits.
   after, at double damage, as with the brute. Standing off and chipping
   at it from range used to be safe; now distance is a choice with a cost,
   the same one the brute has made since its own leap.
+
+## Era 42 — Your keys
+
+- **Rebinding.** The Controls tab's keyboard column is now a row of keys
+  you can click: click one, press its new key. A key already in use swaps
+  places, so nothing is ever left unbound; Esc cancels; pause (Esc, C)
+  and confirm (Enter) stay where they are. Bindings are kept with the
+  settings, and RESET KEYS brings back the defaults.
+- **Every prompt says your key.** The one-time prompts ("Q pulse", "X
+  roll", "E tether"...), the pulse key on the vitals and the Controls
+  tab all read the key from the bindings, so what the screen says is
+  what the key does.
+- Unit tests cover the bindings: stored ones trusted only when valid,
+  swaps that leave no key on two actions, reserved keys refused, key
+  names as printed.

@@ -1,4 +1,16 @@
 import { events } from "../utils/EventBus";
+import { keyMapOf, keyName, mergeBindings, rebind, type BindableAction, type Bindings } from "../core/KeyBindings";
+
+const KEYS_STORAGE = "astra.keys.v1";
+
+function loadBindings(): Bindings {
+  try {
+    const raw = localStorage.getItem(KEYS_STORAGE);
+    return mergeBindings(raw ? JSON.parse(raw) : null);
+  } catch {
+    return mergeBindings(null); // corrupt or blocked storage: the defaults
+  }
+}
 
 // Simple Input Action mapping
 export type InputAction =
@@ -43,22 +55,45 @@ const LOOK_CURVE = 1.7;
 export class InputManager {
   private keys: Record<string, boolean> = {};
 
-  // Map actions to specific keys
-  private keyMap: Record<string, InputAction> = {
-    KeyW: "move_forward",
-    KeyS: "move_backward",
-    KeyA: "move_left",
-    KeyD: "move_right",
-    Space: "jump",
-    ShiftLeft: "sprint",
-    ShiftRight: "sprint",
-    KeyE: "action",
-    AltLeft: "free_look",
-    KeyV: "camera_mode",
-    KeyF: "scanner",
-    KeyQ: "pulse",
-    KeyX: "dodge",
-  };
+  // The keyboard's bindings (rebindable in the Controls tab) and the
+  // key → action lookup built from them
+  private bindings: Bindings = loadBindings();
+  private keyMap: Record<string, InputAction> = keyMapOf(this.bindings);
+  private bindingListeners: Array<() => void> = [];
+
+  /** The key bound to `action`, as printed on it ("Q", "SPACE"). */
+  public keyLabel(action: BindableAction): string {
+    return keyName(this.bindings[action][0]);
+  }
+
+  /** Bind `code` to `action` (swapping with whatever had it). False if the key is reserved. */
+  public rebind(action: BindableAction, code: string): boolean {
+    const next = rebind(this.bindings, action, code);
+    if (!next) return false;
+    this.applyBindings(next);
+    return true;
+  }
+
+  public resetBindings() {
+    this.applyBindings(mergeBindings(null));
+  }
+
+  /** Called whenever a binding changes (labels repaint). */
+  public onBindingsChange(fn: () => void) {
+    this.bindingListeners.push(fn);
+  }
+
+  private applyBindings(b: Bindings) {
+    this.bindings = b;
+    this.keyMap = keyMapOf(b);
+    this.keys = {}; // nothing held under an old binding
+    try {
+      localStorage.setItem(KEYS_STORAGE, JSON.stringify(b));
+    } catch {
+      /* private mode: this session only */
+    }
+    this.bindingListeners.forEach((fn) => fn());
+  }
 
   constructor() {
     window.addEventListener("keydown", (e) => this.onKeyDown(e));

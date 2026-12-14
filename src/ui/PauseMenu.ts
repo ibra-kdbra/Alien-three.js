@@ -12,6 +12,7 @@ import {
   type CameraSettingsData,
 } from "../core/CameraSettings";
 import { gameSettings, saveGameSettings, type GameSettingsData } from "../core/GameSettings";
+import { BINDABLE, type BindableAction } from "../core/KeyBindings";
 import { saves } from "../managers/SaveManager";
 import { retryFromCheckpoint, quitToTitle } from "./Navigation";
 import { CODEX } from "../campaign/codex";
@@ -55,6 +56,23 @@ class PauseMenu {
     this.applyMotion();
 
     events.on("game:start", () => (this.started = true));
+
+    // Rebinding: the next key pressed goes to the action being listened
+    // for, before anything else hears it (Esc cancels)
+    window.addEventListener(
+      "keydown",
+      (e) => {
+        if (!this.capturing) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        if (e.code !== "Escape" && !inputManager.rebind(this.capturing.action, e.code)) {
+          this.capturing.button.textContent = "RESERVED";
+          return; // still listening
+        }
+        this.stopListening();
+      },
+      true,
+    );
 
     window.addEventListener("keydown", (e) => {
       if (this.isOpen) {
@@ -521,30 +539,77 @@ class PauseMenu {
     return row;
   }
 
+  /** The action whose key is being listened for, and its button. */
+  private capturing: { action: BindableAction; button: HTMLButtonElement } | null = null;
+
+  /**
+   * Controls: the fixed ones as text, the rebindable keys as buttons
+   * (click, then press the new key; Esc cancels; a key already in use
+   * swaps with it).
+   */
   private controlsTable() {
-    const rows: [string, string, string][] = [
-      ["Move", "W A S D", "Left stick"],
-      ["Look", "Mouse", "Right stick"],
-      ["Sprint (burns O₂)", "Shift", "LT / L3"],
-      ["Jump · climb a ledge · jetpack (hold)", "Space", "A"],
-      ["Fire the arc cutter", "Hold left mouse", "Hold RT"],
-      ["Charge a piercing shot", "Hold right mouse, release", "Hold LB, release"],
-      ["Pulse (stun, shove)", "Q", "RB"],
-      ["Roll (attacks pass through)", "X", "B"],
-      ["Tether (climb, drag a creature)", "E", "X"],
-      ["Sonar ping", "F", "Select"],
-      ["Camera mode", "V", "Y"],
-      ["Free look", "Alt", ""],
-      ["Zoom", "Mouse wheel", ""],
-      ["Pause", "Esc or C", "Start"],
-    ];
+    const wrap = document.createElement("div");
     const table = document.createElement("table");
     table.className = "controls-table";
-    table.innerHTML =
-      "<thead><tr><th></th><th>KEYBOARD</th><th>CONTROLLER</th></tr></thead><tbody>" +
-      rows.map(([a, k, g]) => `<tr><td>${a}</td><td>${k}</td><td>${g}</td></tr>`).join("") +
-      "</tbody>";
-    return table;
+    table.innerHTML = "<thead><tr><th></th><th>KEYBOARD</th><th>CONTROLLER</th></tr></thead>";
+    const body = document.createElement("tbody");
+    const row = (label: string, keyCell: string | HTMLElement, pad: string) => {
+      const tr = document.createElement("tr");
+      const a = document.createElement("td");
+      a.textContent = label;
+      const k = document.createElement("td");
+      k.append(keyCell);
+      const g = document.createElement("td");
+      g.textContent = pad;
+      tr.append(a, k, g);
+      body.appendChild(tr);
+    };
+    row("Look", "Mouse", "Right stick");
+    row("Fire the arc cutter", "Hold left mouse", "Hold RT");
+    row("Charge a piercing shot", "Hold right mouse, release", "Hold LB, release");
+    for (const b of BINDABLE) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "bind";
+      btn.setAttribute("aria-label", `${b.label}: change key`);
+      const paint = () => {
+        if (this.capturing?.button !== btn) btn.textContent = inputManager.keyLabel(b.action);
+      };
+      paint();
+      this.refreshers.push(paint);
+      btn.addEventListener("click", () => this.listenFor(b.action, btn));
+      row(b.label, btn, b.pad);
+    }
+    row("Zoom", "Mouse wheel", "");
+    row("Pause", "Esc or C", "Start");
+    table.appendChild(body);
+    const reset = this.button("RESET KEYS", "btn secondary small", () => {
+      this.stopListening();
+      inputManager.resetBindings();
+      this.refreshers.forEach((r) => r());
+    });
+    reset.style.marginTop = "12px";
+    const how = document.createElement("p");
+    how.className = "setting-desc";
+    how.textContent = "Click a key, then press its new one. Esc cancels; a key already in use swaps places.";
+    wrap.append(how, table, reset);
+    inputManager.onBindingsChange(() => this.refreshers.forEach((r) => r()));
+    return wrap;
+  }
+
+  private listenFor(action: BindableAction, button: HTMLButtonElement) {
+    this.stopListening();
+    this.capturing = { action, button };
+    button.classList.add("listening");
+    button.textContent = "PRESS A KEY";
+  }
+
+  private stopListening() {
+    if (!this.capturing) return;
+    const { button } = this.capturing;
+    this.capturing = null;
+    button.classList.remove("listening");
+    this.refreshers.forEach((r) => r());
   }
 }
 
