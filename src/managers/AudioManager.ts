@@ -45,6 +45,12 @@ class AudioManager {
   // heartbeat, alarms, the HUD) beside it, on the effects level
   private master: GainNode | null = null;
   private musicBus: GainNode | null = null;
+  // Snapshots: what pause and death do to the mix (after the volume
+  // settings, so those stay the player's)
+  private sfxSnap: GainNode | null = null;
+  private musicSnap: GainNode | null = null;
+  private musicTone: BiquadFilterNode | null = null;
+  private dead = false;
   private sfxBus: GainNode | null = null;
   private helmetBus: GainNode | null = null;
   // The space the sounds are in: one reverb both buses send into
@@ -87,6 +93,16 @@ class AudioManager {
     // Nothing keeps leaking behind the pause menu or after the run
     events.on("pause:changed", (paused) => paused && this.drainLeak(0));
     events.on("game:over", () => this.drainLeak(0));
+    // Paused, the world holds its breath; dead, it stays muffled
+    events.on("pause:changed", (paused) => this.snapshot(paused ? "pause" : "play"));
+    events.on("game:over", () => {
+      this.dead = true;
+      this.snapshot("dead");
+    });
+    events.on("game:start", () => {
+      this.dead = false;
+      this.snapshot("play");
+    });
   }
 
   public init() {
@@ -129,9 +145,17 @@ class AudioManager {
       this.master.connect(this.ctx.destination);
       this.bus.connect(pre);
       this.musicBus = this.ctx.createGain();
-      this.musicBus.connect(this.bus);
+      this.musicTone = this.ctx.createBiquadFilter();
+      this.musicTone.type = "lowpass";
+      this.musicTone.frequency.value = 20000;
+      this.musicSnap = this.ctx.createGain();
+      this.musicBus.connect(this.musicTone);
+      this.musicTone.connect(this.musicSnap);
+      this.musicSnap.connect(this.bus);
       this.sfxBus = this.ctx.createGain();
-      this.sfxBus.connect(this.bus);
+      this.sfxSnap = this.ctx.createGain();
+      this.sfxBus.connect(this.sfxSnap);
+      this.sfxSnap.connect(this.bus);
       this.helmetBus = this.ctx.createGain();
       this.helmetBus.connect(pre);
       // A sense of space. The world's sounds and the music send into one
@@ -436,7 +460,7 @@ class AudioManager {
       this.fightBus.gain.setTargetAtTime(this.fightLevel, t, rising ? 0.4 : 1.6);
     }
     const muffle = live ? Math.min(1, Math.max(0, (0.15 - o2) / 0.12)) : 0;
-    if (Math.abs(muffle - this.lastMuffle) > 0.01) {
+    if (!this.dead && Math.abs(muffle - this.lastMuffle) > 0.01) {
       this.lastMuffle = muffle;
       this.bus.frequency.setTargetAtTime(20000 * Math.pow(650 / 20000, muffle), t, 0.4);
     }
@@ -723,6 +747,33 @@ class AudioManager {
     lfo.start(t);
     o.stop(t + 2.55);
     lfo.stop(t + 2.55);
+  }
+
+  /**
+   * Pause: effects out (the jetpack, the charge hum, the wind all stop),
+   * the music down and darker. Death: the world stays muffled instead of
+   * opening back up, and the bells fall away.
+   */
+  private snapshot(state: "play" | "pause" | "dead") {
+    if (!this.ctx || !this.sfxSnap || !this.musicSnap || !this.musicTone || !this.bus) return;
+    const t = this.ctx.currentTime;
+    const pause = state === "pause";
+    this.sfxSnap.gain.setTargetAtTime(pause ? 0 : 1, t, 0.05);
+    this.musicSnap.gain.setTargetAtTime(pause ? 0.5 : 1, t, 0.12);
+    this.musicTone.frequency.setTargetAtTime(pause ? 1200 : 20000, t, 0.12);
+    if (state === "dead") {
+      this.bus.frequency.setTargetAtTime(320, t, 0.3);
+      this.playDeathFall();
+    } else if (state === "play") {
+      this.lastMuffle = -1; // the next render tick sets the muffle afresh
+    }
+  }
+
+  /** The chapter's bells, falling: the fifth, the third, the root, slow and quiet. */
+  private playDeathFall() {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + 0.4;
+    [4, 2, 0].forEach((d, i) => this.playBell(degreeFreq(this.mode, d) / 2, t + i * 0.95, 0.05));
   }
 
   /** The storm's countdown passing a mark: a siren that rises and falls. */

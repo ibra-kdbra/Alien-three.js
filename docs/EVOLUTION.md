@@ -1451,3 +1451,15 @@ commits.
   waking into a fight sounds a klaxon at the machine, the Warden's
   arrival a klaxon, its phases a low boom under a tritone, the storm's
   marks a siren; the beep means O₂ again.
+
+## Era 45 — Held breath, and the end
+
+- **Pause holds its breath.** The pause menu used to sit over a world
+  still roaring: the jetpack, the charge hum, the Heart's wind. Now the
+  effects fall silent under it and the music drops by half behind a
+  low-pass, and both come back as you resume. The volume sliders are
+  untouched by it (the snapshot sits after them).
+- **Death stays down.** Running out of air muffles the world; on death
+  it used to open straight back up. Now it stays closed while the debrief
+  comes up, and the chapter's bells fall away under it, fifth, third,
+  root, an octave down. The next run opens it again.
