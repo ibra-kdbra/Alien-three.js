@@ -1196,6 +1196,11 @@ body.pad :focus {
   color: var(--data);
 }
 
+/* Low on air: where to breathe (the suit's own colour) */
+.waypoint.waypoint-air {
+  color: var(--sys);
+}
+
 .waypoint.waypoint-data .waypoint-icon {
   width: 12px;
   height: 12px;

@@ -1342,3 +1342,13 @@ commits.
   recharges stops the line with a dull click, instead of the tether
   passing through it and pulling you into the fight behind. The combo is
   still there: yank, then a charged shot does double on the stunned.
+
+## Era 37 — Where to breathe
+
+- **Low on air, the way to air.** Below 30% O₂ a teal AIR marker points
+  to the nearest place the suit can refill: a relay not yet taken (and
+  not booting), the dropship's pad, or the restored station's deck when
+  the storm isn't in its scrubbers. It stays away when that place is
+  already the objective, or when you are standing in it. The O₂ panel
+  said how long the air would last; now the screen also says where to go
+  to get more.

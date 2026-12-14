@@ -6,6 +6,7 @@ import { gameState } from "../../core/GameState";
 import { relayBooting } from "./BeaconSystem";
 import { fightLeft } from "./CreatureSystem";
 import { introPlaying } from "./CameraSystem";
+import { nearestAir, O2_LOW } from "./OxygenSystem";
 
 /**
  * Screen-space waypoint markers (DOM overlay).
@@ -173,6 +174,20 @@ export function updateWaypointSystem() {
     _world.addScaledVector(_world.clone().normalize(), target.className === "waypoint-extract" ? 6 : 4);
     placeMarker(marker, _world, _ground, playerPos);
     _touched.add("target");
+  }
+
+  // Low on air: the nearest place to breathe, unless that is already the
+  // objective or the player is standing in it
+  const pc = player.playerControl;
+  if (pc && gameState.isPlaying && !cinematic && pc.oxygen <= O2_LOW) {
+    const air = nearestAir(playerPos);
+    const same = air && target && target.position.distanceTo(air.position) < 6;
+    if (air && !air.inside && !same) {
+      const marker = getMarker("air", "AIR", "waypoint-air");
+      _ground.set(air.position.x, air.position.y, air.position.z);
+      _world.copy(_ground).addScaledVector(_ground.clone().normalize(), 3);
+      if (placeMarker(marker, _world, _ground, playerPos)) _touched.add("air");
+    }
   }
 
   // Optional data pads: only nearby, only on screen, never mid-fight or mid-evacuation

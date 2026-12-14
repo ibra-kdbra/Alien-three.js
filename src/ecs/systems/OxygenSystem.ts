@@ -25,6 +25,31 @@ const BEACON_REFUEL_RADIUS = 4.0;
  * that jumps straight past a line still triggers it.
  */
 export const O2_LOW = 30;
+
+/**
+ * The nearest place the suit can refill from `at` (a relay not yet taken
+ * and not booting, the dropship's pad, the restored station's deck), and
+ * whether the player is already in its reach. Null if there is none.
+ */
+export function nearestAir(at: { distanceTo(p: { x: number; y: number; z: number }): number }): {
+  position: { x: number; y: number; z: number };
+  distance: number;
+  inside: boolean;
+} | null {
+  let best: { position: { x: number; y: number; z: number }; distance: number; inside: boolean } | null = null;
+  const consider = (p: { x: number; y: number; z: number }, radius: number) => {
+    const d = at.distanceTo(p);
+    if (!best || d < best.distance) best = { position: p, distance: d, inside: d < radius };
+  };
+  for (const beacon of queries.beacons) {
+    if (!beacon.beacon || !beacon.object3d || beacon.beacon.collected || beacon.beacon.booting) continue;
+    consider(beacon.object3d.position, BEACON_REFUEL_RADIUS);
+  }
+  const dropship = queries.dropships.first;
+  if (dropship?.object3d) consider(dropship.object3d.position, DROPSHIP_REFUEL_RADIUS);
+  if (missionState.refuge && !missionState.stormActive) consider(missionState.refuge, refugeRadius());
+  return best;
+}
 export const O2_CRITICAL = 15;
 
 let lastOxygen = -1;
