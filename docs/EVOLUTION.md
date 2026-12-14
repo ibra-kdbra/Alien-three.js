@@ -1327,3 +1327,18 @@ commits.
   is the reward. The roll becomes a way in as well as a way out, the way
   Returnal's Overload and Gears' active reload turn a defensive beat into
   an offensive one.
+
+## Era 36 — No free immunities
+
+- **Bolts lead.** A spitter aimed at where you were: with almost a second
+  of flight, walking in a straight line was enough to never be hit. Its
+  bolts now lead you by most of the way you will travel while they fly.
+  Walking straight gets clipped; a sprint (which costs air), a change of
+  direction or a roll still clears it.
+- **The tether's yank is a pick, not a lock.** It shared the climbing
+  pull's half-second cooldown, so one creature could be yanked and
+  stunned over and over. A yank now has its own four-second cooldown and
+  stuns for a second (down from 1.4); a creature caught while it
+  recharges stops the line with a dull click, instead of the tether
+  passing through it and pulling you into the fight behind. The combo is
+  still there: yank, then a charged shot does double on the stunned.

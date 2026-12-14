@@ -35,7 +35,11 @@ const STUCK_TIME = 0.5; // no progress for this long: let go
 const COOLDOWN = 0.5;
 const YANK_TIME = 0.3;
 const YANK_DAMAGE = 15;
-const YANK_STUN = 1.4;
+const YANK_STUN = 1.0;
+// A yank is a pick, not a stun-lock: it has its own cooldown (the pull
+// for climbing keeps its half second). A creature caught while it is
+// recharging stops the line: no yank, and no pull into the fight behind it.
+const YANK_COOLDOWN = 4;
 const CREATURE_HIT_RADIUS = 1.4;
 const LINE_FADE = 0.18;
 
@@ -53,6 +57,7 @@ type Pull = {
 type Yank = { mode: "yank"; entity: Entity; t: number; from: THREE.Vector3; to: THREE.Vector3 };
 let state: { mode: "idle" } | Pull | Yank = { mode: "idle" };
 let cooldown = 0;
+let yankCooldown = 0;
 let lineFade = 0;
 const lineEnd = new THREE.Vector3();
 let line: THREE.Mesh | null = null;
@@ -140,8 +145,15 @@ function fire(origin: THREE.Vector3, dir: THREE.Vector3): "creature" | "anchor" 
   );
   const hitT = hit ? hit.timeOfImpact : Infinity;
 
+  if (creature && creatureT < hitT && yankCooldown > 0) {
+    audioManager.playUIClick();
+    lineEnd.copy(coreOf(creature, _core));
+    lineFade = 0.5;
+    return "miss";
+  }
   audioManager.playTether();
   if (creature && creatureT < hitT) {
+    yankCooldown = YANK_COOLDOWN;
     const c = creature.creature!;
     const from = creature.object3d!.position.clone();
     // To the player's feet, a couple of metres in front
@@ -198,6 +210,7 @@ function release(pop: boolean) {
 /** Fixed tick, before the character controller. */
 export function updateTetherSystem(dt: number) {
   cooldown = Math.max(0, cooldown - dt);
+  yankCooldown = Math.max(0, yankCooldown - dt);
   const player = queries.player.first;
   const pc = player?.playerControl;
   const pressed = inputManager.consumePressed("action");

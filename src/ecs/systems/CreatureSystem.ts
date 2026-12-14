@@ -111,6 +111,10 @@ const SPITTER_WINDUP = 0.8; // flare before the shot — the dodge cue
 const SPITTER_COOLDOWN = 2.6;
 const BOLT_SPEED = 15.0;
 const BOLT_HIT_RADIUS = 1.3;
+// Bolts lead a moving target by this much of its travel during the flight:
+// a walk in a straight line no longer outruns one, a sprint (which costs
+// air) or a change of direction or a roll still does
+const BOLT_LEAD = 0.7;
 const BOLT_DAMAGE = 8; // O₂ per hit
 const BOLT_LIFE = 3.5;
 
@@ -551,6 +555,7 @@ const SLAM_LUNGE_DIST = LUNGE_SPEED * 0.7 * LUNGE_TIME; // how far the brute tra
 const _slamCenter = new THREE.Vector3();
 const _slamAt = new THREE.Vector3();
 const _bite = new THREE.Vector3();
+const _lead = new THREE.Vector3();
 const SLAM_RED = new THREE.Color(0xff4757);
 const SLAM_WHITE = new THREE.Color(0xffffff);
 
@@ -1438,6 +1443,9 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         if (c.stateTime >= SPITTER_WINDUP) {
           const from = group.position.clone().addScaledVector(_dir, ud.muzzle ?? 0.9);
           const target = playerPos.clone().addScaledVector(_playerDir, 1.2);
+          const pv = player.playerControl.velocity;
+          _lead.set(pv.x, pv.y, pv.z).projectOnPlane(_playerDir);
+          target.addScaledVector(_lead, (from.distanceTo(target) / BOLT_SPEED) * BOLT_LEAD);
           if (playing) fireBolt(from, target);
           c.spitCooldown = c.kind === "pillar" ? PILLAR_COOLDOWN : SPITTER_COOLDOWN;
           if (c.kind === "spitter") onSpitterFired(c, rand); // move to a new perch before the next shot
