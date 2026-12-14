@@ -16,6 +16,13 @@ import type { Chapter } from "./types";
  */
 const LANDER = new THREE.Vector3(0.517, 0.737, 0.436).normalize();
 const STATION = new THREE.Vector3(0.623, 0.119, 0.773).normalize();
+const POLE = new THREE.Vector3(0, 1, 0);
+/** A point a fraction of the way along the surface from `a` to `b`, nudged sideways (metres). */
+function along(a: THREE.Vector3, b: THREE.Vector3, f: number, side = 0): THREE.Vector3 {
+  const p = a.clone().lerp(b, f).normalize();
+  const sideDir = new THREE.Vector3().crossVectors(p, b.clone().sub(a)).normalize();
+  return p.addScaledVector(sideDir, side / 200).normalize();
+}
 
 export const CHAPTER_2: Chapter = {
   id: "rim-station",
@@ -27,6 +34,14 @@ export const CHAPTER_2: Chapter = {
     relaysOnline: true,
     sites: [
       { id: "lander", kind: "lander", dir: LANDER },
+      // MERIDIAN's trail: their markers from the pad to the lander and on
+      // toward the rim (the act is called the trail; it had none). Each
+      // stands where it can be seen from the one before, found by casting
+      // sight lines over the terrain: one over the rise past the pad, then
+      // two over the crests beyond the lander, until the shelf is in view.
+      { id: "trail-1", kind: "beacon", dir: along(POLE, LANDER, 0.24, 8) },
+      { id: "trail-2", kind: "beacon", dir: along(LANDER, STATION, 0.1, 0) },
+      { id: "trail-3", kind: "beacon", dir: along(LANDER, STATION, 0.44, -8) },
       { id: "station", kind: "shelf", dir: STATION },
       { id: "generator", kind: "console", dir: STATION, on: "station", offset: [-4.5, 3.2], label: "GENERATOR" },
       { id: "scrubbers", kind: "console", dir: STATION, on: "station", offset: [4.5, 3.2], label: "SCRUBBERS" },

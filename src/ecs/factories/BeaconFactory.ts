@@ -349,7 +349,7 @@ function paintState(group: THREE.Object3D, state: RelayLook, t: number) {
  * where you look through its middle, no hard edge at its sides, and fading
  * out as it climbs. The material's own opacity still sets its strength.
  */
-function lightShaft(mat: THREE.MeshBasicMaterial) {
+export function lightShaft(mat: THREE.MeshBasicMaterial) {
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying float vShaftH;\nvarying float vShaftFacing;")

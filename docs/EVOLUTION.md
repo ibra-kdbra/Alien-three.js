@@ -1092,6 +1092,28 @@ crust that was the brightest thing on screen.
   and the vent gas lit like the ground under it instead of glowing like a
   lamp.
 
+## Era 26 — Places you can find by eye
+
+The world review's point was that the planet worked as a lobby between
+arenas: the routes were navigated by the arrow on the HUD, and the game's
+best mechanic, the Heart's breath, was used about once.
+
+- **The way home is in the sky.** While the evacuation is on, a warm
+  shaft stands over the ship, the colour of its lamps rather than the
+  relays' teal, so the run to the pad can be steered by eye across the
+  Scar and over the crown.
+- **MERIDIAN's trail.** Chapter 2's first act is called the trail and had
+  none. Three of the crew's markers now lead from the pad to the lander
+  and on toward the rim, each standing where it can be seen from the one
+  before (found by casting sight lines over the terrain: the first spot
+  tried was hidden behind a rise), and each lamp has a glow that carries
+  down the trail; a fist-sized lamp alone was gone at twenty metres.
+- **The breath matters.** Chapter 4's gusts are stronger than a sprint and
+  come twice as often: in the open you lose ground, so the crossing is
+  shelter to shelter, timed to the Heart's breathing. (The test that
+  checks a gust pushes in the open now takes the gust's time from the
+  wind itself instead of a fixed second.)
+
 ---
 
 ## Engineering lessons the history encodes

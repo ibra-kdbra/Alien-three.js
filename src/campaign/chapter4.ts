@@ -47,7 +47,10 @@ export const CHAPTER_4: Chapter = {
     start: "station",
     restored: ["generator", "scrubbers", "lab"],
     refuge: "station",
-    wind: { from: HEART, lull: 14, gust: 6, strength: 9, reach: 170 },
+    // A gust stronger than a sprint: in the open you lose ground, so the
+    // crossing is shelter to shelter on the Heart's breath (it used to be
+    // walkable straight through, and the lulls long enough to ignore it)
+    wind: { from: HEART, lull: 7, gust: 6, strength: 13, reach: 170 },
     sites: [
       { id: "station", kind: "shelf", dir: STATION },
       { id: "generator", kind: "console", dir: STATION, on: "station", offset: [-4.5, 3.2], label: "GENERATOR" },

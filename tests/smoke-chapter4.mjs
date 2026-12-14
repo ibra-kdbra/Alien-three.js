@@ -79,7 +79,12 @@ const standByRock = (lee) =>
     window.__astra.teleport(p.x, p.y, p.z); // onto the ground there
   }, lee);
 const drift = async () => {
-  await ev(() => window.__astra.setWindTime(17.2)); // inside a gust
+  // Into a gust, from the wind's own timing: at time 0 the gust is a lull and
+  // a rise away (a fixed time broke when the cycle was retuned)
+  await ev(() => window.__astra.setWindTime(0));
+  await waitSim(0.05);
+  const toGust = (await ev(() => window.__astra.windState())).toGust;
+  await ev((t) => window.__astra.setWindTime(t), toGust + 0.5);
   await waitSim(0.3);
   const a = (await ev(() => window.__astra.getPlayerState())).position;
   await waitSim(1.2);

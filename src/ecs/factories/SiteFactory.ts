@@ -12,6 +12,7 @@ import { fitHelmet } from "./Helmet";
 import { wind } from "../systems/WindSystem";
 import { decalMaterial, groundDecal } from "./GroundDecal";
 import { scorchTexture } from "../../utils/ProceduralTexture";
+import { halo } from "./DropshipModel";
 import type { Chapter, Site } from "../../campaign/types";
 
 /**
@@ -52,6 +53,8 @@ const shelves = new Map<string, Shelf>();
 const positions = new Map<string, THREE.Vector3>();
 const consoles = new Map<string, ConsoleVisual>();
 const blinkers: THREE.MeshStandardMaterial[] = [];
+/** Glows round the trail markers' lamps, blinking with them. */
+const blinkHalos: THREE.SpriteMaterial[] = [];
 /** Tether anchors: up the cliff face to `via`, then across onto the deck. */
 const anchors: { at: THREE.Vector3; via: THREE.Vector3; landing: THREE.Vector3 }[] = [];
 
@@ -130,6 +133,7 @@ export function setConsoleState(id: string, progress: number, online: boolean) {
 export function updateSiteVisuals(elapsed: number) {
   const on = Math.sin(elapsed * 3) > 0.2 ? 4 : 0.2;
   for (const m of blinkers) m.emissiveIntensity = on;
+  for (const m of blinkHalos) m.opacity = on > 1 ? 0.85 : 0.06;
   // Unread memory crystals breathe; read ones settle
   for (const e of echoes.values()) {
     const k = e.fused ? 0.35 : 1;
@@ -392,7 +396,21 @@ function buildBeacon(site: Site) {
   box.position.y = 1.55;
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 6), blinker(0xffaa22));
   lamp.position.y = 1.85;
-  group.add(box, lamp);
+  // A lamp the size of a fist is gone at twenty metres: a glow round it
+  // keeps the marker readable down the trail (it blinks with the lamp)
+  const glowMat = new THREE.SpriteMaterial({
+    map: halo(),
+    color: 0xffaa33,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    transparent: true,
+    fog: false,
+  });
+  blinkHalos.push(glowMat);
+  const glow = new THREE.Sprite(glowMat);
+  glow.scale.setScalar(2.6);
+  glow.position.y = 1.85;
+  group.add(box, lamp, glow);
   renderer.scene.add(group);
   solidParts(group, [
     { shape: RAPIER.ColliderDesc.capsule(0.55, 0.36), at: new THREE.Vector3(0, 0.95, 0) },

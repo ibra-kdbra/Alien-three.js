@@ -8,6 +8,7 @@ import { consoleScreenTexture, hazardBandTexture, padMarkingsTexture, scorchText
 import { padDeckMaterial } from "../../core/Surfaces";
 import { markMetal } from "../../core/Footing";
 import { buildDropship, blinkNavLights, halo, type NavLight } from "./DropshipModel";
+import { lightShaft } from "./BeaconFactory";
 import RAPIER from "@dimforge/rapier3d-compat";
 
 /**
@@ -42,7 +43,9 @@ const site: {
   status: PadLamp | null;
   lights: NavLight[];
   center: THREE.Vector3;
-} = { lamps: [], floods: [], status: null, lights: [], center: new THREE.Vector3() };
+  /** A warm shaft over the ship while the evacuation is on. */
+  beam: THREE.Mesh | null;
+} = { lamps: [], floods: [], status: null, lights: [], center: new THREE.Vector3(), beam: null };
 
 const LAMP_COLOR = new THREE.Color(0xffb648);
 const STATUS_COLOR = new THREE.Color(0x4dffb0);
@@ -70,6 +73,12 @@ export function updateLandingSiteVisuals(elapsed: number, extraction: boolean) {
     site.status.halo.material.opacity = k;
   }
   blinkNavLights(site.lights, elapsed);
+  // The way home, drawn in the sky: the run to the ship can be steered by
+  // eye instead of only by the arrow on the HUD
+  if (site.beam) {
+    site.beam.visible = extraction;
+    if (extraction) (site.beam.material as THREE.MeshBasicMaterial).opacity = 0.2 + 0.06 * Math.sin(elapsed * 2.2);
+  }
 }
 
 /** A glow sprite (additive, no lighting cost). */
@@ -88,6 +97,28 @@ export function createLandingZone(planetRadius: number) {
   // planet's up there
   const position = spawnDir.clone().multiplyScalar(height);
   site.center.copy(position);
+  {
+    // The evacuation beam (hidden until the storm comes): warm, the ship's
+    // colour, unlike the relays' cold teal
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xffc27a,
+      transparent: true,
+      opacity: 0.2,
+      side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+      fog: false,
+    });
+    lightShaft(mat);
+    const beam = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 0.8, 300, 12, 1, true), mat);
+    const up = position.clone().normalize();
+    beam.position.copy(position).addScaledVector(up, 150);
+    beam.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), up);
+    beam.visible = false;
+    beam.name = "EvacBeam";
+    renderer.scene.add(beam);
+    site.beam = beam;
+  }
   site.lamps = [];
   site.floods = [];
   /** The ground's height (local Y) under a local (x, z). */
