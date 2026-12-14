@@ -186,7 +186,22 @@ export function updateWaypointSystem() {
       const marker = getMarker("air", "AIR", "waypoint-air");
       _ground.set(air.position.x, air.position.y, air.position.z);
       _world.copy(_ground).addScaledVector(_ground.clone().normalize(), 3);
-      if (placeMarker(marker, _world, _ground, playerPos)) _touched.add("air");
+      if (placeMarker(marker, _world, _ground, playerPos)) {
+        _touched.add("air");
+        // Both off to the same side: stack it under the objective's arrow,
+        // not on top of it
+        const t = markers.get("target");
+        if (t && _touched.has("target")) {
+          const scale = parseFloat(document.documentElement.style.getPropertyValue("--hud-scale")) || 1;
+          const ty = parseFloat(t.root.style.top);
+          const dx = parseFloat(marker.root.style.left) - parseFloat(t.root.style.left);
+          const dy = parseFloat(marker.root.style.top) - ty;
+          if (Math.abs(dx) < 110 * scale && Math.abs(dy) < 58 * scale) {
+            const below = ty + 62 * scale < window.innerHeight - 24;
+            marker.root.style.top = `${ty + (below ? 62 : -62) * scale}px`;
+          }
+        }
+      }
     }
   }
 
