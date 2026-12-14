@@ -136,6 +136,23 @@ await untilSim(
   log(`charged shot pierced ${hits}, heat ${Math.round(heat)}`);
 }
 
+// --- 4b. A beam into a spitter's flaring throat: double damage, the spit breaks ---
+await page.evaluate(() => window.__astra.killWave());
+await untilSim(async () => (await window.__astra.getCombat()).alive === 0, "cleared for the throat", 5);
+await page.evaluate(() => window.__astra.spawnCreatures(1, 1, 30));
+await untilSim(
+  async () => (await window.__astra.getCombat()).positions.some((p) => p.kind === "spitter" && p.state !== "burrow"),
+  "spitter surfaced",
+  10,
+);
+{
+  const r = await page.evaluate(() => window.__astra.coreShot(200));
+  if (!r?.weak) throw new Error(`throat shot missed the flare (${JSON.stringify(r)})`);
+  if (r.hp !== 200 - 68) throw new Error(`throat shot did ${200 - r.hp}, expected 68`);
+  if (r.state !== "stunned") throw new Error(`the spit was not broken (state ${r.state})`);
+  log(`beam in the flare: 68 damage, spit broken`);
+}
+
 // --- 5. Spitters move to a new perch after a shot ---
 await page.evaluate(() => window.__astra.killWave());
 await untilSim(async () => (await window.__astra.getCombat()).alive === 0, "cleared", 5);

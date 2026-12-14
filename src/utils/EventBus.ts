@@ -27,6 +27,8 @@ export interface GameEvents {
   "mission:failed": (reason: string) => void;
   "datapad:collected": (loreIndex: number) => void;
   "creature:killed": () => void;
+  /** A beam went into a flaring core (spitter, pillar). */
+  "creature:corehit": (kind: string) => void;
   /** O₂ lost to an attack; `source` is where it came from (for the direction ring). */
   "player:damaged": (amount: number, source?: { x: number; y: number; z: number }) => void;
   /** A one-off O₂ change worth showing as a chip (+25 relay, −8 bolt). */

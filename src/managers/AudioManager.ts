@@ -1622,6 +1622,42 @@ class AudioManager {
     osc.stop(t + 0.1);
   }
 
+  /** A beam into a flaring throat: glass cracking, and a ping falling away. */
+  public playCoreCrack(pos?: { x: number; y: number; z: number }) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const dest = pos ? this.spot(pos, 20) : this.out;
+    const buffer = this.getNoiseBuffer();
+    if (buffer) {
+      const n = ctx.createBufferSource();
+      n.buffer = buffer;
+      const hp = ctx.createBiquadFilter();
+      hp.type = "highpass";
+      hp.frequency.value = 2600;
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.45, t);
+      ng.gain.exponentialRampToValueAtTime(0.001, t + 0.12);
+      n.connect(hp);
+      hp.connect(ng);
+      ng.connect(dest);
+      n.start(t);
+      n.stop(t + 0.13);
+    }
+    const o = ctx.createOscillator();
+    const g = ctx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(1900, t);
+    o.frequency.exponentialRampToValueAtTime(640, t + 0.38);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.28, t + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.42);
+    o.connect(g);
+    g.connect(dest);
+    o.start(t);
+    o.stop(t + 0.44);
+  }
+
   /** Low dissonant rumble-chirp when storm-spawn vent from the ground. */
   public playCreatureAlert(pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;

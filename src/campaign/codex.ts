@@ -30,7 +30,7 @@ export const CODEX: CodexEntry[] = [
     category: "STORM-SPAWN",
     title: "SPITTER",
     source: "DR. A. SOL — SPECIMEN NOTE 7",
-    body: "Hangs back and spits something hot and corrosive. The throat flares magenta a moment before; that is your cue to move. It never stays where it fired from. Renn swears they move like something is telling them where to stand.",
+    body: "Hangs back and spits something hot and corrosive. The throat flares magenta a moment before: move, or put the cutter into the flare, which cracks it and swallows the shot. It never stays where it fired from. Renn swears they move like something is telling them where to stand.",
     hint: "Sonar ping a spitter.",
   },
   {

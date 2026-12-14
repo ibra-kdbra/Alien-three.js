@@ -119,6 +119,21 @@ function ensureBeam() {
 
 
 const IDENT = { x: 0, y: 0, z: 0, w: 1 };
+/**
+ * The weak point: a spitter's (or a pillar's) core while it flares to fire.
+ * A beam into the flare does double and breaks the shot; at other times
+ * the throat is just crystal. Reading the tell becomes a way to attack as
+ * well as a cue to move.
+ */
+const CORE_MULT = 2;
+/** Slack beyond the core and the beam (m): the flare is bigger than its mesh. */
+const CORE_SLACK = 0.08;
+const _core = new THREE.Vector3();
+const _toCore = new THREE.Vector3();
+const _coreScale = new THREE.Vector3();
+/** Flared cores hit this run (tests and the hints). */
+export let coreHits = 0;
+
 const _ball = new RAPIER.Ball(BEAM_RADIUS);
 const _padBall = new RAPIER.Ball(PAD_BEAM_RADIUS);
 const _chargeBall = new RAPIER.Ball(CHARGE_BEAM_RADIUS);
@@ -152,6 +167,35 @@ function traceShot(ball: RAPIER.Ball): { creature: Entity | null; dist: number; 
   if (!hit) return { creature: null, dist: RANGE, world: false };
   const creature = creatureOf(hit.collider);
   return { creature, dist: hit.time_of_impact, world: !creature, collider: hit.collider };
+}
+
+/** Whether the aim line passes through `e`'s core while it flares to fire. */
+function flaringCoreHit(e: Entity, beam: number): boolean {
+  const c = e.creature;
+  const core = e.object3d?.userData.core as THREE.Object3D | undefined;
+  if (!c || !core || c.state !== "windup" || (c.kind !== "spitter" && c.kind !== "pillar")) return false;
+  core.getWorldPosition(_core);
+  _toCore.copy(_core).sub(_origin);
+  const along = _toCore.dot(_dirV);
+  if (along < 0) return false;
+  const off = _toCore.addScaledVector(_dirV, -along).length();
+  return off < 0.22 * core.getWorldScale(_coreScale).x + beam + CORE_SLACK;
+}
+
+/** The flare cracks: the shot it was gathering never comes. */
+function coreBroken(e: Entity, killed: boolean) {
+  coreHits++;
+  if (!killed) interruptCreature(e);
+  spawnImpact(_hitPoint, _back.copy(_dirV).negate(), 0xff5fb8, 26, 9);
+  audioManager.playCoreCrack(_hitPoint);
+  hitStop(0.05);
+  const ch = document.getElementById("crosshair");
+  if (ch) {
+    ch.classList.remove("hit", "kill", "crit");
+    void ch.offsetWidth;
+    ch.classList.add("crit");
+  }
+  events.emit("creature:corehit", e.creature?.kind ?? "spitter");
 }
 
 /** Sparks, sound and the crosshair for a beam landing at _hitPoint. */
@@ -225,16 +269,24 @@ export const shotStats = { creature: 0, world: 0, miss: 0 };
 
 function fire() {
   aimRay();
-  const pad = inputManager.lastDevice === "gamepad";
+  shoot(inputManager.lastDevice === "gamepad");
+}
+
+/** One cutter shot down the aim ray (_origin, _dirV). */
+function shoot(pad: boolean) {
   const { creature, dist, world, collider } = traceShot(pad ? _padBall : _ball);
   shotStats[creature ? "creature" : world ? "world" : "miss"]++;
   _hitPoint.copy(_origin).addScaledVector(_dirV, dist);
   if (!creature && collider) knockProp(collider, _dirV, _hitPoint, SHOT_KNOCK);
   let killed = false;
+  let weak = false;
   if (creature) {
-    killed = damageCreature(creature, DAMAGE, false, _dirV);
+    weak = flaringCoreHit(creature, pad ? PAD_BEAM_RADIUS : BEAM_RADIUS);
+    if (weak) (creature.object3d!.userData.core as THREE.Object3D).getWorldPosition(_hitPoint);
+    killed = damageCreature(creature, weak ? DAMAGE * CORE_MULT : DAMAGE, false, _dirV);
   }
   impact(creature, world, killed);
+  if (creature && weak) coreBroken(creature, killed);
   drawBeam(1, 1);
 
   audioManager.playArcFire(heat / 100);
@@ -442,6 +494,24 @@ export function cutterState(): {
 }
 
 /** Test-only: fire a full-charge shot along the camera, return how many it hit. */
+/**
+ * Test-only: `e` flares, and one cutter shot goes from the lens through its
+ * core, down the real shot path.
+ */
+export function debugCoreShot(e: Entity) {
+  const c = e.creature;
+  const core = e.object3d?.userData.core as THREE.Object3D | undefined;
+  if (!c || !core) return null;
+  c.state = "windup";
+  c.stateTime = 0;
+  aimRay();
+  core.getWorldPosition(_core);
+  _dirV.copy(_core).sub(_origin).normalize();
+  const before = coreHits;
+  shoot(false);
+  return { weak: coreHits > before, hp: c.hp, state: c.state as string };
+}
+
 export function debugFireCharged(): number {
   const p = queries.player.first;
   if (!p?.object3d) return 0;

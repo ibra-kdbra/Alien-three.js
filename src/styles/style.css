@@ -582,6 +582,16 @@ kbd {
   animation: crosshair-hit 0.18s ease-out;
 }
 
+/* A beam into a flaring core: bigger still, in the core's own colour */
+#crosshair.crit {
+  animation: crosshair-crit 0.36s ease-out;
+}
+
+@keyframes crosshair-crit {
+  0% { transform: scale(2) rotate(45deg); color: #ff5fb8; }
+  70% { color: #ff5fb8; }
+}
+
 /* The killing blow: bigger, hostile red */
 #crosshair.kill {
   animation: crosshair-kill 0.3s ease-out;
@@ -2370,6 +2380,7 @@ body.pad :focus {
   #vitals.critical .o2-value,
   #crosshair.hit,
   #crosshair.kill,
+  #crosshair.crit,
   #kill-mark.show,
   .toast {
     animation: none !important;

@@ -1247,3 +1247,17 @@ commits.
   the triangles drawn (about 100k of 230k), but hiding them all changes a
   software-rendered frame by 2–7%, within noise at the vent. Batching and
   culling them is left until a frame budget asks for it.
+
+## Era 31 — The flare is an opening
+
+- **A spitter's throat is a weak point while it flares.** The magenta
+  flare before it spits was only a cue to move. Now a cutter beam into the
+  flare cracks it: double damage (a full-health spitter dies to it) and,
+  if it lives, the shot it was gathering never comes. The same goes for a
+  pillar's core in the Warden fight, though a pillar cannot be stopped.
+  A hit lands with a glassy crack and a falling ping, a burst in the
+  core's colour, a short hit-stop and a larger crosshair flash, so it
+  feels different from a body shot. Reading the tell is now a choice: dodge
+  the bolt, or stand and put a beam down its throat.
+- A one-time prompt teaches it the first time a spitter flares near you
+  with the cutter in hand, and Sol's codex note says what Renn found.

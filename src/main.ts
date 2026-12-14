@@ -674,6 +674,19 @@ async function bootstrap() {
      */
     /** Place creatures on the view ray and fire a charged shot in the same
      *  frame; returns the hits and the heat straight after (it vents fast). */
+    /** A cutter shot from the lens into a spitter's core as it flares (its HP set first). */
+    async coreShot(hp = 60) {
+      const { debugCoreShot } = await import("./ecs/systems/WeaponSystem");
+      const alive = queries.creatures.entities.filter((c) => c.creature.state !== "dying");
+      const i = alive.findIndex((e) => e.creature.kind === "spitter");
+      if (i < 0) return null;
+      (window as any).__astra.placeOnView(i, 9);
+      const e = alive[i];
+      e.creature.hp = e.creature.maxHp = hp;
+      // Its hitbox follows it at the next physics step: let a few ticks run
+      await new Promise((r) => setTimeout(r, 150));
+      return debugCoreShot(e);
+    },
     async fireCharged(placements: [number, number][] = []) {
       const { debugFireCharged, cutterState } = await import("./ecs/systems/WeaponSystem");
       for (const [i, m] of placements) (window as any).__astra.placeOnView(i, m);

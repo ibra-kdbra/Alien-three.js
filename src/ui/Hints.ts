@@ -56,6 +56,9 @@ interface Ctx {
   climb: boolean;
   /** A spitter is engaged. */
   spitter: boolean;
+  /** A spitter has flared to fire while the cutter was in hand, and whether a beam went into a flare. */
+  flared: boolean;
+  coreHit: boolean;
   /** Seconds spent falling fast, and whether the jetpack ever braked a fall. */
   falling: number;
   braked: boolean;
@@ -102,6 +105,13 @@ const HINTS: Hint[] = [
     text: (d) => `${d === "gamepad" ? key("B") : key("X")} roll <span class="note">· slams, strikes and bolts pass through you mid-roll</span>`,
     ready: (c) => c.hasCutter > 0 && c.struck,
     done: (c) => c.dodged,
+    timeout: 10,
+  },
+  {
+    id: "throat",
+    text: () => `Shoot a spitter's throat as it flares <span class="note">· the beam cracks it and the shot never comes</span>`,
+    ready: (c) => c.hasCutter > 0 && c.flared,
+    done: (c) => c.coreHit,
     timeout: 10,
   },
   {
@@ -196,7 +206,7 @@ class Hints {
     fired: false, heat: 0, overheated: false, wave: false, killed: false,
     collected: false, pinged: false, paused: false,
     crowd: 0, pulsed: false, charged: false, waveSize: 0,
-    hasTether: 0, tethered: false, yanked: false, climb: false, spitter: false, falling: 0, braked: false, gustTime: 0, gusting: false,
+    hasTether: 0, tethered: false, yanked: false, climb: false, spitter: false, flared: false, coreHit: false, falling: 0, braked: false, gustTime: 0, gusting: false,
     struck: false, dodged: false,
   };
   private current: Hint | null = null;
@@ -211,6 +221,7 @@ class Hints {
     events.on("pickup:collected", () => (this.ctx.collected = true));
     events.on("scanner:ping", () => (this.ctx.pinged = true));
     events.on("player:dodge", () => (this.ctx.dodged = true));
+    events.on("creature:corehit", () => (this.ctx.coreHit = true));
     events.on("player:damaged", (amount) => {
       if (amount >= 5) this.ctx.struck = true;
     });
@@ -295,6 +306,7 @@ class Hints {
         const k = e.creature;
         if (k && k.engaged && k.state !== "dying" && e.object3d.position.distanceTo(here) < 8) c.crowd++;
         if (k && k.engaged && k.kind === "spitter" && k.state !== "dying") c.spitter = true;
+        if (k && k.kind === "spitter" && k.state === "windup" && pc?.hasCutter && e.object3d.position.distanceTo(here) < 30) c.flared = true;
       }
     }
 
