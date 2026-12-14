@@ -1385,3 +1385,14 @@ commits.
   turned toward the skitters, and the brute gets the stage a set piece
   needs. The objective's count says how many are left in all, the stages
   still to come included.
+
+## Era 40 — AURA in the pit
+
+- **The Warden's new moves are spoken, not only prompted.** The first
+  time it shakes the floor, AURA comes on the radio: it is drawing on the
+  pillars and driving shock through the ground, so be off the ground when
+  it lights up. The first time it breathes in: it is pulling the air out
+  of the pit and the suit's with it; break its breath with the pulse or a
+  charged shot. Once each, live, in the voice that has been talking the
+  player down the sinkhole all chapter. The lines are chapter data (a
+  boss objective's `lines`), not code.

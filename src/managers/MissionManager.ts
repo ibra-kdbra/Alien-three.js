@@ -210,6 +210,8 @@ class MissionManager {
   private lastPos = new THREE.Vector3();
   private hasLastPos = false;
   private warned = new Set<number>();
+  /** The boss lines already said this run. */
+  private bossSaid = new Set<string>();
   private ended = false;
   private evacSpawnTimer = 0;
   private evacPackCounter = 0;
@@ -255,6 +257,18 @@ class MissionManager {
       if (objective.target.kind === "site") playEcho(objective.target.id, objective.ghostTo);
       this.complete(this.active);
     });
+
+    // AURA talks the player through the boss's verbs, once each
+    const bossLine = (which: "quake" | "inhale") => {
+      const o = this.current;
+      if (o?.kind !== "boss" || this.bossSaid.has(which)) return;
+      const line = o.lines?.[which];
+      if (!line) return;
+      this.bossSaid.add(which);
+      transmissions.play(line);
+    };
+    events.on("warden:quake", () => bossLine("quake"));
+    events.on("warden:inhale", () => bossLine("inhale"));
 
     // The Warden's last phase brings the storm down into the Scar
     events.on("warden:phase", (phase: number) => {

@@ -180,6 +180,8 @@ export interface BossObjective extends ObjectiveBase {
   kind: "boss";
   target: TargetRef;
   boss: "warden";
+  /** Said once each, live, the first time the boss shakes the ground and draws breath. */
+  lines?: { quake?: TransmissionLine; inhale?: TransmissionLine };
 }
 
 /** One answer to a choice: what it is called and what it will cost. */

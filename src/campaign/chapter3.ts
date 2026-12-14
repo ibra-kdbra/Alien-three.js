@@ -221,6 +221,18 @@ export const CHAPTER_3: Chapter = {
           marker: { label: "THE WARDEN", className: "waypoint-extract" },
           announce: ["THE FLOOR IS RISING — SOMETHING HUGE", "danger"],
           alarm: true,
+          lines: {
+            quake: {
+              header: "AURA",
+              body: "“It's drawing on those pillars and driving shock through the floor. When the ground lights up around it, be off the ground.”",
+              channel: "radio",
+            },
+            inhale: {
+              header: "AURA",
+              body: "“It's pulling the air out of the pit, and yours with it. Break its breath: the pulse, or a charged shot, while it draws.”",
+              channel: "radio",
+            },
+          },
           onComplete: {
             codex: ["warden"],
             logs: [["THE WARDEN SHATTERS — THE FLOOR GOES STILL", "success"]],
