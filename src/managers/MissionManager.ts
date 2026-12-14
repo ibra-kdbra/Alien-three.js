@@ -224,6 +224,7 @@ class MissionManager {
 
   constructor() {
     this.buildDOM();
+    audioManager.setChapterMusic(chapter.number);
 
     events.on("game:start", (opts) => {
       const resume = !!opts?.resume && saves.hasProgress(chapter.id);
@@ -394,6 +395,9 @@ class MissionManager {
     // Nothing completes after the run ended (and nothing is checkpointed)
     if (this.ended || this.status[objective.id]) return;
     this.status[objective.id] = "done";
+    // The Signal's opening for a job done (a relay has its own chord; the
+    // last run home has the ending)
+    if (objective.kind !== "relay" && objective.kind !== "evacuate") audioManager.playStinger("objective");
     if (objective.onComplete) this.applyOutcome(objective.onComplete);
     this.syncState();
     saves.setCheckpoint(chapter.id, this.status);
@@ -445,7 +449,7 @@ class MissionManager {
     this.cardLeft = ACT_CARD_MS / 1000;
     transmissions.yieldTo(ACT_CARD_MS + 400);
     feed.quiet(ACT_CARD_MS);
-    audioManager.playUIClick();
+    audioManager.playStinger("act");
     audioManager.setActTone(act.tone);
 
     const i = this.firstOpen();

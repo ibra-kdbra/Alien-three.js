@@ -2,6 +2,20 @@ import { events } from "../utils/EventBus";
 import { footing } from "../core/Footing";
 import { gameSettings } from "../core/GameSettings";
 
+/**
+ * Each chapter's voice: its mode (semitone steps from the root), the
+ * melody's root (never below 200 Hz, so laptops still carry it), the
+ * drone's root, and how bright the glass bell strikes.
+ */
+const MODES: Record<number, { root: number; steps: number[]; drone: number; bright: number }> = {
+  1: { root: 220.0, steps: [0, 2, 3, 5, 7, 8, 10], drone: 55.0, bright: 2.5 }, // A Aeolian: lost, plain
+  2: { root: 293.66, steps: [0, 2, 3, 5, 7, 9, 10], drone: 73.42, bright: 2.8 }, // D Dorian: work, a little hope
+  3: { root: 329.63, steps: [0, 1, 3, 5, 7, 8, 10], drone: 82.41, bright: 1.6 }, // E Phrygian: down, the flat second
+  4: { root: 293.66, steps: [0, 2, 4, 6, 7, 9, 11], drone: 73.42, bright: 3.2 }, // D Lydian: wonder, the raised fourth
+};
+/** The Signal: the relays, AURA, the call home (scale degrees, then lengths in beats). */
+const SIGNAL = { degrees: [4, 7, 6, 3], beats: [0.5, 0.5, 1, 2] };
+
 class AudioManager {
   private ctx: AudioContext | null = null;
   private isInitialized = false;
@@ -20,6 +34,14 @@ class AudioManager {
   private musicTimer: number | null = null;
   private musicAct = 0;
   private nextNoteTime = 0;
+  // The melody's state: a scale degree that moves mostly by step, phrases
+  // of a few notes with rests between, and the Signal now and then
+  private mode = MODES[1];
+  private degree = 4;
+  private phraseLeft = 0;
+  private lastLeap = 0;
+  private motifIn = 75;
+  private droneRoot = 55;
 
   // States
   private isJetpacking = false;
@@ -189,8 +211,8 @@ class AudioManager {
     osc1.type = 'sine';
     osc2.type = 'triangle';
 
-    osc1.frequency.value = 55.0; // Low A1
-    osc2.frequency.value = 55.5; // Slight detune for phasing
+    osc1.frequency.value = this.droneRoot; // the chapter's root
+    osc2.frequency.value = this.droneRoot + 0.5; // slight detune for phasing
 
     this.ambientGain = this.ctx.createGain();
     this.ambientGain.gain.value = 0.15; // Keep it subtle
@@ -226,28 +248,90 @@ class AudioManager {
     this.startMusic();
   }
 
-  /** Sparse generative melody over the drone — A-minor pentatonic. */
+  /**
+   * The melody over the drone: phrases of three to six notes that move
+   * mostly by step and end on a chord tone, rests between them, and every
+   * minute or two the Signal motif. (It used to be a note picked at random
+   * from five, forever: wind chimes nobody heard after three minutes.)
+   */
   private startMusic() {
     if (!this.ctx || this.musicTimer !== null) return;
     this.nextNoteTime = this.ctx.currentTime + 2;
     this.musicTimer = window.setInterval(() => this.scheduleMusic(), 200);
   }
 
+  /** Pick the chapter's voice (call before or after the audio starts). */
+  public setChapterMusic(chapter: number) {
+    this.mode = MODES[chapter] ?? MODES[1];
+    this.droneRoot = this.mode.drone;
+    if (this.ctx && this.droneOsc1 && this.droneOsc2) {
+      const t = this.ctx.currentTime;
+      this.droneOsc1.frequency.linearRampToValueAtTime(this.droneRoot, t + 3);
+      this.droneOsc2.frequency.linearRampToValueAtTime(this.droneRoot + 0.5, t + 3);
+    }
+  }
+
+  private degreeFreq(d: number): number {
+    const steps = this.mode.steps;
+    const octave = Math.floor(d / 7);
+    const semis = steps[((d % 7) + 7) % 7] + 12 * octave;
+    return this.mode.root * Math.pow(2, semis / 12);
+  }
+
+  /** The next degree: a step mostly, sometimes a skip or a leap (then back). */
+  private nextDegree(): number {
+    let d = this.degree;
+    if (this.lastLeap !== 0) {
+      d -= Math.sign(this.lastLeap);
+      this.lastLeap = 0;
+    } else {
+      const r = Math.random();
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      if (r < 0.55) d += dir;
+      else if (r < 0.8) d += 2 * dir;
+      else if (r < 0.92) {
+        this.lastLeap = dir * (3 + Math.floor(Math.random() * 3));
+        d += this.lastLeap;
+      }
+    }
+    if (d < 0) d = -d;
+    if (d > 11) d = 22 - d;
+    return d;
+  }
+
   private scheduleMusic() {
     if (!this.ctx) return;
-    // A3 C4 D4 E4 G4 — calm; Act III drops an octave and quickens
-    const SCALE = [220.0, 261.63, 293.66, 329.63, 392.0];
-    const interval = [2.4, 1.5, 0.9][this.musicAct] ?? 2.4;
-    const octave = this.musicAct === 2 ? 0.5 : 1;
-
-    while (this.nextNoteTime < this.ctx.currentTime + 0.7) {
-      if (Math.random() < 0.72) {
-        const freq = SCALE[Math.floor(Math.random() * SCALE.length)] * octave;
-        this.playMusicNote(freq, this.nextNoteTime);
-        // Occasionally a soft fifth above, for width
-        if (Math.random() < 0.25) this.playMusicNote(freq * 1.5, this.nextNoteTime + 0.06);
+    const now = this.ctx.currentTime;
+    // After a stall (a background tab) start from now, not in a burst
+    if (this.nextNoteTime < now) this.nextNoteTime = now + 0.1;
+    const tone = this.musicAct;
+    const gap = [0.9, 0.6, 0.42][tone] ?? 0.9;
+    while (this.nextNoteTime < now + 0.7) {
+      if (this.phraseLeft <= 0) {
+        // Between phrases: a rest, longer when calm
+        const rest = tone === 0 ? 4 + Math.random() * 6 : tone === 1 ? 2 + Math.random() * 3 : 1.5 + Math.random() * 1.5;
+        this.nextNoteTime += rest;
+        this.motifIn -= rest;
+        if (this.motifIn <= 0) {
+          this.motifIn = 60 + Math.random() * 60;
+          this.nextNoteTime += this.playMotif(this.nextNoteTime, 0.62, 0.05);
+          continue;
+        }
+        this.phraseLeft = 3 + Math.floor(Math.random() * 4);
+        continue;
       }
-      this.nextNoteTime += interval * (0.75 + Math.random() * 0.5);
+      this.degree = this.nextDegree();
+      this.phraseLeft--;
+      if (this.phraseLeft === 0) {
+        // A phrase comes to rest on a chord tone (root, third, fifth)
+        const chord = (d: number) => [0, 2, 4].includes(((d % 7) + 7) % 7);
+        if (!chord(this.degree)) this.degree += chord(this.degree - 1) ? -1 : 1;
+      }
+      this.playBell(this.degreeFreq(this.degree), this.nextNoteTime, 0.045);
+      if (Math.random() < 0.15) this.playBell(this.degreeFreq(this.degree + 2), this.nextNoteTime + 0.05, 0.02);
+      const span = gap * (0.75 + Math.random() * 0.5);
+      this.nextNoteTime += span;
+      this.motifIn -= span;
     }
 
     // The fight layer, in eighth notes at 112 bpm, while it is audible
@@ -283,8 +367,9 @@ class AudioManager {
       k.stop(t + 0.21);
     }
     if (i % 2 === 1) {
-      // A, A, A, E: the drone's root, leaning on the fifth every other bar
-      const root = Math.floor(i / 8) % 2 === 1 && i % 8 === 7 ? 82.41 : 55;
+      // The drone's root, leaning on its fifth every other bar (it was A
+      // whatever the drone was: a muddy second against the other roots)
+      const root = Math.floor(i / 8) % 2 === 1 && i % 8 === 7 ? this.droneRoot * 1.5 : this.droneRoot;
       const b = this.ctx.createOscillator();
       const lp = this.ctx.createBiquadFilter();
       const bg = this.ctx.createGain();
@@ -376,19 +461,68 @@ class AudioManager {
     });
   }
 
-  private playMusicNote(freq: number, t: number) {
+  /**
+   * A glass bell: a sine carrier struck by a modulator 3.5 times its
+   * frequency, the strike fading out of it over a second (FM).
+   */
+  private playBell(freq: number, t: number, peak: number) {
     if (!this.ctx) return;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
-    osc.type = "triangle";
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.0001, t);
-    gain.gain.exponentialRampToValueAtTime(0.035, t + 0.08);
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 2.2);
-    osc.connect(gain);
-    gain.connect(this.musicOut);
-    osc.start(t);
-    osc.stop(t + 2.3);
+    const ctx = this.ctx;
+    const car = ctx.createOscillator();
+    const mod = ctx.createOscillator();
+    const depth = ctx.createGain();
+    const g = ctx.createGain();
+    car.frequency.value = freq;
+    mod.frequency.value = freq * 3.5;
+    const dev = this.mode.bright * freq * 3.5;
+    depth.gain.setValueAtTime(dev, t);
+    depth.gain.exponentialRampToValueAtTime(Math.max(1, dev * 0.01), t + 1.2);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(peak, t + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.4);
+    mod.connect(depth);
+    depth.connect(car.frequency);
+    car.connect(g);
+    g.connect(this.musicOut);
+    car.start(t);
+    mod.start(t);
+    car.stop(t + 2.5);
+    mod.stop(t + 2.5);
+  }
+
+  /** The Signal motif in the chapter's mode; returns how long it lasts. */
+  private playMotif(t: number, beat: number, peak: number, notes = SIGNAL.degrees.length): number {
+    let at = t;
+    for (let i = 0; i < notes; i++) {
+      this.playBell(this.degreeFreq(SIGNAL.degrees[i]), at, peak);
+      at += SIGNAL.beats[i] * beat;
+    }
+    return at - t + 0.4;
+  }
+
+  /**
+   * Music for a story beat: an objective done is the Signal's opening,
+   * quick and bright; a new act is a low boom under the whole motif.
+   */
+  public playStinger(kind: "objective" | "act") {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + 0.05;
+    if (kind === "objective") {
+      this.playMotif(t, 0.32, 0.06, 3);
+      return;
+    }
+    const boom = this.ctx.createOscillator();
+    const bg = this.ctx.createGain();
+    boom.frequency.setValueAtTime(48, t);
+    boom.frequency.exponentialRampToValueAtTime(38, t + 1.2);
+    bg.gain.setValueAtTime(0.25, t);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + 1.3);
+    boom.connect(bg);
+    bg.connect(this.musicOut);
+    boom.start(t);
+    boom.stop(t + 1.35);
+    this.playMotif(t + 0.35, 0.45, 0.05);
+    this.motifIn = 70 + Math.random() * 50; // just heard it
   }
 
   public playScannerPing() {
@@ -1116,7 +1250,9 @@ class AudioManager {
   public setActTone(act: number) {
     if (!this.ctx || !this.droneOsc1 || !this.droneOsc2 || !this.droneFilter) return;
     const t = this.ctx.currentTime;
-    const freq = act === 1 ? 62 : act === 2 ? 46 : 55;
+    // The drone keeps the chapter's root (retuning it under the melody
+    // made a minor second against the mode); acts change its colour
+    const freq = this.droneRoot;
     const cutoff = act === 1 ? 280 : act === 2 ? 140 : 200;
     this.droneOsc1.frequency.linearRampToValueAtTime(freq, t + 4);
     this.droneOsc2.frequency.linearRampToValueAtTime(freq + 0.6, t + 4);

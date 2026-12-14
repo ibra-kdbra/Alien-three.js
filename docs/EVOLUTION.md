@@ -1205,3 +1205,27 @@ synthesized) · Vite · TypeScript · puppeteer-core + headless Chrome ·
 GitHub Actions · CC0 assets (Quaternius, ambientCG) listed in
 README_ASSETS.md. Planet radius 200 m; simulation locked at 60 Hz; 300+
 commits.
+
+## Era 29 — A voice per chapter
+
+- **The music has a key for each place.** Chapter 1 is A minor (Aeolian),
+  plain and lost; Chapter 2 D Dorian, work with a little hope in its
+  raised sixth; Chapter 3 E Phrygian, the flat second of going down;
+  Chapter 4 D Lydian, the raised fourth of wonder at the Heart. The drone
+  sits on the chapter's root and stays there; the acts change its colour,
+  not its note (retuning it under the melody used to grind a semitone
+  against it). The fight bass follows the drone instead of playing A over
+  everything.
+- **Phrases, not chimes.** The melody was a note picked at random from
+  five, forever. It is now phrases of three to six notes that move mostly
+  by step (a leap is answered by a step back), come to rest on a chord
+  tone, and breathe: four to ten seconds of quiet between them when calm,
+  less as an act tightens. The voice is a glass bell (FM, the strike
+  fading out of the tone over a second), brighter in Chapter 4, duller in
+  the dark of Chapter 3.
+- **The Signal.** Four notes (the fifth, up to the octave, down a step,
+  down to the fourth) stand for the relays, AURA and the call home. They
+  come back every minute or two in the chapter's mode, open each act over
+  a low boom, and play quickly when an objective is done. The music
+  scheduler also starts from now after a stalled tab, instead of firing
+  every missed note at once.
