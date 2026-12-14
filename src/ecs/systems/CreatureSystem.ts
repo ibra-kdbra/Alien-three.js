@@ -96,6 +96,11 @@ const LEAP_WINDUP = 1.1; // the roar; its ring follows the player's feet
 const LEAP_TIME = 0.7; // in the air; the ring has locked
 const LEAP_RADIUS = 4.5;
 const LEAP_RECOVER = 1.6; // the bigger commitment, the bigger opening
+const WARDEN_LEAP_RADIUS = 6.0; // the Warden leaps too (not behind its shield): a bigger ring
+/** A leap's landing ring, by who is leaping. */
+function leapRadius(kind: string): number {
+  return kind === "warden" ? WARDEN_LEAP_RADIUS : LEAP_RADIUS;
+}
 const BRUTE_SPEED = 3.2;
 const BRUTE_SLAM_RANGE = 5.5; // starts its telegraph inside this
 const BRUTE_TELEGRAPH = 0.9; // long, readable wind-up
@@ -1260,7 +1265,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
     const { creature: c, object3d: group } = entity;
     current = entity;
     c.stateTime += dt;
-    if (c.kind === "brute") c.sinceSlam = (c.sinceSlam ?? 9) + dt;
+    if (heavy(c.kind)) c.sinceSlam = (c.sinceSlam ?? 9) + dt;
     c.hitFlash = Math.max(0, c.hitFlash - dt);
 
     const ud = group.userData;
@@ -1407,7 +1412,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
             }
           }
         } else if (
-          c.kind === "brute" &&
+          (c.kind === "brute" || (c.kind === "warden" && !c.shielded)) &&
           playing &&
           distToPlayer > LEAP_MIN &&
           distToPlayer < LEAP_MAX &&
@@ -1418,7 +1423,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           c.stateTime = 0;
           c.leap = true;
           audioManager.playSlamWindup(group.position, LEAP_WINDUP);
-          events.emit("sound:caption", "Brute gathering to leap", group.position);
+          events.emit("sound:caption", c.kind === "warden" ? "Warden gathering to leap" : "Brute gathering to leap", group.position);
         } else if (
           (heavy(c.kind) || c.token) &&
           distToPlayer < (c.kind === "warden" ? WARDEN_SLAM_RANGE : c.kind === "brute" ? BRUTE_SLAM_RANGE : LUNGE_RANGE) &&
@@ -1502,7 +1507,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           const total = telegraphTime + (c.leap ? LEAP_TIME : LUNGE_TIME);
           if (c.leap) {
             // A leap's ring follows the player's feet until it jumps
-            showSlamRing(playerPos, c.stateTime / total, LEAP_RADIUS);
+            showSlamRing(playerPos, c.stateTime / total, leapRadius(c.kind));
           } else {
             // A slam's lands a lunge's length toward the player
             const toPlayer = playerPos.clone().sub(group.position);
@@ -1546,14 +1551,22 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           surfacePlace(group as THREE.Group, _dir);
           group.position.addScaledVector(_dir, Math.sin(Math.PI * t) * 3.5);
           _slamAt.set(c.slamAt.x, c.slamAt.y, c.slamAt.z);
-          showSlamRing(_slamAt, (LEAP_WINDUP + c.stateTime) / (LEAP_WINDUP + LEAP_TIME), LEAP_RADIUS, c.stateTime < 0.08);
+          showSlamRing(_slamAt, (LEAP_WINDUP + c.stateTime) / (LEAP_WINDUP + LEAP_TIME), leapRadius(c.kind), c.stateTime < 0.08);
           if (t < 1) break;
           const p = group.position;
           events.emit("brute:slam", { x: p.x, y: p.y, z: p.z });
           hideSlamRing();
-          if (playing && _slamAt.distanceTo(playerPos) < LEAP_RADIUS && !evaded(_slamAt)) {
+          if (playing && _slamAt.distanceTo(playerPos) < leapRadius(c.kind) && !evaded(_slamAt)) {
             const pc = player.playerControl;
-            if (hurtPlayer(pc, BRUTE_SLAM_DAMAGE, p, "slam", "CRUSHED BY THE SCAR'S GUARDIAN")) knockback(pc, playerPos, p);
+            const warden = c.kind === "warden";
+            const hit = hurtPlayer(
+              pc,
+              warden ? WARDEN_SLAM_DAMAGE : BRUTE_SLAM_DAMAGE,
+              p,
+              "slam",
+              warden ? "THE WARDEN CAME DOWN ON YOU" : "CRUSHED BY THE SCAR'S GUARDIAN",
+            );
+            if (hit) knockback(pc, playerPos, p);
           }
           c.leap = false;
           c.leapFrom = c.leapTo = c.slamAt = undefined;

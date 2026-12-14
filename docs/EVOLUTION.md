@@ -1396,3 +1396,12 @@ commits.
   charged shot. Once each, live, in the voice that has been talking the
   player down the sinkhole all chapter. The lines are chapter data (a
   boss objective's `lines`), not code.
+
+## Era 41 — Nowhere safe from it
+
+- **The Warden leaps.** Outside its shield, kept at nine to eighteen
+  metres it gathers (a roar, a ring following your feet) and comes down
+  on you: a six-metre ring, the force of its slam, and a long opening
+  after, at double damage, as with the brute. Standing off and chipping
+  at it from range used to be safe; now distance is a choice with a cost,
+  the same one the brute has made since its own leap.
