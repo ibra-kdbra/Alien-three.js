@@ -99,7 +99,7 @@ await untilSim(
   let before = null;
   const tried = [];
   for (let k = 0; k < 8 && !before; k++) {
-    await ev(() => window.__astra.placeAhead(0, 11));
+    await ev(() => window.__astra.placeAhead("spitter", 11));
     const t0 = await sim();
     while ((await sim()) - t0 < 0.15) await sleep(100);
     const s = await sight();

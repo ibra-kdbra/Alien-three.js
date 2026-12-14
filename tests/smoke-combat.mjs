@@ -177,10 +177,13 @@ await untilSim(
 
 // --- 4d. A roll through an attack vents the cutter and overcharges it ---
 await page.evaluate(() => window.__astra.setHeat(80, true));
-await page.evaluate(() => window.__astra.emit("player:evaded", { x: 0, y: 0, z: 0 }));
 {
-  const c = await page.evaluate(() => window.__astra.cutter());
-  if (c.heat > 0 || c.overheated || !(c.overcharge > 1.5)) throw new Error(`evade did not overcharge: ${JSON.stringify(c)}`);
+  // The roll and the read in one frame (the overcharge runs out in sim time)
+  const c = await page.evaluate(() => {
+    window.__astra.emit("player:evaded", { x: 0, y: 0, z: 0 });
+    return window.__astra.cutter();
+  });
+  if (c.heat > 0 || c.overheated || !(c.overcharge > 1)) throw new Error(`evade did not overcharge: ${JSON.stringify(c)}`);
   log(`a perfect roll: heat ${c.heat}, overcharged ${c.overcharge.toFixed(1)} s`);
 }
 

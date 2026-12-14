@@ -676,9 +676,10 @@ async function bootstrap() {
       e.creature.goal = undefined;
     },
     /** Put a creature on the ground `metres` ahead of the player, unaware. */
-    placeAhead(index: number, metres: number) {
+    placeAhead(which: number | string, metres: number) {
       const alive = queries.creatures.entities.filter((c) => c.creature.state !== "dying");
-      const e = alive[index];
+      // By index, or by kind (another creature, a storm's stalker, may be first)
+      const e = typeof which === "string" ? alive.find((c) => c.creature.kind === which) : alive[which];
       const p = queries.player.first?.object3d?.position;
       if (!e || !p) return;
       const fwd = new THREE.Vector3();
