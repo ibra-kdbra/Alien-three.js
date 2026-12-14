@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { audioManager } from "../managers/AudioManager";
+import { audioManager, SPACE_OPEN, SPACE_DEEP } from "../managers/AudioManager";
+import { pitDepthAt } from "../ecs/factories/PlanetFactory";
 import { updateAtmosphere } from "./Atmosphere";
 import { Time } from "../utils/Time";
 import { renderer } from "./Renderer";
@@ -39,6 +40,9 @@ import { endTick as endOxygenTick } from "./OxygenTelemetry";
 import { debugManager } from "../managers/DebugManager";
 import { updateSun } from "./Sun";
 import { queries } from "../ecs/World";
+
+/** Where the ears are, for the space they hear. */
+const _ear = new THREE.Vector3();
 
 /**
  * Main loop: fixed-timestep simulation with render interpolation.
@@ -130,6 +134,9 @@ export class Engine {
     // The ears ride with the camera: world sounds pan by where they are
     const m = renderer.camera.matrixWorld.elements;
     audioManager.setListener(m[12], m[13], m[14], m[0], m[1], m[2]);
+    // ...and hear the space they are in: a pit's walls ring
+    _ear.set(m[12], m[13], m[14]);
+    audioManager.setSpace(THREE.MathUtils.lerp(SPACE_OPEN, SPACE_DEEP, pitDepthAt(_ear)));
 
     // 3. Visual-only systems
     updateCharacterVisuals(delta);

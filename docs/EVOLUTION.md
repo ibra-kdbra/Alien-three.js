@@ -1284,3 +1284,14 @@ commits.
 - **More of it to learn.** 2400 HP instead of 1500, so each phase lasts
   long enough to meet its verb. One-time prompts teach the jump and the
   choke; the codex entry says both.
+
+## Era 33 — The walls ring
+
+- **Space.** The world's sounds and the music now send into one reverb,
+  a soft two-and-a-half-second tail of stereo noise generated at start
+  (nothing loaded). On the open plain it is a trace; walk down into the
+  Scar's sinkhole or the Heart's crater and it rises with every metre in
+  from the rim, so the cutter, a slam and the bells ring off the walls
+  there. Only the mids go in: the kick and the drone stay dry and tight,
+  and what happens inside the helmet (breath, the suit's voice) is never
+  reverberated.

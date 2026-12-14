@@ -15,6 +15,9 @@ const MODES: Record<number, { root: number; steps: number[]; drone: number; brig
 };
 /** The Signal: the relays, AURA, the call home (scale degrees, then lengths in beats). */
 const SIGNAL = { degrees: [4, 7, 6, 3], beats: [0.5, 0.5, 1, 2] };
+/** The reverb send on the open plain, and on a pit's floor. */
+export const SPACE_OPEN = 0.12;
+export const SPACE_DEEP = 0.5;
 
 class AudioManager {
   private ctx: AudioContext | null = null;
@@ -57,6 +60,9 @@ class AudioManager {
   private musicBus: GainNode | null = null;
   private sfxBus: GainNode | null = null;
   private helmetBus: GainNode | null = null;
+  // The space the sounds are in: one reverb both buses send into
+  private spaceSend: GainNode | null = null;
+  private spaceWet = -1;
   private get out(): AudioNode {
     return this.sfxBus ?? this.ctx!.destination;
   }
@@ -141,6 +147,29 @@ class AudioManager {
       this.sfxBus.connect(this.bus);
       this.helmetBus = this.ctx.createGain();
       this.helmetBus.connect(pre);
+      // A sense of space. The world's sounds and the music send into one
+      // reverb: a little on the open plain, a lot between the walls of a
+      // pit. Only the mids go in (the kick and the drone stay dry and
+      // tight); the helmet (breath, the suit's voice) never does.
+      const space = this.ctx.createConvolver();
+      space.buffer = this.impulse(2.6, 2.6);
+      const lowCut = this.ctx.createBiquadFilter();
+      lowCut.type = "highpass";
+      lowCut.frequency.value = 220;
+      const highCut = this.ctx.createBiquadFilter();
+      highCut.type = "lowpass";
+      highCut.frequency.value = 3800;
+      this.spaceSend = this.ctx.createGain();
+      this.spaceSend.gain.value = SPACE_OPEN;
+      const musicSend = this.ctx.createGain();
+      musicSend.gain.value = 0.3;
+      this.sfxBus.connect(this.spaceSend);
+      this.musicBus.connect(musicSend);
+      this.spaceSend.connect(lowCut);
+      musicSend.connect(lowCut);
+      lowCut.connect(highCut);
+      highCut.connect(space);
+      space.connect(this.bus);
       this.fightBus = this.ctx.createGain();
       this.fightBus.gain.value = 0;
       this.fightBus.connect(this.musicBus);
@@ -150,6 +179,34 @@ class AudioManager {
     } catch (e) {
       console.warn("Web Audio API not supported", e);
     }
+  }
+
+  /**
+   * A reverb's impulse: stereo noise (a different seed per ear, so it is
+   * wide), a soft 12 ms onset so it never clicks, then an exponential tail.
+   */
+  private impulse(seconds: number, decay: number): AudioBuffer {
+    const ctx = this.ctx!;
+    const len = Math.floor(ctx.sampleRate * seconds);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    const onset = ctx.sampleRate * 0.012;
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let seed = ch ? 7919 : 104729;
+      for (let i = 0; i < len; i++) {
+        seed = (seed * 16807) % 2147483647;
+        const n = (seed / 2147483647) * 2 - 1;
+        d[i] = n * Math.min(1, i / onset) * Math.pow(1 - i / len, decay);
+      }
+    }
+    return buf;
+  }
+
+  /** How much of the world rings (0 dry … about 0.5 between pit walls). */
+  public setSpace(wet: number) {
+    if (!this.ctx || !this.spaceSend || Math.abs(wet - this.spaceWet) < 0.01) return;
+    this.spaceWet = wet;
+    this.spaceSend.gain.setTargetAtTime(wet, this.ctx.currentTime, 0.5);
   }
 
   /**

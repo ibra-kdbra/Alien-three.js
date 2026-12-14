@@ -90,6 +90,20 @@ export function getPit(): Pit | null {
   return pit;
 }
 
+const _pitAt = new THREE.Vector3();
+/**
+ * How far down into this chapter's pit a point is: 0 at or outside the
+ * rim, 1 over the flat floor (by distance in from the rim).
+ */
+export function pitDepthAt(pos: THREE.Vector3): number {
+  if (!pit) return 0;
+  _pitAt.copy(pos).normalize();
+  const dot = _pitAt.dot(pit.dir);
+  if (dot <= pitCosTop) return 0;
+  const metres = Math.acos(Math.min(1, dot)) * 200;
+  return THREE.MathUtils.clamp((pit.top - metres) / (pit.top - pit.floor), 0, 1);
+}
+
 /** All terrain layers for a unit direction. Single source of truth. */
 function sampleTerrain(x: number, y: number, z: number): TerrainSample {
   // Plains: long-wavelength dune swells, ±0.9% of radius (±1.8m at R=200)
