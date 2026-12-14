@@ -160,7 +160,7 @@ function impact(creature: Entity | null, world: boolean, killed: boolean) {
   if (creature) {
     const color = (creature.object3d?.userData.emissive as number | undefined) ?? 0xcc66ff;
     spawnImpact(_hitPoint, _back, color, killed ? 22 : 10, killed ? 8 : 6);
-    audioManager.playShotImpact("crystal", killed);
+    audioManager.playShotImpact("crystal", killed, _hitPoint);
     const ch = document.getElementById("crosshair");
     if (ch) {
       ch.classList.remove("hit", "kill");
@@ -169,7 +169,7 @@ function impact(creature: Entity | null, world: boolean, killed: boolean) {
     }
   } else if (world) {
     spawnImpact(_hitPoint, _back, 0xffa860, 6, 4.5);
-    audioManager.playShotImpact("rock");
+    audioManager.playShotImpact("rock", false, _hitPoint);
   }
 }
 

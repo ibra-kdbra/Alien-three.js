@@ -608,6 +608,18 @@ async function bootstrap() {
       fwd.projectOnPlane(p.clone().normalize()).normalize();
       spawnBrute(p.clone().addScaledVector(fwd, metresAhead).normalize().multiplyScalar(PLANET_RADIUS));
     },
+    /**
+     * Wound a hunting skitter and report its state, in one step: picked in
+     * one call and hit in the next, it could be mid-lunge by then (or the
+     * index could name another creature).
+     */
+    async woundHunter(amount: number) {
+      const { damageCreature } = await import("./ecs/systems/CreatureSystem");
+      const e = queries.creatures.entities.find((c) => c.creature.kind === "skitter" && c.creature.state === "hunt");
+      if (!e) return null;
+      damageCreature(e, amount);
+      return e.creature.state;
+    },
     async damageCreature(index: number, amount: number) {
       const { damageCreature } = await import("./ecs/systems/CreatureSystem");
       const alive = queries.creatures.entities.filter((c) => c.creature.state !== "dying");

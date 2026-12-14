@@ -443,7 +443,7 @@ export function spawnBrute(around: THREE.Vector3) {
     },
   });
   events.emit("log:message", "MASSIVE SEISMIC SIGNATURE — SOMETHING OLD IS RISING", "danger");
-  audioManager.playCreatureAlert();
+  audioManager.playCreatureAlert(group.position);
 }
 
 // --- Spitter bolts: pooled emissive projectiles, no physics bodies ---
@@ -709,7 +709,7 @@ export function spawnWave(
     });
   }
 
-  audioManager.playCreatureAlert();
+  audioManager.playCreatureAlert(around);
   events.emit("log:message", "STORM-SPAWN SURFACING", "danger");
 }
 
@@ -750,7 +750,7 @@ function stalk(c: NonNullable<Entity["creature"]>, group: THREE.Group, dt: numbe
   } else if (c.engaged && dist < STALKER_STRIKE_RANGE) {
     c.state = "telegraph";
     c.stateTime = 0;
-    audioManager.playStalkerClick();
+    audioManager.playStalkerClick(group.position); // the click says where it is
   }
   surfacePlace(group, _dir);
 }
@@ -839,7 +839,7 @@ export function spawnMites(count: number, around: THREE.Vector3) {
       engaged: true,
     });
   }
-  audioManager.playMiteHiss();
+  audioManager.playMiteHiss(around);
   events.emit("log:message", "MITES — THE SONAR WILL JAM. PULSE THEM (Q)", "danger");
 }
 
@@ -966,7 +966,7 @@ function updateBurrower(
       c.stateTime = 0;
       const p = group.position;
       c.tellAt = { x: p.x, y: p.y, z: p.z };
-      audioManager.playBurrowerRumble();
+      audioManager.playBurrowerRumble(p);
     }
     return;
   }
@@ -1109,7 +1109,7 @@ export function damageCreature(entity: Entity, amount: number, force = false, pu
       const p = entity.object3d.position;
       events.emit("creature:shatter", { x: p.x, y: p.y, z: p.z }, c.kind);
     }
-    audioManager.playCreatureDeath();
+    audioManager.playCreatureDeath(entity.object3d?.position);
     return true;
   }
   return false;

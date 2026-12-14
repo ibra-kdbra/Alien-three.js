@@ -84,13 +84,14 @@ log(`attack tokens hold: at most ${maxAttacking} attacking, ${maxTokens} tokens`
 
 // --- 2. Morale: a badly hurt skitter falls back ---
 {
-  const c = await combat();
-  const i = c.positions.findIndex((p) => p.kind === "skitter" && p.state === "hunt");
-  if (i < 0) throw new Error("no hunting skitter to wound");
-  await page.evaluate((k) => window.__astra.damageCreature(k, 70), i);
-  const after = await combat();
-  const wounded = after.positions.filter((p) => p.state === "retreat");
-  if (!wounded.length) throw new Error("wounded skitter did not fall back");
+  // Picked and hit in one step (across two calls it could be mid-lunge by then)
+  let state = null;
+  for (let k = 0; k < 20 && state === null; k++) {
+    state = await page.evaluate(() => window.__astra.woundHunter(70));
+    if (state === null) await sleep(150);
+  }
+  if (state === null) throw new Error("no hunting skitter to wound");
+  if (state !== "retreat") throw new Error(`wounded skitter did not fall back (${state})`);
   log("wounded skitter fell back");
 }
 

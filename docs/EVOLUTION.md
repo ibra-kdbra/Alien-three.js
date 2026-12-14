@@ -1132,6 +1132,23 @@ best mechanic, the Heart's breath, was used about once.
   address, not in a normal run. An event announced the jetpack's fuel
   every tick to nobody; it is gone.
 
+## Era 28 — Heard from where it is, and a climb only when it's one
+
+- **Creatures are heard where they are.** The alert as a wave surfaces,
+  the stalker's click before it strikes, the burrower's rumble, the mites'
+  hiss, every death and every hit of the cutter now come from their place
+  in the world, panned by where it is in view and quieter with distance.
+  A click on the left is on the left; "they come up behind you" can be
+  heard before it is seen.
+- **The mantle.** A jump pressed beside a ledge a jump can clear (under
+  0.9 m) now jumps onto it instead of turning into a slow haul up a curb,
+  and the hands only take a wall you are moving at: running alongside one
+  no longer grabs it. Measured against boxes: tops 1.0 to 1.5 m above the
+  feet are jumped onto, 2.0 and 2.4 m are climbed.
+- **A steadier test.** The combat test picked a hunting skitter in one
+  call and wounded it in the next; in between it could have started a
+  lunge (and lunging creatures don't fall back). One hook now does both.
+
 ---
 
 ## Engineering lessons the history encodes

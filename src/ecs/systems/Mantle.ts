@@ -93,6 +93,8 @@ export function tryMantle(
   if (!wall) return false;
   const wn = wall.normal;
   if (Math.abs(wn.x * n.x + wn.y * n.y + wn.z * n.z) > 0.6) return false; // a slope, not a face
+  // Moving at it, not along it: running beside a wall used to grab it
+  if (-(wn.x * dir.x + wn.y * dir.y + wn.z * dir.z) < 0.6) return false;
 
   // The top: straight down from above the reach, just past the face
   const ahead = wall.timeOfImpact + 0.32;

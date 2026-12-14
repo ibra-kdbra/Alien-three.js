@@ -296,7 +296,9 @@ export function updateCharacterSystem(dt: number) {
     hasInput &&
     dodge.left <= 0 &&
     !tetherVelocity(_pos) &&
-    tryMantle(_pos, _normal, _moveDir, vertical, collider, rigidBody, playerControl.grounded && blocked ? 0.02 : undefined)
+    // A jump pressed on the ground climbs only what a jump can't clear (a
+    // curb used to turn a hop into a slow haul); stuck on an edge, anything
+    tryMantle(_pos, _normal, _moveDir, vertical, collider, rigidBody, playerControl.grounded ? (blocked ? 0.02 : 0.9) : undefined)
   ) {
     events.emit("player:mantle", mantle!.height);
     // Face the way over

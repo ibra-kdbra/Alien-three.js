@@ -1230,8 +1230,9 @@ class AudioManager {
   }
 
   /** The stalker's tell: three dry clicks, close together. */
-  public playStalkerClick() {
+  public playStalkerClick(pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;
+    const dest = pos ? this.spot(pos, 18) : this.out;
     const t0 = this.ctx.currentTime;
     for (let i = 0; i < 3; i++) {
       const t = t0 + i * 0.13;
@@ -1243,15 +1244,16 @@ class AudioManager {
       gain.gain.linearRampToValueAtTime(0.22, t + 0.004);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
       osc.connect(gain);
-      gain.connect(this.out);
+      gain.connect(dest);
       osc.start(t);
       osc.stop(t + 0.04);
     }
   }
 
   /** A burrower about to come up: a low rumble under the feet. */
-  public playBurrowerRumble() {
+  public playBurrowerRumble(pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;
+    const dest = pos ? this.spot(pos, 18) : this.out;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -1262,14 +1264,15 @@ class AudioManager {
     gain.gain.linearRampToValueAtTime(0.28, t + 0.6);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 1.15);
     osc.connect(gain);
-    gain.connect(this.out);
+    gain.connect(dest);
     osc.start(t);
     osc.stop(t + 1.2);
   }
 
   /** Mites: a dry hiss of many small things. */
-  public playMiteHiss() {
+  public playMiteHiss(pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;
+    const dest = pos ? this.spot(pos, 18) : this.out;
     const t = this.ctx.currentTime;
     const len = Math.floor(this.ctx.sampleRate * 0.9);
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -1284,7 +1287,7 @@ class AudioManager {
     gain.gain.setValueAtTime(0.06, t);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.out);
+    gain.connect(dest);
     src.start(t);
   }
 
@@ -1458,8 +1461,9 @@ class AudioManager {
   }
 
   /** The cutter connecting: a glassy tick on crystal, a dull knock on rock. */
-  public playShotImpact(kind: "crystal" | "rock", killed = false) {
+  public playShotImpact(kind: "crystal" | "rock", killed = false, pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;
+    const dest = pos ? this.spot(pos, 18) : this.out;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -1477,14 +1481,15 @@ class AudioManager {
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
     }
     osc.connect(g);
-    g.connect(this.out);
+    g.connect(dest);
     osc.start(t);
     osc.stop(t + 0.1);
   }
 
   /** Low dissonant rumble-chirp when storm-spawn vent from the ground. */
-  public playCreatureAlert() {
+  public playCreatureAlert(pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;
+    const dest = pos ? this.spot(pos, 18) : this.out;
     const t = this.ctx.currentTime;
     [92, 118].forEach((freq, i) => {
       const osc = this.ctx!.createOscillator();
@@ -1496,15 +1501,16 @@ class AudioManager {
       gain.gain.exponentialRampToValueAtTime(0.07, t + 0.15 + i * 0.05);
       gain.gain.exponentialRampToValueAtTime(0.001, t + 0.8);
       osc.connect(gain);
-      gain.connect(this.out);
+      gain.connect(dest);
       osc.start(t);
       osc.stop(t + 0.85);
     });
   }
 
   /** Glassy shatter when a storm-spawn dies. */
-  public playCreatureDeath() {
+  public playCreatureDeath(pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;
+    const dest = pos ? this.spot(pos, 18) : this.out;
     const noise = this.getNoiseBuffer();
     if (!noise) return;
     const t = this.ctx.currentTime;
@@ -1518,7 +1524,7 @@ class AudioManager {
     gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.out);
+    gain.connect(dest);
     src.start(t);
     src.stop(t + 0.32);
 
@@ -1531,7 +1537,7 @@ class AudioManager {
     og.gain.setValueAtTime(0.08, t);
     og.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
     osc.connect(og);
-    og.connect(this.out);
+    og.connect(dest);
     osc.start(t);
     osc.stop(t + 0.3);
   }
