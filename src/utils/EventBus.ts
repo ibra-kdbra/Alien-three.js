@@ -32,6 +32,10 @@ export interface GameEvents {
   /** A one-off O₂ change worth showing as a chip (+25 relay, −8 bolt). */
   "o2:delta": (amount: number) => void;
   "scanner:ping": () => void;
+  /** A sound worth a caption (Settings → captions): what it is, and where from. */
+  "sound:caption": (text: string, source?: { x: number; y: number; z: number }) => void;
+  /** The interface size setting changed. */
+  "ui:size": () => void;
   /** The Warden enters a phase (2: pillars, 3: storm). */
   "warden:phase": (phase: number) => void;
   /** The sonar was jammed (mites in range). */

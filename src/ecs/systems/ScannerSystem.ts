@@ -33,6 +33,7 @@ function jammed(at: THREE.Vector3): boolean {
   events.emit("log:message", "SONAR JAMMED — MITES IN THE ARRAY", "warn");
   events.emit("scanner:jammed");
   audioManager.playMiteHiss();
+  events.emit("sound:caption", "Sonar static");
   return true;
 }
 

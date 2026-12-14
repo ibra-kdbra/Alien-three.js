@@ -444,6 +444,7 @@ export function spawnBrute(around: THREE.Vector3) {
   });
   events.emit("log:message", "MASSIVE SEISMIC SIGNATURE — SOMETHING OLD IS RISING", "danger");
   audioManager.playCreatureAlert(group.position);
+  events.emit("sound:caption", "Something vast, moving underground", group.position);
 }
 
 // --- Spitter bolts: pooled emissive projectiles, no physics bodies ---
@@ -710,6 +711,7 @@ export function spawnWave(
   }
 
   audioManager.playCreatureAlert(around);
+  events.emit("sound:caption", "Shrieks, surfacing", around);
   events.emit("log:message", "STORM-SPAWN SURFACING", "danger");
 }
 
@@ -751,6 +753,7 @@ function stalk(c: NonNullable<Entity["creature"]>, group: THREE.Group, dt: numbe
     c.state = "telegraph";
     c.stateTime = 0;
     audioManager.playStalkerClick(group.position); // the click says where it is
+    events.emit("sound:caption", "Stalker clicking", group.position);
   }
   surfacePlace(group, _dir);
 }
@@ -840,6 +843,7 @@ export function spawnMites(count: number, around: THREE.Vector3) {
     });
   }
   audioManager.playMiteHiss(around);
+  events.emit("sound:caption", "Mites hissing", around);
   events.emit("log:message", "MITES — THE SONAR WILL JAM. PULSE THEM (Q)", "danger");
 }
 
@@ -967,6 +971,7 @@ function updateBurrower(
       const p = group.position;
       c.tellAt = { x: p.x, y: p.y, z: p.z };
       audioManager.playBurrowerRumble(p);
+      events.emit("sound:caption", "Rumbling underfoot", p);
     }
     return;
   }
@@ -1319,7 +1324,10 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           if (distToPlayer < SPITTER_RANGE + (c.kind === "pillar" ? 16 : 8) && c.spitCooldown <= 0) {
             c.state = "windup";
             c.stateTime = 0;
-            if (playing) audioManager.playSpitWindup(group.position, SPITTER_WINDUP);
+            if (playing) {
+              audioManager.playSpitWindup(group.position, SPITTER_WINDUP);
+              events.emit("sound:caption", c.kind === "pillar" ? "Pillar charging" : "Spitter charging", group.position);
+            }
           }
         } else if (
           c.kind === "brute" &&
@@ -1333,6 +1341,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           c.stateTime = 0;
           c.leap = true;
           audioManager.playSlamWindup(group.position, LEAP_WINDUP);
+          events.emit("sound:caption", "Brute gathering to leap", group.position);
         } else if (
           (heavy(c.kind) || c.token) &&
           distToPlayer < (c.kind === "warden" ? WARDEN_SLAM_RANGE : c.kind === "brute" ? BRUTE_SLAM_RANGE : LUNGE_RANGE)
@@ -1341,6 +1350,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           c.stateTime = 0;
           if (heavy(c.kind) && playing) {
             audioManager.playSlamWindup(group.position, telegraphFor(c.kind, (c.phaseReached ?? 1) >= 3));
+            events.emit("sound:caption", c.kind === "warden" ? "Warden rearing to slam" : "Brute rearing to slam", group.position);
           }
         }
 

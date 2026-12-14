@@ -62,6 +62,9 @@ export function updateWindSystem(dt: number) {
     wind.toGust = g1 - c;
     wind.gustLeft = 0;
   } else if (c < g1) {
+    if (wind.phase === "lull" && gameState.isPlaying) {
+      events.emit("sound:caption", "Wind rising from the Heart", { x: cfg.from.x * R, y: cfg.from.y * R, z: cfg.from.z * R });
+    }
     wind.phase = "rising";
     wind.strength = (c - g0) / RISE;
     wind.toGust = g1 - c;

@@ -65,6 +65,7 @@ window.addEventListener("unhandledrejection", (e) => {
 });
 
 import "./styles/style.css";
+import "./ui/Captions";
 
 import skyboxVertexShader from "./shaders/skybox.vertex.glsl?raw";
 import skyboxFragmentShader from "./shaders/skybox.fragment.glsl?raw";

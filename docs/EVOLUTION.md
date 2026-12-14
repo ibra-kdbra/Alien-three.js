@@ -1229,3 +1229,21 @@ commits.
   a low boom, and play quickly when an objective is done. The music
   scheduler also starts from now after a stalled tab, instead of firing
   every missed note at once.
+
+## Era 30 — Seen as well as heard
+
+- **Sound captions** (Settings → Accessibility, off by default). The
+  sounds that warn get a line under the crosshair: a stalker clicking, a
+  spitter or a pillar charging, a brute gathering to leap or rearing to
+  slam, the Warden, ground rumbling underfoot, mites hissing, the sonar's
+  static, shrieks as storm-spawn surface, the wind rising from the Heart.
+  Each has an arrow that points where the sound came from and keeps
+  pointing there as you turn (up is ahead). A repeat refreshes its line
+  instead of stacking; three at most.
+- **Interface size** (S, M, L, XL). The HUD already grew with the window;
+  this multiplies it, and scales the menus too. At XL on a 720p screen the
+  pause menu still fits, with its settings scrolling inside it.
+- **Measured, not done: boulder culling.** The 160 boulders are 44% of
+  the triangles drawn (about 100k of 230k), but hiding them all changes a
+  software-rendered frame by 2–7%, within noise at the vent. Batching and
+  culling them is left until a frame budget asks for it.

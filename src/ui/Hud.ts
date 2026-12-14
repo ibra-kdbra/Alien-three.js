@@ -11,6 +11,7 @@ import { introPlaying } from "../ecs/systems/CameraSystem";
 import { O2_CRITICAL, O2_LOW } from "../ecs/systems/OxygenSystem";
 import { oxygenTrend, type O2Cause } from "../core/OxygenTelemetry";
 import { inputManager } from "../managers/InputManager";
+import { gameSettings } from "../core/GameSettings";
 
 /**
  * The in-play HUD: objective banner (top centre), vitals (bottom left),
@@ -134,6 +135,7 @@ class Hud {
     inputManager.onDeviceChange(paintHint);
 
     window.addEventListener("resize", () => this.updateScale());
+    events.on("ui:size", () => this.updateScale());
     this.updateScale();
 
     const loop = () => {
@@ -143,12 +145,19 @@ class Hud {
     requestAnimationFrame(loop);
   }
 
-  /** Scale the HUD with the window: 1 at 1280×720, up to 1.5 on big screens. */
+  /**
+   * Scale the HUD with the window (1 at 1280×720, up to 1.5 on big
+   * screens), then by the player's interface size; the menus take the
+   * player's size alone.
+   */
   private updateScale() {
     const w = window.innerWidth;
     const h = window.innerHeight;
-    const scale = w < 768 || h < 500 ? 1 : Math.min(1.5, Math.max(1, Math.min(w / 1280, h / 720)));
-    document.documentElement.style.setProperty("--hud-scale", scale.toFixed(3));
+    const fit = w < 768 || h < 500 ? 1 : Math.min(1.5, Math.max(1, Math.min(w / 1280, h / 720)));
+    const size = gameSettings.uiSize;
+    const root = document.documentElement.style;
+    root.setProperty("--hud-scale", Math.min(2, fit * size).toFixed(3));
+    root.setProperty("--ui-size", size.toFixed(3));
   }
 
   /** A one-line teaching prompt below the crosshair (null hides it). */

@@ -224,6 +224,30 @@ class PauseMenu {
         this.slider("Camera distance", "distance", CAMERA_LIMITS.distance, (v) => `${v.toFixed(1)} m`),
         this.slider("Look smoothing", "smoothing", CAMERA_LIMITS.smoothing, (v) => `${Math.round(v * 100)}%`),
       ]),
+      this.section("ACCESSIBILITY", [
+        this.segmented(
+          "Interface size",
+          [
+            ["0.85", "S"],
+            ["1", "M"],
+            ["1.2", "L"],
+            ["1.4", "XL"],
+          ],
+          () => String(gameSettings.uiSize),
+          (v) => {
+            gameSettings.uiSize = Number(v);
+            saveGameSettings();
+            events.emit("ui:size");
+          },
+          "The HUD, captions and these menus",
+        ),
+        this.toggle(
+          "Sound captions",
+          () => gameSettings.captions,
+          (v) => this.setGame("captions", v),
+          "A line for each warning sound, with an arrow to where it came from",
+        ),
+      ]),
       this.section("COMFORT", [
         this.toggle("Screen shake", () => cameraSettings.shake, (v) => this.setCam("shake", v)),
         this.toggle("Head bob and lean", () => cameraSettings.bob, (v) => this.setCam("bob", v)),
