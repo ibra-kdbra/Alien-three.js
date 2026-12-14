@@ -40,6 +40,12 @@ export interface GameEvents {
   "ui:size": () => void;
   /** The Warden enters a phase (2: pillars, 3: storm). */
   "warden:phase": (phase: number) => void;
+  /** Phase 2: a shockwave left the Warden; one passed the player without touching them. */
+  "warden:quake": () => void;
+  "warden:quakecleared": () => void;
+  /** Phase 3: it began to draw breath; a pulse or charged shot made it choke. */
+  "warden:inhale": () => void;
+  "warden:choke": () => void;
   /** The sonar was jammed (mites in range). */
   "scanner:jammed": () => void;
   /** The sonar wave reached something worth a codex entry. */

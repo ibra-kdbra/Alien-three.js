@@ -108,7 +108,9 @@ export type Entity = {
       /** Warden: rooted behind its pillars' shield. */
       | "shielded"
       /** Brute: spent after a slam, rooted, its core open (takes double). */
-      | "recover";
+      | "recover"
+      /** Warden, last phase: drawing the air toward it (tell, then pull). */
+      | "inhale";
     stateTime: number; // seconds in the current state
     speed: number;
     phase: number; // animation phase offset
@@ -165,6 +167,10 @@ export type Entity = {
     /** Warden: the furthest phase reached (1–3), and whether it is shielded. */
     phaseReached?: number;
     shielded?: boolean;
+    /** Warden: seconds to its next shockwave (phase 2) and whether it is gathering it; to its next inhale (phase 3). */
+    quakeIn?: number;
+    quakeTold?: boolean;
+    inhaleIn?: number;
   };
 
   // Hazard data

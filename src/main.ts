@@ -518,13 +518,42 @@ async function bootstrap() {
       const c = w?.creature;
       return c ? { hp: c.hp / c.maxHp, phase: c.phaseReached ?? 1, shielded: !!c.shielded, state: c.state } : null;
     },
+    /** The Warden's verbs: shockwaves loosed, whether it pulls, the player's distance. */
+    async wardenVerbs() {
+      const { wardenDebug } = await import("./ecs/systems/CreatureSystem");
+      return wardenDebug();
+    },
+    /** The pulse lands on the Warden; returns its state after. */
+    async pulseWarden() {
+      const { debugPulseWarden } = await import("./ecs/systems/CreatureSystem");
+      return debugPulseWarden();
+    },
+    /** Stand `metres` from the Warden, along the line to where the player is now. */
+    async standFromWarden(metres: number) {
+      const { groundRadius } = await import("./ecs/systems/CreaturePhysics");
+      const w = queries.creatures.entities.find((e) => e.creature?.kind === "warden" && e.creature.state !== "dying");
+      const player = queries.player.first;
+      if (!w?.object3d || !player?.rigidBody || !player.object3d) return;
+      const c = w.object3d.position.clone().normalize();
+      const toward = player.object3d.position.clone().normalize().sub(c).projectOnPlane(c);
+      if (toward.lengthSq() < 1e-8) toward.set(1, 0, 0).projectOnPlane(c);
+      toward.normalize();
+      const th = metres / PLANET_RADIUS;
+      const dir = c.multiplyScalar(Math.cos(th)).addScaledVector(toward, Math.sin(th)).normalize();
+      // The real ground there (a shelf, a deck), not just the terrain
+      const pos = dir.multiplyScalar(groundRadius(dir) + 1.5);
+      player.rigidBody.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
+      if (player.playerControl) player.playerControl.velocity = { x: 0, y: 0, z: 0 };
+      snapTransform(player);
+    },
     /** Hurt the Warden to a fraction of its health (through its phases). */
     async hurtWarden(fraction: number) {
       const { damageCreature } = await import("./ecs/systems/CreatureSystem");
       const w = queries.creatures.entities.find((e) => e.creature?.kind === "warden" && e.creature.state !== "dying");
       const c = w?.creature;
       if (!w || !c) return;
-      damageCreature(w, Math.max(0, c.hp - fraction * c.maxHp));
+      // Exactly to that fraction: a recovering heavy takes double
+      damageCreature(w, Math.max(0, c.hp - fraction * c.maxHp) / (c.state === "recover" ? 2 : 1));
     },
     async killKind(kind: string) {
       const { damageCreature } = await import("./ecs/systems/CreatureSystem");

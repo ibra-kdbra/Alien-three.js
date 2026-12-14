@@ -1622,6 +1622,58 @@ class AudioManager {
     osc.stop(t + 0.1);
   }
 
+  private inhaleGain: GainNode | null = null;
+  private inhaleSrc: AudioBufferSourceNode | null = null;
+
+  /**
+   * The Warden breathing in: air rushing toward it, rising through the
+   * tell and roaring through the pull.
+   */
+  public playInhale(pos: { x: number; y: number; z: number }, tell: number, hold: number) {
+    if (!this.ctx) return;
+    const buffer = this.getNoiseBuffer();
+    if (!buffer) return;
+    this.stopInhale();
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 1.1;
+    bp.frequency.setValueAtTime(200, t);
+    bp.frequency.exponentialRampToValueAtTime(1300, t + tell);
+    bp.frequency.linearRampToValueAtTime(800, t + tell + hold);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.32, t + tell);
+    g.gain.setValueAtTime(0.32, t + tell + hold - 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + tell + hold);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.spot(pos, 30));
+    src.start(t);
+    src.stop(t + tell + hold + 0.05);
+    this.inhaleSrc = src;
+    this.inhaleGain = g;
+  }
+
+  /** Cut the inhale short (it choked, or the fight ended). */
+  public stopInhale() {
+    if (!this.ctx || !this.inhaleGain || !this.inhaleSrc) return;
+    const t = this.ctx.currentTime;
+    this.inhaleGain.gain.cancelScheduledValues(t);
+    this.inhaleGain.gain.setTargetAtTime(0.0001, t, 0.04);
+    try {
+      this.inhaleSrc.stop(t + 0.25);
+    } catch {
+      /* already stopped */
+    }
+    this.inhaleSrc = null;
+    this.inhaleGain = null;
+  }
+
   /** A beam into a flaring throat: glass cracking, and a ping falling away. */
   public playCoreCrack(pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;

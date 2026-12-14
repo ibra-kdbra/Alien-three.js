@@ -1261,3 +1261,26 @@ commits.
   the bolt, or stand and put a beam down its throat.
 - A one-time prompt teaches it the first time a spitter flares near you
   with the cutter in hand, and Sol's codex note says what Renn found.
+
+## Era 32 — A verb for each phase of the Warden
+
+- **Phase 2 no longer stops the fight.** Behind its pillars' shield the
+  Warden used to stand still and wait. Now it keeps walking toward you,
+  slowly, and every five and a half seconds its shield flares and it
+  shakes the ground: a red ring runs out from it along the surface (set
+  on the terrain under it, not a flat disc), 9 m/s out to 16 m. On the
+  ground when it passes, it throws you (12 O₂); in the air, or mid-roll,
+  it passes under you. Break the pillars while jumping its waves.
+- **Phase 3 breathes.** Every eleven seconds it draws breath: a 1.2 s
+  tell (the body swells, the core brightens, air rushes toward it), then
+  2.6 s in which dust streams in toward it, it pulls you in along the
+  ground and drains your air (4 O₂/s within 20 m). Sprint out of it, or answer it: a pulse or a
+  charged shot while it breathes in makes it choke and kneel for 2.6 s
+  with its core open, taking double. Oxygen was always the player's
+  health; now it is the boss's weapon too.
+- **An opening after every slam.** Like the brute, it now stays down for
+  a second after it slams, taking double. Before, up close, it slammed
+  back to back with no gap at all.
+- **More of it to learn.** 2400 HP instead of 1500, so each phase lasts
+  long enough to meet its verb. One-time prompts teach the jump and the
+  choke; the codex entry says both.

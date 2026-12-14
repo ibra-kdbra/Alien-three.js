@@ -246,14 +246,30 @@ await untilSim(
   const after = (await ev(() => window.__astra.warden())).hp;
   if (after < before - 0.01) throw new Error(`the shield let damage through (${before} → ${after})`);
 }
+await untilSim(async () => (await window.__astra.wardenVerbs()).quakes > 0, "phase 2: a shockwave", 8);
 await shot("c3-pillars");
-log("phase 2: pillars up, the shield holds");
+log("phase 2: pillars up, the shield holds, the ground shakes");
 await ev(() => window.__astra.killKind("pillar"));
 await untilSim(async () => !window.__astra.warden()?.shielded, "shield drops", 6);
 await ev(() => window.__astra.hurtWarden(0.3));
 await untilSim(async () => window.__astra.getMission().stormActive, "phase 3: the storm", 8);
 await shot("c3-storm");
 log("phase 3: the storm pours into the Scar");
+// The inhale: it pulls the player in, and a pulse into it makes it choke
+await untilSim(async () => (await window.__astra.wardenVerbs()).pulling, "phase 3: it breathes in", 12);
+await ev(() => window.__astra.standFromWarden(8));
+{
+  const t0 = await sim();
+  const d0 = (await ev(() => window.__astra.wardenVerbs())).dist;
+  await untilSim(async (t) => (await window.__astra.getMission()).stats.time > t + 1, "a second of the pull", 3, t0);
+  const v = await ev(() => window.__astra.wardenVerbs());
+  if (!(v.dist < d0 - 0.5)) throw new Error(`the inhale did not pull (${d0} → ${v.dist} m, pulling ${v.pulling})`);
+  // The next breath, answered at once (the measured one may be over)
+  await untilSim(async () => (await window.__astra.wardenVerbs()).state === "inhale", "the next breath", 18);
+  const state = await ev(() => window.__astra.pulseWarden());
+  if (state !== "recover") throw new Error(`a pulse into the inhale did not choke it (${state})`);
+  log(`phase 3: the inhale pulled ${(d0 - v.dist).toFixed(1)} m in a second; a pulse choked it`);
+}
 await ev(() => window.__astra.killKind("warden"));
 await waitFor(page, () => window.__astra.getPlayerState().phase === "won", "chapter 3 won", 120000);
 {

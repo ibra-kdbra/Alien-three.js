@@ -24,6 +24,8 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { groundRadius, walkToward, lungeStep, settleCreatures, segmentHitsWorld, footprint } from "./CreaturePhysics";
 import { dodge, playerInvulnerable } from "./Dodge";
 import { PLANET_RADIUS } from "../../core/Constants";
+import { wardenPull } from "./WardenPull";
+import { spawnMote } from "./ParticleSystem";
 
 /**
  * Storm-spawn: crystalline creatures the planet vents when a relay node
@@ -134,7 +136,7 @@ const MITE_DRAIN = 2.2; // O₂ per second each, on contact
 export const MITE_JAM_RANGE = 12;
 
 // The Warden (Chapter 3 boss): the antibody grown to full size.
-const WARDEN_HP = 1500;
+const WARDEN_HP = 2400; // three phases, each long enough to learn its verb
 const WARDEN_SCALE = 3.8;
 const WARDEN_SPEED = 3.6;
 const WARDEN_SLAM_RANGE = 7.5;
@@ -142,6 +144,25 @@ const WARDEN_TELEGRAPH = 1.0;
 const WARDEN_TELEGRAPH_FAST = 0.7; // phase 3
 const WARDEN_SLAM_RADIUS = 6.0;
 const WARDEN_SLAM_DAMAGE = 20;
+// Phase 2: behind its shield it keeps coming, and shakes the ground: a ring
+// that runs out along the surface. Leave the ground (jump) or roll through.
+const SHIELD_WALK = 1.8;
+const QUAKE_EVERY = 5.5;
+const QUAKE_TELL = 0.9;
+const QUAKE_SPEED = 9;
+const QUAKE_REACH = 16;
+const QUAKE_BAND = 0.9; // how thick the front is where it hurts
+const QUAKE_DAMAGE = 12;
+const QUAKE_SEGMENTS = 64;
+// Phase 3: it breathes the air out of the Scar. A tell, then a pull toward
+// it and a drain. A pulse or a charged shot while it breathes in chokes it.
+const INHALE_EVERY = 11;
+const INHALE_TELL = 1.2;
+const INHALE_TIME = 2.6;
+const INHALE_REACH = 20;
+const INHALE_DRAIN = 4; // O₂ per second while it pulls
+const CHOKE_TIME = 2.6; // kneeling, core open: every hit counts double
+const WARDEN_RECOVER = 1.0; // after a slam, like the brute: the opening it paid for
 const PILLAR_HP = 150;
 const PILLAR_COOLDOWN = 3.4;
 const PILLAR_RISE = 1.6; // the ground marker shows this long before it erupts
@@ -898,12 +919,15 @@ function wardenPhases(c: NonNullable<Entity["creature"]>, group: THREE.Group) {
     c.stateTime = 0;
     hideSlamRing();
     spawnPillars(group.position);
+    c.quakeIn = 2.5;
+    c.quakeTold = false;
     events.emit("warden:phase", 2);
     events.emit("log:message", "IT RAISES CRYSTAL PILLARS — BREAK THEM TO DROP ITS SHIELD", "danger");
     audioManager.playLowOxygenWarning();
   } else if ((c.phaseReached ?? 1) < 3 && f < 0.33) {
     c.phaseReached = 3;
     c.speed = WARDEN_SPEED * 1.3;
+    c.inhaleIn = 3;
     events.emit("warden:phase", 3);
   }
 }
@@ -1130,6 +1154,7 @@ export function damageCreature(entity: Entity, amount: number, force = false, pu
  */
 export function interruptCreature(entity: Entity): boolean {
   const c = entity.creature;
+  if (c?.state === "inhale") return choke(entity);
   if (!c || (c.state !== "telegraph" && c.state !== "windup")) return false;
   if (c.kind === "burrower" || c.kind === "pillar" || c.shielded) return false;
   if (heavy(c.kind)) {
@@ -1149,6 +1174,7 @@ export function stunCreature(entity: Entity, seconds: number, from: THREE.Vector
   const c = entity.creature;
   const body = entity.object3d;
   if (!c || !body || c.state === "dying" || c.state === "burrow") return false;
+  if (c.state === "inhale") return choke(entity);
   if (c.shielded || c.kind === "pillar") return false; // rooted
   const brute = heavy(c.kind);
   c.state = "stunned";
@@ -1183,6 +1209,10 @@ export function clearBoltsNear(at: THREE.Vector3, radius: number): number {
 /** Remove every living creature and bolt (game over / mission complete). */
 export function clearCreatures() {
   hideSlamRing();
+  quake = null;
+  if (quakeMesh) quakeMesh.visible = false;
+  wardenPull.on = false;
+  audioManager.stopInhale();
   for (const entity of [...queries.creatures.entities]) {
     if (entity.object3d) renderer.scene.remove(entity.object3d);
     world.remove(entity);
@@ -1196,8 +1226,9 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
   // The drain is heard as air pulled out through the suit, as fast as it goes
   audioManager.drainLeak(gameState.isPlaying ? drainNow / DRAIN_RATE : 0);
   drainNow = 0;
-  // Bolts can outlive their spitter — keep ticking while any are in flight
-  if (queries.creatures.entities.length === 0 && bolts.length === 0) return;
+  wardenPull.on = false; // an inhale in progress sets it again below
+  // Bolts and shockwaves can outlive what made them: keep ticking while any run
+  if (queries.creatures.entities.length === 0 && bolts.length === 0 && !quake) return;
 
   const player = queries.player.first;
   if (!player?.object3d || !player.playerControl) return;
@@ -1234,6 +1265,9 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
     _dir.copy(group.position).normalize();
     const distToPlayer = group.position.distanceTo(playerPos);
 
+    // The Warden's breath comes due whatever it is doing (it slams back to
+    // back up close); it draws it at its next chance
+    if (c.kind === "warden" && (c.phaseReached ?? 1) >= 3 && c.state !== "inhale") c.inhaleIn = (c.inhaleIn ?? INHALE_EVERY) - dt;
     switch (c.state) {
       case "burrow": {
         // Rise out of the ground (the brute takes its time — let it loom)
@@ -1264,12 +1298,35 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       }
 
       case "shielded": {
-        // Rooted behind its pillars; the shield drops when the last one breaks
+        // Behind its pillars' shield it keeps coming, slowly, and shakes the
+        // ground; the shield drops when the last pillar breaks
+        let gathering = false;
+        if (playing) {
+          if (distToPlayer > WARDEN_SLAM_RANGE) {
+            _goalDir.copy(playerPos).normalize();
+            stepToward(_dir, _goalDir, (SHIELD_WALK * dt) / PLANET_RADIUS);
+          }
+          c.quakeIn = (c.quakeIn ?? 2.5) - dt;
+          if (!c.quakeTold && c.quakeIn <= QUAKE_TELL) {
+            c.quakeTold = true;
+            audioManager.playSlamWindup(group.position, QUAKE_TELL);
+            events.emit("sound:caption", "Warden gathering a shockwave", group.position);
+          }
+          gathering = !!c.quakeTold;
+          if (c.quakeIn <= 0) {
+            c.quakeIn = QUAKE_EVERY;
+            c.quakeTold = false;
+            startQuake(group.position);
+          }
+        }
         surfacePlace(group as THREE.Group, _dir);
         const shield = ud.shield as THREE.Mesh | undefined;
         if (shield) {
           shield.visible = true;
-          (shield.material as THREE.MeshBasicMaterial).opacity = 0.2 + Math.abs(Math.sin(elapsed * 3)) * 0.15;
+          // It flares as the shockwave gathers
+          (shield.material as THREE.MeshBasicMaterial).opacity = gathering
+            ? 0.45 + Math.abs(Math.sin(elapsed * 14)) * 0.25
+            : 0.2 + Math.abs(Math.sin(elapsed * 3)) * 0.15;
         }
         if (!queries.creatures.entities.some((e) => e.creature?.kind === "pillar" && e.creature.state !== "dying")) {
           c.shielded = false;
@@ -1306,6 +1363,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         }
         if (c.kind === "warden") wardenPhases(c, group as THREE.Group);
         if (c.state !== "hunt") break;
+        if (c.kind === "warden" && startInhale(c, group as THREE.Group, distToPlayer, playing)) break;
         c.spitCooldown = Math.max(0, (c.spitCooldown ?? 0) - dt);
 
         // Head for the wave director's goal (a ring slot, a perch, the
@@ -1520,14 +1578,49 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
             break;
           }
           onLungeDone(c); // the next skitter gets its turn
-          if (c.kind === "brute") {
+          if (c.kind === "brute" || c.kind === "warden") {
             // Spent: the opening the slam paid for
             c.sinceSlam = 0;
             c.state = "recover";
             c.stateTime = 0;
-            c.recoverFor = BRUTE_RECOVER;
+            c.recoverFor = c.kind === "warden" ? WARDEN_RECOVER : BRUTE_RECOVER;
             break;
           }
+          c.state = "hunt";
+          c.stateTime = 0;
+        }
+        break;
+      }
+
+      case "inhale": {
+        // It draws breath (the tell), then pulls the air and the player in
+        surfacePlace(group as THREE.Group, _dir);
+        const pulling = c.stateTime >= INHALE_TELL;
+        const base = ud.baseScale ?? 1;
+        const k = pulling ? 1 : c.stateTime / INHALE_TELL;
+        group.scale.setScalar(base * (1 + 0.07 * k)); // the chest swells
+        if (ud.coreMat) ud.coreMat.emissiveIntensity = pulling ? 6 + Math.sin(elapsed * 30) : 2.4 + k * 3.6;
+        if (pulling) inhaleDust(group as THREE.Group);
+        if (pulling && playing) {
+          wardenPull.on = true;
+          wardenPull.center.copy(group.position);
+          wardenPull.reach = INHALE_REACH;
+          wardenPull.stopAt = footprint(entity) + 1.2;
+          if (distToPlayer < INHALE_REACH && !playerInvulnerable()) {
+            const pc = player.playerControl;
+            const before = pc.oxygen;
+            drainNow += INHALE_DRAIN;
+            pc.oxygen = Math.max(0, pc.oxygen - INHALE_DRAIN * damageMultiplier() * dt);
+            events.emit("player:oxygen:changed", pc.oxygen, pc.maxOxygen);
+            reportRate("contact", INHALE_DRAIN * damageMultiplier());
+            reportLoss("contact", before - pc.oxygen);
+            damageFeedback(INHALE_DRAIN * dt, group.position);
+            if (pc.oxygen <= 0) endRun("THE WARDEN BREATHED YOUR AIR");
+          }
+        }
+        if (c.stateTime >= INHALE_TELL + INHALE_TIME) {
+          group.scale.setScalar(base);
+          c.inhaleIn = INHALE_EVERY;
           c.state = "hunt";
           c.stateTime = 0;
         }
@@ -1714,6 +1807,182 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
       removeBolt(i);
     }
   }
+
+  updateQuake(dt, player.playerControl, playerPos, playing);
+}
+
+// --- The Warden's verbs: the shockwave (phase 2) and the inhale (phase 3) ---
+
+/** The shockwave running out along the ground, if one is. */
+let quake: { center: THREE.Vector3; t1: THREE.Vector3; t2: THREE.Vector3; r: number; hit: boolean } | null = null;
+let quakeMesh: THREE.InstancedMesh | null = null;
+/** Shockwaves loosed this run (tests). */
+export let quakeCount = 0;
+const _qDir = new THREE.Vector3();
+const _qX = new THREE.Vector3();
+const _qZ = new THREE.Vector3();
+const _qM = new THREE.Matrix4();
+const _qS = new THREE.Vector3();
+const _qP = new THREE.Vector3();
+const _qQ = new THREE.Quaternion();
+
+function startQuake(at: THREE.Vector3) {
+  const center = at.clone().normalize();
+  const ref = Math.abs(center.y) > 0.9 ? new THREE.Vector3(1, 0, 0) : new THREE.Vector3(0, 1, 0);
+  const t1 = new THREE.Vector3().crossVectors(center, ref).normalize();
+  const t2 = new THREE.Vector3().crossVectors(center, t1).normalize();
+  quake = { center, t1, t2, r: 2, hit: false };
+  quakeCount++;
+  audioManager.playSlam(at, 1.6);
+  events.emit("warden:quake");
+  if (!quakeMesh) {
+    quakeMesh = new THREE.InstancedMesh(
+      new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshBasicMaterial({
+        color: 0xff2a4a,
+        transparent: true,
+        opacity: 0.6,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      }),
+      QUAKE_SEGMENTS,
+    );
+    quakeMesh.frustumCulled = false;
+    quakeMesh.renderOrder = 3;
+    renderer.scene.add(quakeMesh);
+  }
+  quakeMesh.visible = true;
+}
+
+/** Run the ring out over the ground, and throw the player if it meets them on it. */
+function updateQuake(dt: number, pc: NonNullable<Entity["playerControl"]>, playerPos: THREE.Vector3, playing: boolean) {
+  if (!quake || !quakeMesh) return;
+  const q = quake;
+  const prevR = q.r;
+  q.r += QUAKE_SPEED * dt;
+  if (q.r >= QUAKE_REACH) {
+    quake = null;
+    quakeMesh.visible = false;
+    return;
+  }
+  // Where the player stands from its centre, along the ground
+  _qDir.copy(playerPos).normalize();
+  const d = Math.acos(THREE.MathUtils.clamp(_qDir.dot(q.center), -1, 1)) * PLANET_RADIUS;
+  if (playing && !q.hit && d >= prevR - QUAKE_BAND * 0.5 && d < q.r + QUAKE_BAND * 0.5) {
+    q.hit = true;
+    if (!pc.grounded) {
+      events.emit("warden:quakecleared"); // jumped it
+    } else if (evaded(playerPos)) {
+      events.emit("warden:quakecleared"); // rolled through it
+    } else {
+      _qP.copy(q.center).multiplyScalar(PLANET_RADIUS);
+      if (hurtPlayer(pc, QUAKE_DAMAGE, _qP, "slam", "THE WARDEN'S SHOCKWAVE THREW YOU")) knockback(pc, playerPos, _qP);
+    }
+  }
+  // The ring hugs the ground: each segment set on the surface under it
+  const theta = q.r / PLANET_RADIUS;
+  const seg = ((2 * Math.PI * q.r) / QUAKE_SEGMENTS) * 1.15;
+  const fade = 1 - q.r / QUAKE_REACH;
+  (quakeMesh.material as THREE.MeshBasicMaterial).opacity = 0.65 * fade;
+  for (let i = 0; i < QUAKE_SEGMENTS; i++) {
+    const a = (i / QUAKE_SEGMENTS) * Math.PI * 2;
+    const ca = Math.cos(a);
+    const sa = Math.sin(a);
+    _qDir
+      .copy(q.center)
+      .multiplyScalar(Math.cos(theta))
+      .addScaledVector(q.t1, ca * Math.sin(theta))
+      .addScaledVector(q.t2, sa * Math.sin(theta))
+      .normalize();
+    const h = groundRadius(_qDir);
+    _qP.copy(_qDir).multiplyScalar(h + 0.35);
+    // Along the ring, up, and out from the centre
+    _qX.copy(q.t1).multiplyScalar(-sa).addScaledVector(q.t2, ca).projectOnPlane(_qDir).normalize();
+    _qZ.crossVectors(_qX, _qDir);
+    _qM.makeBasis(_qX, _qDir, _qZ);
+    _qQ.setFromRotationMatrix(_qM);
+    _qS.set(seg, 0.7 + 0.5 * fade, 0.3);
+    _qM.compose(_qP, _qQ, _qS);
+    quakeMesh.setMatrixAt(i, _qM);
+  }
+  quakeMesh.instanceMatrix.needsUpdate = true;
+}
+
+/** Dust drawn in from all round it toward its core, so the pull can be seen. */
+const _mote = new THREE.Vector3();
+const _moteV = new THREE.Vector3();
+const _moteCore = new THREE.Vector3();
+function inhaleDust(group: THREE.Group) {
+  // (Math.random: the seeded rand() keeps spawns reproducible; dust must not use it up)
+  const core = group.userData.core as THREE.Object3D | undefined;
+  if (core) core.getWorldPosition(_moteCore);
+  else _moteCore.copy(group.position);
+  const up = _qDir.copy(group.position).normalize();
+  const t1 = _qX.set(0, 1, 0).cross(up);
+  if (t1.lengthSq() < 1e-6) t1.set(1, 0, 0).cross(up);
+  t1.normalize();
+  const t2 = _qZ.crossVectors(up, t1);
+  for (let i = 0; i < 3; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const r = 4 + Math.random() * 10;
+    _mote
+      .copy(group.position)
+      .addScaledVector(t1, Math.cos(a) * r)
+      .addScaledVector(t2, Math.sin(a) * r)
+      .addScaledVector(up, 0.3 + Math.random() * 2.2);
+    _moteV.copy(_moteCore).sub(_mote).normalize().multiplyScalar(13).addScaledVector(up, 2.2);
+    spawnMote(_mote, _moteV, 0x8a6a50, 1);
+  }
+}
+
+/** Last phase: when its breath is due and the player in reach, it starts to draw it. */
+function startInhale(c: NonNullable<Entity["creature"]>, group: THREE.Group, distToPlayer: number, playing: boolean): boolean {
+  if ((c.phaseReached ?? 1) < 3 || !playing) return false;
+  if ((c.inhaleIn ?? INHALE_EVERY) > 0 || distToPlayer > INHALE_REACH) return false;
+  c.state = "inhale";
+  c.stateTime = 0;
+  hideSlamRing();
+  audioManager.playInhale(group.position, INHALE_TELL, INHALE_TIME);
+  events.emit("sound:caption", "The Warden drawing breath", group.position);
+  events.emit("warden:inhale");
+  return true;
+}
+
+/** A pulse or a charged shot into its breath: it chokes, kneels, and opens. */
+function choke(entity: Entity): boolean {
+  const c = entity.creature!;
+  const group = entity.object3d as THREE.Group;
+  group.scale.setScalar(group.userData.baseScale ?? 1);
+  c.state = "recover";
+  c.stateTime = 0;
+  c.recoverFor = CHOKE_TIME;
+  c.inhaleIn = INHALE_EVERY;
+  audioManager.stopInhale();
+  audioManager.playCoreCrack(group.position);
+  events.emit("warden:choke");
+  events.emit("log:message", "IT CHOKES ON ITS OWN BREATH — CUT INTO IT", "success");
+  return true;
+}
+
+/** Test-only: the shockwaves loosed, whether it pulls, and how far the player is from it. */
+export function wardenDebug() {
+  const w = queries.creatures.entities.find((e) => e.creature?.kind === "warden" && e.creature.state !== "dying");
+  const p = queries.player.first?.object3d?.position;
+  return {
+    quakes: quakeCount,
+    pulling: wardenPull.on,
+    state: w?.creature?.state ?? null,
+    dist: w && p ? +w.object3d!.position.distanceTo(p).toFixed(2) : null,
+  };
+}
+
+/** Test-only: the pulse lands on the Warden (wherever the player is). */
+export function debugPulseWarden(): string | null {
+  const w = queries.creatures.entities.find((e) => e.creature?.kind === "warden" && e.creature.state !== "dying");
+  const p = queries.player.first?.object3d?.position;
+  if (!w || !p) return null;
+  stunCreature(w, 1.5, p, 0);
+  return w.creature!.state;
 }
 
 /** A hit that lands inside the roll's invulnerable window misses: counted, and felt. */

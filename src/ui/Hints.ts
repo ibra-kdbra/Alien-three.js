@@ -56,6 +56,11 @@ interface Ctx {
   climb: boolean;
   /** A spitter is engaged. */
   spitter: boolean;
+  /** The Warden's shockwave was seen, and one cleared; its inhale seen, and choked. */
+  quake: boolean;
+  quakeCleared: boolean;
+  inhale: boolean;
+  choked: boolean;
   /** A spitter has flared to fire while the cutter was in hand, and whether a beam went into a flare. */
   flared: boolean;
   coreHit: boolean;
@@ -105,6 +110,20 @@ const HINTS: Hint[] = [
     text: (d) => `${d === "gamepad" ? key("B") : key("X")} roll <span class="note">· slams, strikes and bolts pass through you mid-roll</span>`,
     ready: (c) => c.hasCutter > 0 && c.struck,
     done: (c) => c.dodged,
+    timeout: 10,
+  },
+  {
+    id: "quake",
+    text: (d) => `Jump the shockwave <span class="note">· or ${d === "gamepad" ? key("B") : key("X")} roll through it</span>`,
+    ready: (c) => c.quake,
+    done: (c) => c.quakeCleared,
+    timeout: 8,
+  },
+  {
+    id: "inhale",
+    text: (d) => `${d === "gamepad" ? key("RB") : key("Q")} pulse or a charged shot while it breathes in <span class="note">· it chokes, and takes double</span>`,
+    ready: (c) => c.inhale,
+    done: (c) => c.choked,
     timeout: 10,
   },
   {
@@ -206,7 +225,7 @@ class Hints {
     fired: false, heat: 0, overheated: false, wave: false, killed: false,
     collected: false, pinged: false, paused: false,
     crowd: 0, pulsed: false, charged: false, waveSize: 0,
-    hasTether: 0, tethered: false, yanked: false, climb: false, spitter: false, flared: false, coreHit: false, falling: 0, braked: false, gustTime: 0, gusting: false,
+    hasTether: 0, tethered: false, yanked: false, climb: false, spitter: false, quake: false, quakeCleared: false, inhale: false, choked: false, flared: false, coreHit: false, falling: 0, braked: false, gustTime: 0, gusting: false,
     struck: false, dodged: false,
   };
   private current: Hint | null = null;
@@ -222,6 +241,10 @@ class Hints {
     events.on("scanner:ping", () => (this.ctx.pinged = true));
     events.on("player:dodge", () => (this.ctx.dodged = true));
     events.on("creature:corehit", () => (this.ctx.coreHit = true));
+    events.on("warden:quake", () => (this.ctx.quake = true));
+    events.on("warden:quakecleared", () => (this.ctx.quakeCleared = true));
+    events.on("warden:inhale", () => (this.ctx.inhale = true));
+    events.on("warden:choke", () => (this.ctx.choked = true));
     events.on("player:damaged", (amount) => {
       if (amount >= 5) this.ctx.struck = true;
     });

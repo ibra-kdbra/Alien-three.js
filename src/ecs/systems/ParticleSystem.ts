@@ -40,7 +40,7 @@ let sparkPositions: Float32Array;
 let sparkVelocities: Float32Array;
 let sparkLifetimes: Float32Array;
 let sparkColors: Float32Array;
-const SPARK_COUNT = 160;
+const SPARK_COUNT = 256; // shot sparks, and the dust the Warden breathes in
 let sparkIndex = 0;
 const _sCol = new THREE.Color();
 const _sUp = new THREE.Vector3();
@@ -75,6 +75,24 @@ export function spawnImpact(at: THREE.Vector3, back: THREE.Vector3, color: numbe
     sparkColors[idx * 3 + 2] = _sCol.b;
     sparkLifetimes[idx] = 0.6 + Math.random() * 0.4;
   }
+}
+
+/** One mote carried on a current: from `at` at `vel` (m/s), for `life` (0–1, about 0.4 s at 1). */
+export function spawnMote(at: THREE.Vector3, vel: THREE.Vector3, color: number, life = 1) {
+  if (!sparkParticles) return;
+  const idx = sparkIndex;
+  sparkIndex = (sparkIndex + 1) % SPARK_COUNT;
+  _sCol.setHex(color);
+  sparkPositions[idx * 3] = at.x;
+  sparkPositions[idx * 3 + 1] = at.y;
+  sparkPositions[idx * 3 + 2] = at.z;
+  sparkVelocities[idx * 3] = vel.x;
+  sparkVelocities[idx * 3 + 1] = vel.y;
+  sparkVelocities[idx * 3 + 2] = vel.z;
+  sparkColors[idx * 3] = _sCol.r;
+  sparkColors[idx * 3 + 1] = _sCol.g;
+  sparkColors[idx * 3 + 2] = _sCol.b;
+  sparkLifetimes[idx] = life;
 }
 
 const _bNormal = new THREE.Vector3();

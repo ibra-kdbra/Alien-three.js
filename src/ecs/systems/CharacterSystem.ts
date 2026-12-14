@@ -3,6 +3,7 @@ import { damageMultiplier } from "../../core/GameSettings";
 import { reportLoss } from "../../core/OxygenTelemetry";
 import { tetherVelocity } from "./TetherSystem";
 import { windAt } from "./WindSystem";
+import { wardenPullAt } from "./WardenPull";
 import { dodge, DODGE_TIME, DODGE_COOLDOWN } from "./Dodge";
 import { fight } from "./WaveDirector";
 import { setFooting } from "../../core/Footing";
@@ -97,6 +98,8 @@ const _basisFwd = new THREE.Vector3();
 const UP = new THREE.Vector3(0, 1, 0);
 let tetherClimbing = false;
 const _wind = new THREE.Vector3();
+const _breath = new THREE.Vector3();
+const _push = new THREE.Vector3();
 
 // Seconds since the last jump or jetpack burst (a mantle needs one: walking
 // off an edge and pushing back at it shouldn't grab it again), and whether
@@ -397,8 +400,16 @@ export function updateCharacterSystem(dt: number) {
 
   // The Heart's breath pushes the player along the ground (an extra
   // movement this tick, taken back out of the stored velocity below)
+  // ...and the Warden's inhale draws them toward it the same way
   const gust = windAt(_pos, _wind);
-  if (gust) _horizontal.add(gust);
+  const breath = wardenPullAt(_pos, _breath);
+  let push: THREE.Vector3 | null = null;
+  if (gust || breath) {
+    push = _push.set(0, 0, 0);
+    if (gust) push.add(gust);
+    if (breath) push.add(breath);
+    _horizontal.add(push);
+  }
 
   // The tether reels the player in: it replaces walking, gravity and jumps
   const pull = tetherVelocity(_pos);
@@ -493,7 +504,7 @@ export function updateCharacterSystem(dt: number) {
   // idle player crept downhill (2.5 m in 10 s on the near-flat pad).
   // Steep faces still creep (the slope code above), and walking is untouched.
   let settled = false;
-  if (grounded && kcc.computedGrounded() && !hasInput && !pull && !gust && !isJetpacking) {
+  if (grounded && kcc.computedGrounded() && !hasInput && !pull && !push && !isJetpacking) {
     const slope = hasGroundContact
       ? Math.acos(THREE.MathUtils.clamp(groundContactNormal.dot(_normal), -1, 1))
       : 0;
@@ -549,7 +560,7 @@ export function updateCharacterSystem(dt: number) {
   _vel.set(moved.x / dt, moved.y / dt, moved.z / dt);
   const actualVertical = _vel.dot(_normal);
   _horizontal.copy(_vel).addScaledVector(_normal, -actualVertical);
-  if (gust && !pull) _horizontal.sub(gust); // the wind moved them; it isn't their speed
+  if (push && !pull) _horizontal.sub(push); // the wind (or the Warden) moved them; it isn't their speed
   if (settled) _horizontal.set(0, 0, 0);
   // A push out of something (a body landing on the player, a wedge in the
   // rock) is a jump in position, not a speed: never carry more than a

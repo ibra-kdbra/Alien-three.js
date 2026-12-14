@@ -70,7 +70,7 @@ export const CODEX: CodexEntry[] = [
     category: "STORM-SPAWN",
     title: "THE WARDEN",
     source: "CMDR. E. VASQUEZ — LIVE",
-    body: "The antibody, grown to full size, sent when the small ones fail. It marks the ground before every blow. Hurt it and it raises pillars that hold a shield over it: break them. Hurt it more and it calls the storm down into the Scar. It will grow another.",
+    body: "The antibody, grown to full size, sent when the small ones fail. It marks the ground before every blow. Hurt it and it raises pillars that hold a shield over it: break them, and get off the ground when it shakes it. Hurt it more and it calls the storm down into the Scar and breathes the air out of it; hit it as it breathes in and it chokes. It will grow another.",
     hint: "Survive the Warden.",
   },
   {
