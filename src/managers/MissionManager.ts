@@ -23,6 +23,7 @@ import {
   gateAlive,
 } from "../ecs/systems/CreatureSystem";
 import { sitePosition, setConsoleState, markConsolesOnline, playEcho, markEchoesRead } from "../ecs/factories/SiteFactory";
+import { faceToward } from "../ecs/systems/CameraSystem";
 import { restoreBeacons } from "../ecs/systems/BeaconSystem";
 import { BEACON_DIRECTIONS } from "../ecs/factories/BeaconFactory";
 import { getPlanetHeight } from "../ecs/factories/PlanetFactory";
@@ -237,7 +238,20 @@ class MissionManager {
       if (chapter.world.refuge) missionState.refuge = sitePosition(chapter.world.refuge)?.clone() ?? null;
       if (!resume && chapter.world.start) {
         const at = sitePosition(chapter.world.start);
-        if (at) placePlayer(at);
+        if (at) {
+          // A step toward the first objective, facing it: the camera has
+          // open deck behind it, and the way on is in view (from the deck's
+          // centre it used to back into a console and stare at another)
+          const first = steps[0]?.objective;
+          const toward = first && resolveTarget(targetOf(first), _face) ? _face : null;
+          const spot = at.clone();
+          if (toward) {
+            const dir = toward.clone().sub(at).projectOnPlane(_faceUp.copy(at).normalize());
+            if (dir.lengthSq() > 1e-4) spot.addScaledVector(dir.normalize(), START_STEP);
+          }
+          placePlayer(spot);
+          if (toward) faceToward(toward);
+        }
       }
       // A resumed run is put back at once (the world exists by now), so it
       // shows behind "click to deploy"; the act itself opens on sim time
@@ -866,6 +880,10 @@ class MissionManager {
 }
 
 const _reach = new THREE.Vector3();
+const _face = new THREE.Vector3();
+const _faceUp = new THREE.Vector3();
+/** How far from the start site's centre a chapter opens, toward its first objective (m). */
+const START_STEP = 4;
 const _evacUp = new THREE.Vector3();
 const _evacFwd = new THREE.Vector3();
 const _evacSide = new THREE.Vector3();

@@ -122,10 +122,12 @@ export function setConsoleState(id: string, progress: number, online: boolean) {
     v.online = true;
     v.screen.emissive.setHex(0x22ffcc);
     v.glow.emissive.setHex(0x22ffcc);
-    v.glow.emissiveIntensity = 2.5;
+    // Lit, not blazing: at 2.5 three restored consoles bloomed a teal
+    // haze over the whole deck and the sky behind it
+    v.glow.emissiveIntensity = 1.1;
   } else if (!online) {
     v.screen.emissive.setHex(progress > 0 ? 0xffaa33 : 0xaa2222);
-    v.glow.emissiveIntensity = 0.3 + progress * 2.5;
+    v.glow.emissiveIntensity = 0.3 + progress * 1.2;
   }
 }
 

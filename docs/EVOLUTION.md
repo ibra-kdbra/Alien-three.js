@@ -1420,3 +1420,17 @@ commits.
 - Unit tests cover the bindings: stored ones trusted only when valid,
   swaps that leave no key on two actions, reserved keys refused, key
   names as printed.
+
+## Era 43 — Opening on the way on
+
+- **Chapters 3 and 4 open facing where to go.** Both start on the rim
+  station's deck, from its centre, facing whichever way the player had
+  been facing: in Chapter 3 that put the camera against one console,
+  squeezed to two metres so the player faded out, staring at another.
+  Now a chapter that starts at a site opens four metres from its centre
+  toward the first objective, turned to face it, with open deck behind
+  the camera: the player in view, the way on ahead.
+- **The station's consoles are lit, not blazing.** Three restored consoles
+  at full glow bloomed a teal haze across the whole deck and the sky; at
+  less than half that, the screens still read as live and the deck is
+  metal again.

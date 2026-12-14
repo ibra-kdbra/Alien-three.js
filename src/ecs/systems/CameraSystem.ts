@@ -159,6 +159,22 @@ events.on("player:hit", (amount) => {
 let bobPhase = 0;
 let bobAmp = 0;
 let kickPitch = 0;
+// Turning the view to a point (a chapter's start), a frame or two at most
+let faceTarget: THREE.Vector3 | null = null;
+let faceTries = 0;
+const _faceF = new THREE.Vector3();
+const _faceT = new THREE.Vector3();
+const _faceX = new THREE.Vector3();
+
+/**
+ * Turn the view toward `point` over the next frames. The rig's heading is
+ * carried along the sphere from frame to frame, so there is no fixed yaw
+ * for a direction: each frame turns by what is left until it lines up.
+ */
+export function faceToward(point: THREE.Vector3) {
+  faceTarget = point.clone();
+  faceTries = 12;
+}
 events.on("player:fired", () => {
   kickPitch = Math.min(kickPitch + 0.006, 0.03);
 });
@@ -420,6 +436,20 @@ export function updateCameraSystem(delta: number) {
     "YXZ",
   );
   cameraRig.updateMatrixWorld(true);
+
+  if (faceTarget && faceTries > 0) {
+    faceTries--;
+    renderer.camera.getWorldDirection(_faceF).projectOnPlane(_normal);
+    _faceT.copy(faceTarget).sub(object3d.position).projectOnPlane(_normal);
+    if (_faceF.lengthSq() > 1e-8 && _faceT.lengthSq() > 1e-8) {
+      _faceF.normalize();
+      _faceT.normalize();
+      const turn = Math.atan2(_faceX.crossVectors(_faceF, _faceT).dot(_normal), _faceF.dot(_faceT));
+      playerControl.yaw += turn;
+      lookVelYaw = 0;
+      if (Math.abs(turn) < 0.005) faceTarget = null;
+    }
+  }
 
   // --- Camera collision, along the camera's real path: from the neck out
   // to the shoulder socket, then back along the boom. Each leg stops at
