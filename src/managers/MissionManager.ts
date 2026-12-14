@@ -530,7 +530,7 @@ class MissionManager {
     }
 
     if (objective.announce) this.log([fill(objective.announce[0], objective), objective.announce[1]]);
-    if (objective.alarm) audioManager.playLowOxygenWarning();
+    if (objective.alarm) audioManager.playKlaxon();
   }
 
   private applyOutcome(outcome: Outcome) {
@@ -578,7 +578,7 @@ class MissionManager {
       if (missionState.evacRemaining <= w && !this.warned.has(w)) {
         this.warned.add(w);
         events.emit("hud:flash"); // the banner carries the countdown
-        audioManager.playLowOxygenWarning();
+        audioManager.playStormSiren();
       }
     }
 
@@ -654,7 +654,7 @@ class MissionManager {
         spawnWave(w.count, around, w.spitters);
         if (w.brute) spawnBrute(around);
         this.log([objective.bootLabel, "warn"]); // the surfacing warning follows
-        audioManager.playLowOxygenWarning();
+        audioManager.playKlaxon(around);
       } else {
         this.log([objective.bootLabel, "info"]);
       }

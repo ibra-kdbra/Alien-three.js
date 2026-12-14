@@ -27,7 +27,7 @@ import { updatePropSystem } from "../ecs/systems/PropSystem";
 import { updateWeaponSystem, updateWeaponVisuals } from "../ecs/systems/WeaponSystem";
 import { updateMissionSystem } from "../managers/MissionManager";
 import { updateTetherSystem, updateTetherVisuals } from "../ecs/systems/TetherSystem";
-import { updateWindSystem } from "../ecs/systems/WindSystem";
+import { updateWindSystem, wind, windFeltAt } from "../ecs/systems/WindSystem";
 import { updateSiteVisuals } from "../ecs/factories/SiteFactory";
 import { updateLandingSiteVisuals } from "../ecs/factories/DropshipFactory";
 import { updateGroundClutter } from "../ecs/factories/GroundClutter";
@@ -137,6 +137,11 @@ export class Engine {
     // ...and hear the space they are in: a pit's walls ring
     _ear.set(m[12], m[13], m[14]);
     audioManager.setSpace(THREE.MathUtils.lerp(SPACE_OPEN, SPACE_DEEP, pitDepthAt(_ear)));
+    // ...and, where the Heart breathes, its wind
+    if (wind.enabled) {
+      const me = queries.player.first?.object3d?.position;
+      if (me) audioManager.setBreath(windFeltAt(me), wind.strength, wind.phase);
+    }
 
     // 3. Visual-only systems
     updateCharacterVisuals(delta);

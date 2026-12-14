@@ -99,7 +99,7 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
         ud.stage = 1;
         setFightPending(stages.slice(1).reduce((n, s) => n + stageSize(s), 0));
         events.emit("log:message", "RELAY BOOTING — CLEAR THE STORM-SPAWN", "warn");
-        audioManager.playLowOxygenWarning();
+        audioManager.playKlaxon(object3d.position);
         continue;
       }
       // No weapon: instant activation (grace path)

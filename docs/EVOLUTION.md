@@ -1434,3 +1434,20 @@ commits.
   at full glow bloomed a teal haze across the whole deck and the sky; at
   less than half that, the screens still read as live and the deck is
   metal again.
+
+## Era 44 — The Heart is heard
+
+- **The breath has a sound.** Chapter 4 is built around the Heart
+  breathing out, and its gusts were silent: a haze, a push, a countdown.
+  Now the wind is a voice of its own. Silence in the lull; as it draws,
+  a sub swell you feel more than hear; then a body of wind that follows
+  exactly what reaches you (louder in the open, dropping away in a
+  windbreak's lee, a distant roar of the gust still behind it), and at
+  full strength a whistle riding on top.
+- **One sound per alarm.** The O₂ warning beep also announced relays
+  booting into a fight, consoles doing the same, the Warden's arrival,
+  its phase change and every mark of the storm's countdown, so the sound
+  that should mean "you are suffocating" meant five things. Now a machine
+  waking into a fight sounds a klaxon at the machine, the Warden's
+  arrival a klaxon, its phases a low boom under a tritone, the storm's
+  marks a siren; the beep means O₂ again.

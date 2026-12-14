@@ -620,6 +620,162 @@ class AudioManager {
     }
   }
 
+  // --- The Heart's breath (Chapter 4) ---
+  private breath: { gain: GainNode; body: BiquadFilterNode; whistle: BiquadFilterNode; whistleGain: GainNode } | null = null;
+  private breathPhase = "lull";
+
+  /**
+   * The wind of the Heart's breath, every frame: `felt` is what reaches the
+   * player (0–1, after distance and the lee of rock), `strength` the gust
+   * itself. A body of wind follows what you feel, with a roar of the
+   * distant gust under it even in shelter; at full strength a whistle
+   * rides on top; and each breath begins with a low swell you feel more
+   * than hear.
+   */
+  public setBreath(felt: number, strength: number, phase: string) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    if (!this.breath) {
+      if (strength <= 0 && felt <= 0) return;
+      const buffer = this.getNoiseBuffer();
+      if (!buffer) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buffer;
+      src.loop = true;
+      const body = ctx.createBiquadFilter();
+      body.type = "bandpass";
+      body.Q.value = 0.7;
+      body.frequency.value = 380;
+      const whistle = ctx.createBiquadFilter();
+      whistle.type = "bandpass";
+      whistle.Q.value = 9;
+      whistle.frequency.value = 1100;
+      const whistleGain = ctx.createGain();
+      whistleGain.gain.value = 0;
+      const gain = ctx.createGain();
+      gain.gain.value = 0.0001;
+      src.connect(body);
+      body.connect(gain);
+      src.connect(whistle);
+      whistle.connect(whistleGain);
+      whistleGain.connect(gain);
+      gain.connect(this.out);
+      src.start();
+      this.breath = { gain, body, whistle, whistleGain };
+    }
+    const b = this.breath;
+    const level = Math.max(felt, strength * 0.22);
+    b.gain.gain.setTargetAtTime(0.0001 + level * 0.14, t, 0.25);
+    b.body.frequency.setTargetAtTime(300 + level * 520, t, 0.3);
+    b.whistle.frequency.setTargetAtTime(850 + felt * 950, t, 0.3);
+    b.whistleGain.gain.setTargetAtTime(felt * felt * 0.6, t, 0.3);
+    if (phase === "rising" && this.breathPhase === "lull") {
+      // The draw before the gust: a sub swell
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.setValueAtTime(30, t);
+      o.frequency.linearRampToValueAtTime(47, t + 2.5);
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.22, t + 2.2);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 3.4);
+      o.connect(g);
+      g.connect(this.out);
+      o.start(t);
+      o.stop(t + 3.5);
+    }
+    this.breathPhase = phase;
+  }
+
+  /**
+   * A machine waking into a fight (a relay, a console): a klaxon at the
+   * machine, its pitch whooping. Not the O₂ beep, which now means only
+   * that the suit is running out.
+   */
+  public playKlaxon(pos?: { x: number; y: number; z: number }) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const dest = pos ? this.spot(pos, 30) : this.out;
+    const o = ctx.createOscillator();
+    o.type = "sawtooth";
+    o.frequency.value = 220;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 6;
+    bp.frequency.value = 700;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 1.2;
+    const depth = ctx.createGain();
+    depth.gain.value = 200;
+    lfo.connect(depth);
+    depth.connect(bp.frequency);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.2, t + 0.05);
+    g.gain.setValueAtTime(0.2, t + 2.2);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
+    o.connect(bp);
+    bp.connect(g);
+    g.connect(dest);
+    o.start(t);
+    lfo.start(t);
+    o.stop(t + 2.55);
+    lfo.stop(t + 2.55);
+  }
+
+  /** The storm's countdown passing a mark: a siren that rises and falls. */
+  public playStormSiren() {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator();
+    o.type = "triangle";
+    o.frequency.setValueAtTime(320, t);
+    o.frequency.exponentialRampToValueAtTime(720, t + 0.8);
+    o.frequency.exponentialRampToValueAtTime(320, t + 1.6);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.11, t + 0.1);
+    g.gain.setValueAtTime(0.11, t + 1.4);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 1.7);
+    o.connect(g);
+    g.connect(this.out);
+    o.start(t);
+    o.stop(t + 1.75);
+  }
+
+  /** A boss turns a corner (a new phase): a low boom under a tritone. */
+  public playPhaseStinger() {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    const boom = ctx.createOscillator();
+    const bg = ctx.createGain();
+    boom.frequency.setValueAtTime(52, t);
+    boom.frequency.exponentialRampToValueAtTime(34, t + 1.4);
+    bg.gain.setValueAtTime(0.3, t);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t + 1.6);
+    boom.connect(bg);
+    bg.connect(this.musicOut);
+    boom.start(t);
+    boom.stop(t + 1.65);
+    for (const f of [this.droneRoot * 2, this.droneRoot * 2 * Math.SQRT2]) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "triangle";
+      o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + 0.1);
+      g.gain.exponentialRampToValueAtTime(0.06, t + 0.4);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.6);
+      o.connect(g);
+      g.connect(this.musicOut);
+      o.start(t + 0.1);
+      o.stop(t + 2.7);
+    }
+  }
+
   public playLowOxygenWarning() {
     if (!this.ctx) return;
     

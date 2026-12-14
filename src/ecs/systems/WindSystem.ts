@@ -87,6 +87,14 @@ export function windGusting(): boolean {
   return wind.enabled && wind.strength > 0.5;
 }
 
+/** How much of the gust reaches `pos` (0–1, after distance and shelter). */
+const _felt = new THREE.Vector3();
+export function windFeltAt(pos: THREE.Vector3): number {
+  if (!cfg) return 0;
+  const push = windAt(pos, _felt);
+  return push ? Math.min(1, push.length() / cfg.strength) : 0;
+}
+
 /** Test hook: jump the cycle to `seconds` into it. */
 export function setWindTime(seconds: number) {
   t = seconds;

@@ -947,11 +947,12 @@ function wardenPhases(c: NonNullable<Entity["creature"]>, group: THREE.Group) {
     c.quakeTold = false;
     events.emit("warden:phase", 2);
     events.emit("log:message", "IT RAISES CRYSTAL PILLARS — BREAK THEM TO DROP ITS SHIELD", "danger");
-    audioManager.playLowOxygenWarning();
+    audioManager.playPhaseStinger();
   } else if ((c.phaseReached ?? 1) < 3 && f < 0.33) {
     c.phaseReached = 3;
     c.speed = WARDEN_SPEED * 1.3;
     c.inhaleIn = 3;
+    audioManager.playPhaseStinger();
     events.emit("warden:phase", 3);
   }
 }
