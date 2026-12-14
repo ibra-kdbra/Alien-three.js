@@ -153,6 +153,28 @@ await untilSim(
   log(`beam in the flare: 68 damage, spit broken`);
 }
 
+// --- 4c. One attack budget: skitters and spitters together never pass it ---
+await page.evaluate(() => window.__astra.killWave());
+await untilSim(async () => (await window.__astra.getCombat()).alive === 0, "cleared for the budget", 5);
+await page.evaluate(() => window.__astra.spawnCreatures(5, 2));
+await untilSim(
+  async () => (await window.__astra.getCombat()).positions.filter((p) => p.state !== "burrow").length >= 5,
+  "mixed wave surfaced",
+  10,
+);
+{
+  let maxLoad = 0;
+  const start = await sim();
+  while ((await sim()) - start < 8) {
+    const d = await page.evaluate(() => window.__astra.getDirector());
+    maxLoad = Math.max(maxLoad, d.load);
+    await keepAlive();
+    await sleep(150);
+  }
+  if (maxLoad > 3) throw new Error(`attack budget broken: ${maxLoad} points at once`);
+  log(`attack budget holds: at most ${maxLoad} of 3 points`);
+}
+
 // --- 5. Spitters move to a new perch after a shot ---
 await page.evaluate(() => window.__astra.killWave());
 await untilSim(async () => (await window.__astra.getCombat()).alive === 0, "cleared", 5);

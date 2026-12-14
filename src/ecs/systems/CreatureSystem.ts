@@ -16,6 +16,7 @@ import {
   registerWave,
   onSpitterFired,
   onLungeDone,
+  mayAttack,
   RETREAT_AT,
   RETREAT_TIME,
 } from "./WaveDirector";
@@ -770,7 +771,7 @@ function stalk(c: NonNullable<Entity["creature"]>, group: THREE.Group, dt: numbe
       // Stop short: it strikes from a few metres, never walks into you
       stepToward(_dir, _goalDir, (STALKER_SPEED * dt) / PLANET_RADIUS, 3.5 / PLANET_RADIUS);
     }
-  } else if (c.engaged && dist < STALKER_STRIKE_RANGE) {
+  } else if (c.engaged && dist < STALKER_STRIKE_RANGE && mayAttack("stalker")) {
     c.state = "telegraph";
     c.stateTime = 0;
     audioManager.playStalkerClick(group.position); // the click says where it is
@@ -1379,7 +1380,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
 
         if (!c.engaged) break;
         if (c.kind === "spitter" || c.kind === "pillar") {
-          if (distToPlayer < SPITTER_RANGE + (c.kind === "pillar" ? 16 : 8) && c.spitCooldown <= 0) {
+          if (distToPlayer < SPITTER_RANGE + (c.kind === "pillar" ? 16 : 8) && c.spitCooldown <= 0 && mayAttack(c.kind)) {
             c.state = "windup";
             c.stateTime = 0;
             if (playing) {
@@ -1402,7 +1403,8 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           events.emit("sound:caption", "Brute gathering to leap", group.position);
         } else if (
           (heavy(c.kind) || c.token) &&
-          distToPlayer < (c.kind === "warden" ? WARDEN_SLAM_RANGE : c.kind === "brute" ? BRUTE_SLAM_RANGE : LUNGE_RANGE)
+          distToPlayer < (c.kind === "warden" ? WARDEN_SLAM_RANGE : c.kind === "brute" ? BRUTE_SLAM_RANGE : LUNGE_RANGE) &&
+          mayAttack(c.kind)
         ) {
           c.state = "telegraph";
           c.stateTime = 0;

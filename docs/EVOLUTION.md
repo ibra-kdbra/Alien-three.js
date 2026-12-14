@@ -1295,3 +1295,17 @@ commits.
   there. Only the mids go in: the kick and the drone stay dry and tight,
   and what happens inside the helmet (breath, the suit's voice) is never
   reverberated.
+
+## Era 34 — One budget for every attack
+
+- **Fewer hits landing at once.** Only skitters took turns before: at
+  most two lunging, the rest circling. Spitters, pillars and stalkers
+  attacked whenever they were ready, so a slam, two lunges and two bolts
+  could land in the same second. Now every attack draws on one budget of
+  three points (a lunge, a bolt or an eruption costs one; a stalker's
+  strike or a heavy's slam two), and nothing winds up unless its points
+  are free. A brute's or the Warden's slam always comes, but it holds its
+  two points, so in a guardian fight the rest wait for it: watch the
+  slam, clean up between them. Waiting spitters keep their perches and
+  waiting skitters their place in the ring. The idea is the attack token
+  from DOOM's combat AI, applied to every kind instead of one.

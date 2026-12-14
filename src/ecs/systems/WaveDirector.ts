@@ -23,11 +23,20 @@ import { PLANET_RADIUS } from "../../core/Constants";
  *   morale      a badly hurt creature falls back once, then re-engages; a
  *               wave that loses half its number pulls back to regroup.
  *
- * Brutes ignore all of it: they walk at you and slam.
+ *   budget      one attack budget for every kind: a lunge, a bolt or an
+ *               eruption costs 1, a stalker's strike or a heavy's slam 2,
+ *               and nothing winds up unless the points are free. A slam
+ *               always comes (it is the fight's centre) but holds its
+ *               points, so the rest wait for it.
+ *
+ * Brutes ignore the rest of it: they walk at you and slam.
  */
 
 
 export const MAX_ATTACKERS = 2;
+/** Attack points: what may be winding up or striking at once (see budget above). */
+export const ATTACK_BUDGET = 3;
+const ATTACKING = new Set(["telegraph", "lunge", "windup"]);
 export const HOLD_RADIUS = 6.5; // where waiting skitters circle
 export const SPITTER_RING = 13; // a spitter's firing distance
 export const RETREAT_AT = 0.35; // fraction of max HP
@@ -281,6 +290,32 @@ export function updateWaveDirector(dt: number) {
   }
 }
 
+/** What an attack by `kind` costs from the budget. */
+export function attackCost(kind: string): number {
+  return kind === "brute" || kind === "warden" || kind === "stalker" ? 2 : 1;
+}
+
+/** Attack points in use: everything winding up or striking right now. */
+export function attackLoad(): number {
+  let n = 0;
+  for (const e of queries.creatures.entities) {
+    const c = e.creature;
+    if (c && ATTACKING.has(c.state)) n += attackCost(c.kind);
+  }
+  return n;
+}
+
+/**
+ * May a creature of `kind` start an attack now? A heavy always may (its
+ * slam is the fight's centre and the others wait on it); the rest only
+ * if the budget has room. Without points a skitter keeps its place in the
+ * ring and a spitter keeps its perch: the next opening is theirs.
+ */
+export function mayAttack(kind: string): boolean {
+  if (kind === "brute" || kind === "warden") return true;
+  return attackLoad() + attackCost(kind) <= ATTACK_BUDGET;
+}
+
 /** A spitter just fired: it moves to a new perch on the ring. */
 export function onSpitterFired(c: NonNullable<Entity["creature"]>, rand: () => number) {
   const swing = (0.55 + rand() * 0.4) * (rand() < 0.5 ? -1 : 1);
@@ -301,6 +336,7 @@ export function directorDebug() {
   return {
     tokens: skitters.filter((e) => e.creature!.token).length,
     attacking: skitters.filter((e) => ["telegraph", "lunge"].includes(e.creature!.state)).length,
+    load: attackLoad(),
     waves: [...waves.values()].map((w) => ({ ...w })),
   };
 }
