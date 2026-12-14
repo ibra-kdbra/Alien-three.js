@@ -1114,6 +1114,24 @@ best mechanic, the Heart's breath, was used about once.
   checks a gust pushes in the open now takes the gust's time from the
   wind itself instead of a fixed second.)
 
+## Era 27 — One family for the planet, and a cleaner engine room
+
+- **Colour means one thing.** Teal is human, amber is the objective, and
+  the planet is violet to crimson. A spitter's flare used to be the same
+  amber as "go here", the mites were lime and the burrower orange: about
+  ten hue families for three meanings. The spitter, its bolts and the
+  mites now glow magenta and violet with the rest of the storm-spawn, and
+  the stalker's shimmer is a pale lilac. (The codex and the death tips say
+  "flares magenta" now.)
+- **Silhouettes in daylight.** The crystal bodies have a rim of their own
+  glow where they turn away from you, so a skitter reads at range instead
+  of as a dark bush on the sand.
+- **The engine room.** The model and textures download while the physics
+  engine starts, instead of after it. The test handle (teleports, kills,
+  oxygen on demand) exists in development and with `?test` in the
+  address, not in a normal run. An event announced the jetpack's fuel
+  every tick to nobody; it is gone.
+
 ---
 
 ## Engineering lessons the history encodes

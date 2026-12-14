@@ -252,20 +252,23 @@ function buildBody(kind: Kind): THREE.Group {
     : brute || pillar
       ? 0xdd2255
       : spitter
-        ? 0xcc7722
+        ? 0xc0388f
         : stalker
-          ? 0x88ccff
+          ? 0xb9a8ff
           : burrower
-            ? 0xff7a22
+            ? 0x9b2fd6
             : mite
-              ? 0xc8ff44
+              ? 0xe070ff
               : 0x7733cc;
 
-  // Skitter: violet crown. Spitter: amber, taller. Brute: blood-red, huge.
+  // One family for the planet, violet to crimson: teal is human, amber is
+  // the objective, so nothing of the planet's glows amber (a spitter's
+  // flare used to be the same colour as "go here").
+  // Skitter: violet crown. Spitter: magenta, taller. Brute: blood-red, huge.
   // Glassy, faceted crystal: lit by what it reflects, a dim glow inside.
   // (Flat neon colour is what made them read as toys.)
   const shardMat = new THREE.MeshPhysicalMaterial({
-    color: brute || pillar ? 0x2a0c14 : spitter ? 0x2a1a0e : stalker ? 0x8fa4b8 : burrower ? 0x2a160c : mite ? 0x1e2410 : 0x1e1230,
+    color: brute || pillar ? 0x2a0c14 : spitter ? 0x2a0e1f : stalker ? 0x9a94b8 : burrower ? 0x1e0c2a : mite ? 0x24102e : 0x1e1230,
     emissive,
     emissiveIntensity: 0.25,
     roughness: 0.12,
@@ -276,9 +279,18 @@ function buildBody(kind: Kind): THREE.Group {
     envMapIntensity: 0.5,
     flatShading: true,
   });
+  // A rim of its own glow where the crystal turns away from you: the
+  // silhouette reads at range in daylight (it was a dark bush on the sand)
+  shardMat.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <emissivemap_fragment>",
+      `#include <emissivemap_fragment>
+       totalEmissiveRadiance += emissive * pow(1.0 - abs(dot(normalize(normal), normalize(vViewPosition))), 3.0) * 2.0;`,
+    );
+  };
   const coreMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    emissive: brute ? 0xff4477 : spitter ? 0xffaa33 : stalker ? 0xbbeeff : 0xcc66ff,
+    emissive: brute ? 0xff4477 : spitter ? 0xff5fb8 : stalker ? 0xd8ccff : 0xcc66ff,
     emissiveIntensity: 2.4,
     roughness: 0.1,
     transparent: true, // fades out in the death shatter
@@ -290,7 +302,7 @@ function buildBody(kind: Kind): THREE.Group {
   const rootMat = basaltMaterial();
   // Additive halo around the core: cheap volume glow that bloom picks up.
   const haloMat = new THREE.MeshBasicMaterial({
-    color: brute ? 0xff4477 : spitter ? 0xffaa33 : stalker ? 0xbbeeff : 0xcc66ff,
+    color: brute ? 0xff4477 : spitter ? 0xff5fb8 : stalker ? 0xd8ccff : 0xcc66ff,
     transparent: true,
     opacity: 0.07,
     blending: THREE.AdditiveBlending,
@@ -453,7 +465,7 @@ function fireBolt(from: THREE.Vector3, toward: THREE.Vector3) {
   if (!boltGeo) boltGeo = new THREE.SphereGeometry(0.16, 8, 8);
   if (!boltMat) {
     boltMat = new THREE.MeshBasicMaterial({
-      color: 0xffbb44,
+      color: 0xff6fc8,
       transparent: true,
       opacity: 0.95,
       blending: THREE.AdditiveBlending,

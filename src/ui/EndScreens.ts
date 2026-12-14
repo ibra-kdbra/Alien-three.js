@@ -57,7 +57,7 @@ function tipFor(reason: string, top: O2Cause | undefined): string {
     case "TAKEN BY A STALKER IN THE STORM":
       return "Stalkers can't be seen while still. Listen for the clicks, then move; a sonar ping (F) or a pulse shows them, and the station deck refills your suit.";
     case "SUIT BREACHED BY STORM-SPAWN":
-      return "Storm-spawn drain your suit on contact. Fire in bursts, sidestep when one crouches to lunge, and move when a spitter flares amber.";
+      return "Storm-spawn drain your suit on contact. Fire in bursts, sidestep when one crouches to lunge, and move when a spitter flares magenta.";
   }
   if (top === "sprint") return "Sprinting burns oxygen four times faster. Walk when you can; sprint when you must.";
   if (top === "vent") return "Crusted yellow ground with gas rising off it is a vent. Walk around it, not through it.";

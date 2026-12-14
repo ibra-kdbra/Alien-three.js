@@ -373,13 +373,11 @@ export function updateCharacterSystem(dt: number) {
     liftAgo = 0;
     vertical = Math.min(vertical + JETPACK_ACCEL * dt, JETPACK_MAX_RISE);
     playerControl.jetpackFuel = Math.max(0, fuel - JETPACK_DRAIN * dt);
-    events.emit("player:fuel:changed", playerControl.jetpackFuel, playerControl.maxJetpackFuel ?? 100);
   }
 
   // Fuel regenerates on the ground
   if (grounded && fuel < (playerControl.maxJetpackFuel ?? 100)) {
     playerControl.jetpackFuel = Math.min(playerControl.maxJetpackFuel ?? 100, fuel + JETPACK_REGEN * dt);
-    events.emit("player:fuel:changed", playerControl.jetpackFuel, playerControl.maxJetpackFuel ?? 100);
   }
 
   // Let go of jump on the way up: a short hop (the height is in the hand)

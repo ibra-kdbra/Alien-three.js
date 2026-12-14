@@ -250,12 +250,12 @@ async function bootstrap() {
   missionManager;
   debugManager;
 
-  // Initialize Core Engine & Physics
-  await engine.init();
-
-  // Load Assets
+  // Assets download while the physics engine starts (they used to wait
+  // for it: the WASM compile and the model and textures are independent)
   assetManager.anisotropy = renderer.renderer.capabilities.getMaxAnisotropy();
-  await assetManager.loadAllAssets();
+  const assets = assetManager.loadAllAssets();
+  await engine.init();
+  await assets;
 
   // --- Lighting Setup ---
   // The IBL capture below supplies most of the ambient term now; the
@@ -405,7 +405,9 @@ async function bootstrap() {
   const { queries } = await import("./ecs/World");
   const { gameState } = await import("./core/GameState");
   const { charDiag } = await import("./ecs/systems/CharacterSystem");
-  (window as any).__astra = {
+  // The test handle (teleports, kills, O₂ on demand) exists in development
+  // and with ?test in the address, not in a normal run of the game
+  if (import.meta.env.DEV || new URLSearchParams(location.search).has("test")) (window as any).__astra = {
     getDiag: () => JSON.parse(JSON.stringify(charDiag)),
     getMission: () => ({ ...missionState, stats: missionManager.getStats() }),
     // Test-only: drive the HUD into states that are hard to reach by script

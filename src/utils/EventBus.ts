@@ -14,7 +14,6 @@ export interface GameEvents {
   "pickup:collected": (amount: number) => void;
   "player:health:changed": (current: number, max: number) => void;
   "player:oxygen:changed": (current: number, max: number) => void;
-  "player:fuel:changed": (current: number, max: number) => void;
   "player:sprint:start": () => void;
   "player:sprint:stop": () => void;
   "entity:destroyed": (entityId: number) => void;
