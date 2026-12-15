@@ -1,3 +1,4 @@
+import { markMetal } from "../../core/Footing";
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { renderer } from "../../core/Renderer";
@@ -99,7 +100,7 @@ export function createSupplyCache(planetRadius: number) {
     .setRotation(group.quaternion);
   const body = physicsManager.world.createRigidBody(bodyDesc);
   // The crate and its lid (ajar, it stood above a box only as tall as the hull)
-  physicsManager.world.createCollider(RAPIER.ColliderDesc.cuboid(0.77, 0.46, 0.52).setTranslation(0, 0.03, 0), body);
+  markMetal(physicsManager.world.createCollider(RAPIER.ColliderDesc.cuboid(0.77, 0.46, 0.52).setTranslation(0, 0.03, 0), body));
 
   return group;
 }

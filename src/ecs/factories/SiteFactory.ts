@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { markMetal } from "../../core/Footing";
+import { markMetal, markSurface, type Surface } from "../../core/Footing";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { physicsManager } from "../../managers/PhysicsManager";
@@ -291,7 +291,7 @@ function buildLedge(site: Site) {
     const q = new THREE.Quaternion().setFromUnitVectors(UP, d);
     m4.compose(center, q, new THREE.Vector3(1, h, 1));
     mesh.setMatrixAt(i, m4);
-    physicsManager.world.createCollider(RAPIER.ColliderDesc.cylinder(h / 2, colR * 0.92), fixedBody(center, d, q));
+    markSurface(physicsManager.world.createCollider(RAPIER.ColliderDesc.cylinder(h / 2, colR * 0.92), fixedBody(center, d, q)), "rock");
   });
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -373,7 +373,7 @@ function buildEcho(site: Site) {
     }
   }
   renderer.scene.add(group);
-  solidParts(group, group.userData.parts);
+  solidParts(group, group.userData.parts, "crystal");
   echoes.set(site.id, { mat, phase: rand() * 6, read: false, fused: site.fused });
   positions.set(site.id, dir.clone().multiplyScalar(floor + 1.2));
 }
@@ -479,7 +479,11 @@ function blinker(color: number): THREE.MeshStandardMaterial {
  * frame (and turned by `q` in it), on one fixed body that carries the
  * group's transform. What is drawn is what blocks.
  */
-function solidParts(group: THREE.Object3D, parts: { shape: RAPIER.ColliderDesc; at: THREE.Vector3; q?: THREE.Quaternion }[]) {
+function solidParts(
+  group: THREE.Object3D,
+  parts: { shape: RAPIER.ColliderDesc; at: THREE.Vector3; q?: THREE.Quaternion }[],
+  surface: Surface = "steel",
+) {
   group.updateMatrixWorld(true);
   const body = physicsManager.world.createRigidBody(
     RAPIER.RigidBodyDesc.fixed()
@@ -489,7 +493,7 @@ function solidParts(group: THREE.Object3D, parts: { shape: RAPIER.ColliderDesc; 
   for (const p of parts) {
     p.shape.setTranslation(p.at.x, p.at.y, p.at.z);
     if (p.q) p.shape.setRotation({ x: p.q.x, y: p.q.y, z: p.q.z, w: p.q.w });
-    physicsManager.world.createCollider(p.shape, body);
+    markSurface(physicsManager.world.createCollider(p.shape, body), surface);
   }
   return body;
 }
@@ -524,7 +528,7 @@ function fixedBody(pos: THREE.Vector3, up: THREE.Vector3, quat?: THREE.Quaternio
  * from local up toward its rim, and a player standing on it slowly slides
  * to the middle. Returns the mesh, and a trimesh collider is added for it.
  */
-function curvedDisc(dir: THREE.Vector3, radius: number, topR: number, mat: THREE.Material): THREE.Mesh {
+function curvedDisc(dir: THREE.Vector3, radius: number, topR: number, mat: THREE.Material, surface: Surface): THREE.Mesh {
   const { east, north } = basis(dir);
   const rings = 10;
   const segs = 40;
@@ -557,11 +561,12 @@ function curvedDisc(dir: THREE.Vector3, radius: number, topR: number, mat: THREE
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   renderer.scene.add(mesh);
-  markMetal(
+  markSurface(
     physicsManager.world.createCollider(
       RAPIER.ColliderDesc.trimesh(new Float32Array(verts), new Uint32Array(idx)),
       physicsManager.world.createRigidBody(RAPIER.RigidBodyDesc.fixed()),
     ),
+    surface,
   );
   return mesh;
 }
@@ -623,7 +628,7 @@ function buildShelf(site: Site) {
     m4.compose(center, q, new THREE.Vector3(1, h, 1));
     mesh.setMatrixAt(i, m4);
     const body = fixedBody(center, d, q);
-    physicsManager.world.createCollider(RAPIER.ColliderDesc.cylinder(h / 2, COL_R * 0.92), body);
+    markSurface(physicsManager.world.createCollider(RAPIER.ColliderDesc.cylinder(h / 2, COL_R * 0.92), body), "rock");
   });
   mesh.castShadow = true;
   mesh.receiveShadow = true;
@@ -631,7 +636,7 @@ function buildShelf(site: Site) {
 
   // The deck: a grated disc that makes the top walkable, curved with the
   // planet so it is level all the way across; a thin skirt shows its edge
-  curvedDisc(dir, DECK_RADIUS, top + 0.3, deckMaterial());
+  curvedDisc(dir, DECK_RADIUS, top + 0.3, deckMaterial(), "steel");
   const skirtCenter = dir.clone().multiplyScalar(top + 0.12);
   const skirt = new THREE.Mesh(new THREE.CylinderGeometry(DECK_RADIUS, DECK_RADIUS, 0.3, 32, 1, true), darkMetal);
   skirt.position.copy(skirtCenter);
@@ -664,7 +669,7 @@ function buildShelf(site: Site) {
   dome.quaternion.setFromUnitVectors(UP, dir);
   dome.castShadow = true;
   renderer.scene.add(dome);
-  physicsManager.world.createCollider(RAPIER.ColliderDesc.ball(2.9), fixedBody(domePos, dir));
+  markMetal(physicsManager.world.createCollider(RAPIER.ColliderDesc.ball(2.9), fixedBody(domePos, dir)));
 
   // Antenna mast with a blinking light, visible across the plains
   const mastPos = offsetDir(dir, east, north, 3.5, -3.5);
@@ -675,7 +680,7 @@ function buildShelf(site: Site) {
   const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.35, 8, 6), blinker(0xff3344));
   lamp.position.copy(mastPos.clone().multiplyScalar(top + 16.3));
   renderer.scene.add(lamp);
-  physicsManager.world.createCollider(RAPIER.ColliderDesc.capsule(7.8, 0.22), fixedBody(mast.position, mastPos, mast.quaternion));
+  markMetal(physicsManager.world.createCollider(RAPIER.ColliderDesc.capsule(7.8, 0.22), fixedBody(mast.position, mastPos, mast.quaternion)));
 
   positions.set(site.id, dir.clone().multiplyScalar(top + 1.2));
 
@@ -692,7 +697,7 @@ function buildShelf(site: Site) {
     renderer.scene.add(post);
     // Solid, so a line aimed at a post always catches
     const at = d.clone().multiplyScalar(top + 0.9);
-    physicsManager.world.createCollider(RAPIER.ColliderDesc.ball(0.5), fixedBody(at, d));
+    markMetal(physicsManager.world.createCollider(RAPIER.ColliderDesc.ball(0.5), fixedBody(at, d)));
     positions.set(`${site.id}:anchor${k}`, at);
     const ring = (r: number, h: number) => offsetDir(dir, east, north, Math.cos(a) * r, Math.sin(a) * r).multiplyScalar(top + h);
     anchors.push({ at, via: ring(SHELF_RADIUS + COL_R + 1.3, 2.6), landing: ring(DECK_RADIUS - 3.5, 2.2) });
@@ -848,7 +853,7 @@ function buildPitFloor() {
     }
   }
   top += 0.05;
-  curvedDisc(dir, radius, top, basalt);
+  curvedDisc(dir, radius, top, basalt, "rock");
   shelves.set("pit-floor", {
     dir,
     top,
@@ -899,7 +904,7 @@ function buildWindbreak(site: Site) {
       pts[i + 2] *= size;
     }
     const hull = RAPIER.ColliderDesc.convexHull(pts) ?? RAPIER.ColliderDesc.ball(size * 0.85);
-    physicsManager.world.createCollider(hull, fixedBody(rock.position, d, rock.quaternion));
+    markSurface(physicsManager.world.createCollider(hull, fixedBody(rock.position, d, rock.quaternion)), "rock");
   });
   windbreaks.push(dir.clone().multiplyScalar(groundAt(dir)));
   positions.set(site.id, dir.clone().multiplyScalar(groundAt(dir) + 1));
@@ -1053,7 +1058,7 @@ function buildVasquez(site: Site) {
   });
   group.add(quartz);
   renderer.scene.add(group);
-  solidParts(group, [{ shape: RAPIER.ColliderDesc.capsule(0.6, 0.34), at: new THREE.Vector3(0, 0.95, 0) }]);
+  solidParts(group, [{ shape: RAPIER.ColliderDesc.capsule(0.6, 0.34), at: new THREE.Vector3(0, 0.95, 0) }], "crystal");
   positions.set(site.id, dir.clone().multiplyScalar(ground + 1));
 }
 

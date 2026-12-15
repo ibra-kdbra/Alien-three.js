@@ -1,4 +1,5 @@
 import { engine } from "./core/Engine";
+import { markSurface } from "./core/Footing";
 import { ALL_GROUPS, STATIC_ONLY, interactionGroups } from "./core/CollisionGroups";
 import { createPlayer } from "./ecs/factories/PlayerFactory";
 import { createPlanet, getPlanetHeight } from "./ecs/factories/PlanetFactory";
@@ -166,7 +167,7 @@ function createWorldClutter(planetRadius: number) {
       const scaled = new Float32Array(pts.length);
       for (let k = 0; k < pts.length; k++) scaled[k] = pts[k] * scale;
       const hull = RAPIER.ColliderDesc.convexHull(scaled) ?? RAPIER.ColliderDesc.ball(scale * 0.75);
-      physicsManager.world.createCollider(hull, rockBody);
+      markSurface(physicsManager.world.createCollider(hull, rockBody), "rock");
     }
 
     mesh.castShadow = true;
@@ -231,12 +232,13 @@ function createWorldClutter(planetRadius: number) {
 
       // The geometry's base is at y=0 and it is ~1 tall, ~0.5 radius
       const mid = new THREE.Vector3(0, tall * 0.45, 0).applyQuaternion(dummy.quaternion).add(pos);
-      physicsManager.world.createCollider(
+      const shard = physicsManager.world.createCollider(
         RAPIER.ColliderDesc.cylinder(tall * 0.45, girth * 0.5),
         physicsManager.world.createRigidBody(
           RAPIER.RigidBodyDesc.fixed().setTranslation(mid.x, mid.y, mid.z).setRotation(dummy.quaternion),
         ),
       );
+      markSurface(shard, "crystal");
     }
   }
   varyInstances(crystalMesh, 0.76, 0.35);

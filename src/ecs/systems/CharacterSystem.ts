@@ -7,6 +7,8 @@ import { wardenPullAt } from "./WardenPull";
 import { dodge, DODGE_TIME, DODGE_COOLDOWN } from "./Dodge";
 import { fight } from "./WaveDirector";
 import { setFooting } from "../../core/Footing";
+import { terrainRockAt } from "../factories/PlanetFactory";
+import { physicsManager } from "../../managers/PhysicsManager";
 import { mantle, tryMantle, stepMantle, mantleProgress, cancelMantle } from "./Mantle";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { queries } from "../World";
@@ -23,6 +25,7 @@ import {
   GROUP_HITBOX,
   GROUP_PLAYER,
   interactionGroups,
+  STATIC_ONLY,
 } from "../../core/CollisionGroups";
 
 /**
@@ -82,6 +85,11 @@ const targetOrientation = new THREE.Quaternion();
 
 // --- Scratch objects (no per-tick allocations) ------------------------------
 const _pos = new THREE.Vector3();
+// The footing probe: from the capsule's centre (0.8 m above the feet) a
+// little past them, against what can be stood on
+const _footRay = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 0, y: -1, z: 0 });
+const FOOT_PROBE = 1.4;
+const FOOT_GROUPS = interactionGroups(ALL_GROUPS, STATIC_ONLY);
 const _normal = new THREE.Vector3();
 const _vel = new THREE.Vector3();
 const _camFwd = new THREE.Vector3();
@@ -462,8 +470,6 @@ export function updateCharacterSystem(dt: number) {
   // orient every candidate to point away from the planet before comparing.
   hasGroundContact = false;
   let bestUp = 1.1;
-  let footUp = 0.5; // what is underfoot: the flattest contact that is ground
-  let footHandle: number | null = null;
   for (let i = 0; i < kcc.numComputedCollisions(); i++) {
     const col = kcc.computedCollision(i);
     if (!col || !col.normal1) continue;
@@ -478,10 +484,6 @@ export function updateCharacterSystem(dt: number) {
       sy = -sy;
       sz = -sz;
     }
-    if (up > footUp && col.collider) {
-      footUp = up;
-      footHandle = col.collider.handle;
-    }
     // Ground-like (not a wall), and steeper than what we have
     if (up > 0.15 && up < bestUp) {
       groundContactNormal.set(sx, sy, sz);
@@ -490,7 +492,17 @@ export function updateCharacterSystem(dt: number) {
     }
   }
 
-  setFooting(footHandle);
+  // What is underfoot: the first thing straight down from the body (the
+  // controller's contacts include walls and step edges; this is what the
+  // feet are over). Off any registered collider the ground is the
+  // terrain: rock where it is painted bare rock, dust everywhere else.
+  _footRay.origin = { x: _pos.x, y: _pos.y, z: _pos.z };
+  _footRay.dir = { x: -_normal.x, y: -_normal.y, z: -_normal.z };
+  const under = physicsManager.world.castRay(_footRay, FOOT_PROBE, true, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, FOOT_GROUPS, undefined, rigidBody);
+  setFooting(under ? under.collider.handle : null, () => {
+    const slope = hasGroundContact ? 1 - Math.max(0, groundContactNormal.dot(_normal)) : 0;
+    return terrainRockAt(_normal, slope) > 0.5 ? "rock" : "dust";
+  });
   const moved = kcc.computedMovement();
   // Pushing and not getting there (for the mantle next tick)
   {
@@ -732,5 +744,5 @@ export function updateCharacterVisuals(delta: number) {
   // Hauling over an edge: the body leans in over it and straightens up
   const mp = mantleProgress();
   rig.root.rotation.x = mp >= 0 ? -0.42 * Math.sin(Math.PI * Math.min(1, mp * 1.15)) : 0;
-  if (footstep) events.emit("player:footstep");
+  if (footstep) events.emit("player:footstep", horizontalSpeed);
 }

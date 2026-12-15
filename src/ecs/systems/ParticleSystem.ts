@@ -3,7 +3,7 @@ import { renderer } from "../../core/Renderer";
 import { queries } from "../World";
 import { events } from "../../utils/EventBus";
 import type { PlayerRig } from "../factories/PlayerRig";
-import { footing } from "../../core/Footing";
+import { dusty } from "../../core/Footing";
 
 /**
  * Particle system managing ambient dust motes, jetpack thruster trails and
@@ -353,7 +353,7 @@ export function initParticleSystem() {
   // Feel events → dust
   // Dust comes off the regolith, not off a steel deck
   events.on("player:land", (impactSpeed) => {
-    if (footing.metal) return;
+    if (!dusty()) return;
     spawnGroundBurst(
       Math.min(40, Math.round(impactSpeed * 2.5)),
       Math.min(6, 1.5 + impactSpeed * 0.25),
@@ -362,10 +362,10 @@ export function initParticleSystem() {
   events.on("player:footstep", () => {
     const player = queries.player.first;
     // Only sprinting kicks visible dust — walking stays clean
-    if (player?.playerControl?.isSprinting && !footing.metal) spawnGroundBurst(3, 1.2);
+    if (player?.playerControl?.isSprinting && dusty()) spawnGroundBurst(3, 1.2);
   });
-  events.on("player:jump", () => !footing.metal && spawnGroundBurst(8, 2.0));
-  events.on("player:dodge", () => !footing.metal && spawnGroundBurst(16, 2.6));
+  events.on("player:jump", () => dusty() && spawnGroundBurst(8, 2.0));
+  events.on("player:dodge", () => dusty() && spawnGroundBurst(16, 2.6));
   // Things coming up out of the ground, and heavy things landing on it
   events.on("creature:surface", (pos, kind) => {
     const big = kind === "brute" || kind === "warden" || kind === "pillar";

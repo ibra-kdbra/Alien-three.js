@@ -1474,3 +1474,20 @@ commits.
   from three years ago.
 - **A data pad sounds like data.** Reading one used to make the O₂ shard
   chime; it now chirps, a quick rising run of tones in the helmet.
+
+## Era 47 — Underfoot
+
+- **The ground sounds like what it is.** Footsteps knew two surfaces,
+  steel and everything else. Now there are four. Regolith crunches, with
+  grit at the toe and a scuff when you sprint; basalt (boulders, the
+  columns, the ledges, the sinkhole's floor, cliff faces) clicks and
+  knocks with no give in it; crystal ticks and rings like glass; steel
+  rings as before. Every step is a heel and then a toe, each a little
+  different, and a sprint lands harder. Landings follow suit: a crack on
+  stone, a crack and a scatter of rings on crystal.
+- **You hear rock where you see it.** The terrain counts as rock by the
+  same rule that paints it bare rock (steep faces, the ranges, the Scar),
+  so the sound changes where the texture does.
+- The sinkhole's basalt floor had been counted as steel (it shares the
+  station deck's builder); it is rock now, and kicks up no dust. Dust only
+  comes off dust.

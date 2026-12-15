@@ -77,7 +77,7 @@ class AudioManager {
   constructor() {
     // Feel SFX are event-driven; every handler no-ops until init() runs
     // (which happens on the start-screen click, satisfying autoplay policy).
-    events.on("player:footstep", () => this.playFootstep());
+    events.on("player:footstep", (speed) => this.playFootstep(speed));
     events.on("player:land", (impactSpeed) =>
       this.playLanding(Math.min(1, impactSpeed / 20)),
     );
@@ -1085,37 +1085,105 @@ class AudioManager {
   }
 
   /** Short filtered noise tap — regolith crunch underfoot. */
-  public playFootstep() {
+  /**
+   * A footstep on whatever is underfoot: dust, rock, crystal or steel.
+   * Every step is a heel and then a toe, a few hundredths apart, each a
+   * little different; a sprint lands harder and scuffs.
+   */
+  public playFootstep(speed = 4) {
     if (!this.ctx) return;
     const buffer = this.getNoiseBuffer();
     if (!buffer) return;
-    if (footing.metal) {
-      this.playSteelStep(buffer);
-      return;
+    const run = Math.min(1, Math.max(0, (speed - 3) / 4)); // 0 a walk … 1 a sprint
+    const v = (0.85 + Math.random() * 0.3) * (1 + 0.45 * run);
+    switch (footing.surface) {
+      case "steel":
+        this.playSteelStep(buffer, v);
+        return;
+      case "rock":
+        this.playRockStep(buffer, v, run);
+        return;
+      case "crystal":
+        this.playCrystalStep(buffer, v);
+        return;
+      default:
+        this.playDustStep(buffer, v, run);
     }
+  }
 
-    const src = this.ctx.createBufferSource();
+  /** One grain of filtered noise: the building block of a step. */
+  private grain(buffer: AudioBuffer, at: number, type: BiquadFilterType, freq: number, q: number, peak: number, len: number) {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
     src.buffer = buffer;
+    src.playbackRate.value = 0.9 + Math.random() * 0.2;
+    const f = ctx.createBiquadFilter();
+    f.type = type;
+    f.frequency.value = freq;
+    f.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(peak, at + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0005, at + len);
+    src.connect(f);
+    f.connect(g);
+    g.connect(this.out);
+    src.start(at, Math.random() * 0.2);
+    src.stop(at + len + 0.02);
+  }
 
-    const filter = this.ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.frequency.value = 320 + Math.random() * 280; // vary each step
-    filter.Q.value = 1.2;
+  /** Regolith: a soft crunch at the heel, grit at the toe, a scuff at a sprint. */
+  private playDustStep(buffer: AudioBuffer, v: number, run: number) {
+    const t = this.ctx!.currentTime;
+    this.grain(buffer, t, "bandpass", 320 + Math.random() * 260, 1.2, 0.14 * v, 0.09);
+    this.grain(buffer, t + 0.024 + Math.random() * 0.012, "bandpass", 950 + Math.random() * 450, 1.6, 0.05 * v, 0.05);
+    if (run > 0.2) this.grain(buffer, t + 0.03, "highpass", 2600, 0.7, 0.03 * run, 0.12);
+  }
 
-    const gain = this.ctx.createGain();
-    const t = this.ctx.currentTime;
-    gain.gain.setValueAtTime(0.16, t);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+  /** Basalt: a hard click and a short knock, no give in it. */
+  private playRockStep(buffer: AudioBuffer, v: number, run: number) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    this.grain(buffer, t, "bandpass", 1250 + Math.random() * 450, 2.2, 0.1 * v, 0.035);
+    this.grain(buffer, t + 0.02 + Math.random() * 0.01, "bandpass", 2300 + Math.random() * 700, 2.5, 0.045 * v, 0.025);
+    if (run > 0.4) this.grain(buffer, t + 0.025, "highpass", 3200, 0.7, 0.015 * run, 0.06); // grit off the stone
+    const k = ctx.createOscillator();
+    const kg = ctx.createGain();
+    k.type = "sine";
+    k.frequency.setValueAtTime(125 + Math.random() * 20, t);
+    k.frequency.exponentialRampToValueAtTime(70, t + 0.05);
+    kg.gain.setValueAtTime(0.06 * v, t);
+    kg.gain.exponentialRampToValueAtTime(0.0008, t + 0.07);
+    k.connect(kg);
+    kg.connect(this.out);
+    k.start(t);
+    k.stop(t + 0.08);
+  }
 
-    src.connect(filter);
-    filter.connect(gain);
-    gain.connect(this.out);
-    src.start(t);
-    src.stop(t + 0.1);
+  /** Crystal: a glassy tick and a brief ring with an inharmonic partial, as glass rings. */
+  private playCrystalStep(buffer: AudioBuffer, v: number) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    this.grain(buffer, t, "highpass", 3200, 0.8, 0.05 * v, 0.03);
+    const f0 = 2100 + Math.random() * 1400;
+    for (const [mult, peak, len] of [[1, 0.016, 0.22], [2.76, 0.007, 0.12]] as const) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = f0 * mult;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak * v, t + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + len);
+      o.connect(g);
+      g.connect(this.out);
+      o.start(t);
+      o.stop(t + len + 0.02);
+    }
+    this.grain(buffer, t + 0.022, "highpass", 4500, 0.8, 0.02 * v, 0.02);
   }
 
   /** A boot on steel plate: a hard tick, a short ring, a dull knock under it. */
-  private playSteelStep(buffer: AudioBuffer) {
+  private playSteelStep(buffer: AudioBuffer, v = 1) {
     const ctx = this.ctx!;
     const t = ctx.currentTime;
     const src = ctx.createBufferSource();
@@ -1125,7 +1193,7 @@ class AudioManager {
     bp.frequency.value = 1900 + Math.random() * 700;
     bp.Q.value = 2.5;
     const g = ctx.createGain();
-    g.gain.setValueAtTime(0.06, t);
+    g.gain.setValueAtTime(0.06 * v, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.05);
     src.connect(bp);
     bp.connect(g);
@@ -1159,6 +1227,29 @@ class AudioManager {
   public playLanding(intensity: number) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    if (footing.surface === "crystal") {
+      // Glass under a landing: a crack and a scatter of rings
+      const buffer = this.getNoiseBuffer();
+      if (buffer) this.grain(buffer, t, "highpass", 2800, 0.8, 0.12 * intensity + 0.03, 0.08);
+      for (let i = 0; i < 4; i++) {
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = "sine";
+        o.frequency.value = 1800 + Math.random() * 2600;
+        const at = t + i * 0.03 + Math.random() * 0.02;
+        g.gain.setValueAtTime(0.0001, at);
+        g.gain.exponentialRampToValueAtTime(0.02 + 0.02 * intensity, at + 0.003);
+        g.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+        o.connect(g);
+        g.connect(this.out);
+        o.start(at);
+        o.stop(at + 0.32);
+      }
+    } else if (footing.surface === "rock") {
+      // Stone: a sharp crack over the thud
+      const buffer = this.getNoiseBuffer();
+      if (buffer) this.grain(buffer, t, "bandpass", 1500, 1.8, 0.14 * intensity + 0.03, 0.06);
+    }
     if (footing.metal) {
       const clang = this.ctx.createOscillator();
       const bp = this.ctx.createBiquadFilter();

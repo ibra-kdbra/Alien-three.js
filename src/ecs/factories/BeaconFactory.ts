@@ -1,3 +1,4 @@
+import { markMetal } from "../../core/Footing";
 import * as THREE from "three";
 import { world } from "../World";
 import { renderer } from "../../core/Renderer";
@@ -272,10 +273,11 @@ function createBeacon(
   for (const p of parts) {
     p.shape.setTranslation(p.at.x, p.at.y, p.at.z);
     if (p.q) p.shape.setRotation({ x: p.q.x, y: p.q.y, z: p.q.z, w: p.q.w });
-    physicsManager.world.createCollider(p.shape, rigidBody);
+    markMetal(physicsManager.world.createCollider(p.shape, rigidBody));
   }
   const colliderDesc = RAPIER.ColliderDesc.ball(3.5).setSensor(true);
   const collider = physicsManager.world.createCollider(colliderDesc, rigidBody);
+  markMetal(collider);
 
   return world.add({
     name: `Beacon_${index}`,

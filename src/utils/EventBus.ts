@@ -10,7 +10,8 @@ export interface GameEvents {
   // Gameplay Events
   "player:jump": () => void;
   "player:land": (impactSpeed: number) => void;
-  "player:footstep": () => void;
+  /** A foot came down, at this ground speed (m/s). */
+  "player:footstep": (speed?: number) => void;
   "pickup:collected": (amount: number) => void;
   "player:health:changed": (current: number, max: number) => void;
   "player:oxygen:changed": (current: number, max: number) => void;

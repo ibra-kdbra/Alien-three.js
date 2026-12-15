@@ -104,6 +104,22 @@ export function pitDepthAt(pos: THREE.Vector3): number {
   return THREE.MathUtils.clamp((pit.top - metres) / (pit.top - pit.floor), 0, 1);
 }
 
+/**
+ * How much the ground at `dir` is bare rock (0 dust … 1 rock), by the
+ * same rule that paints it: steep faces, the ranges, the Scar. `slope` is
+ * 1 − (ground normal · up). Footsteps use it, so you hear rock exactly
+ * where you see it.
+ */
+export function terrainRockAt(dir: THREE.Vector3, slope: number): number {
+  const len = dir.length();
+  const x = dir.x / len;
+  const y = dir.y / len;
+  const z = dir.z / len;
+  const s = sampleTerrain(x, y, z);
+  const mottle = smoothstep(-0.2, 0.6, noise3D(x * 4.3 + 11.7, y * 4.3 - 5.1, z * 4.3 + 2.9));
+  return Math.min(1, smoothstep(0.12 + 0.12 * mottle, 0.42, slope) + 0.4 * smoothstep(0.3, 0.7, s.mount) + s.scar * 0.6);
+}
+
 /** All terrain layers for a unit direction. Single source of truth. */
 function sampleTerrain(x: number, y: number, z: number): TerrainSample {
   // Plains: long-wavelength dune swells, ±0.9% of radius (±1.8m at R=200)

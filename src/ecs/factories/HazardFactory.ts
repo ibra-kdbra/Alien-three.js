@@ -1,3 +1,4 @@
+import { markSurface } from "../../core/Footing";
 import { SUN_DIRECTION } from "../../core/Sun";
 import * as THREE from "three";
 import RAPIER from "@dimforge/rapier3d-compat";
@@ -217,7 +218,7 @@ function createHazard(
       RAPIER.RigidBodyDesc.fixed().setTranslation(at.x, at.y, at.z).setRotation({ x: q.x, y: q.y, z: q.z, w: q.w }),
     );
     const hull = RAPIER.ColliderDesc.convexHull(new Float32Array(geo.getAttribute("position").array));
-    if (hull) physicsManager.world.createCollider(hull, body);
+    if (hull) markSurface(physicsManager.world.createCollider(hull, body), "rock"); // the vent's crust
     // Where the gas comes out, in the vent's own frame
     const mouthWorld = at.clone().addScaledVector(up, h - 0.25);
     const rel = mouthWorld.sub(position);
