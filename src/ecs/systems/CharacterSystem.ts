@@ -707,7 +707,7 @@ export function updateCharacterVisuals(delta: number) {
   // The music's fight layer, and low air closing in on the sound
   const live = gameState.isPlaying && !isSimPaused();
   const air = playerControl.oxygen / (playerControl.maxOxygen || 100);
-  audioManager.updateLayers(delta, fight.intensity, air, live);
+  audioManager.updateLayers(delta, fight.intensity, air, live, fight.on, gameState.isPlaying && isSimPaused());
   // Breathing: how hard the body is working, and the air left
   if (live) {
     const effort = rolling || playerControl.isSprinting

@@ -44,3 +44,40 @@ Reproduce: `convert <src> -quality 82 -strip <dst>` (color),
 Future optimization: KTX2/BasisU compression (needs the transcoder wasm in
 `public/` and a `KTX2Loader.detectSupport()` handshake — deferred to keep the
 SwiftShader CI boot path simple).
+
+## Audio: the fight score and the Warden's crystal
+
+Every note the fight score plays is a recording of a real player on a real
+instrument, from the **VS Chamber Orchestra 2 Community Edition** by
+Versilian Studios (recorded by Sam Gossner and Simon Dalzell, sample
+cutting by Elan Hickler / Soundemote), CC0 1.0:
+<https://github.com/sgossner/VSCO-2-CE>. The Warden's crystal line uses
+the same library's recorded glass breaks, metal hits, bowed cymbal and
+glockenspiel run.
+
+`audio/score/` holds 214 notes (2.6 MB, about six minutes of sound):
+spiccato cellos, violas, violins and contrabass; tremolo and sustained
+strings; horns (open, staccato and stopped), trumpets, trombone and tuba;
+timpani hits and rolls, bass drum, snare, crashes, cymbal swells, gongs,
+anvil and brake drum. Each is mono MP3 (LAME VBR q5, 44.1 kHz).
+
+Processing (all in `tools/build-score-samples.py`, which also writes the
+manifest `src/audio/ScoreSamples.ts`):
+
+- Pitches: VSCO names notes an octave below scientific pitch (its "A2" is
+  A3, 220 Hz). Every pitched file was checked against its measured
+  fundamental; the timpani carry their measured principal tone.
+- Each note starts 4 ms before its attack (so it lands on its beat), is
+  cut to what the music uses (spiccato about a second, sustains three)
+  with a cosine fade, and each instrument is levelled as a group (its
+  loudest note at -1 dBFS), so the balance between its notes and
+  round-robin takes stays as recorded.
+- Cymbal swells keep their peak's position in the manifest, so the score
+  starts them early enough to peak on a downbeat.
+- At runtime `ScorePlayer` skips any codec padding before the first sound,
+  stretches a note at most three semitones from its recording, and
+  rotates the round-robin takes.
+
+Reproduce: `python3 tools/build-score-samples.py --vsco <VSCO-2-CE checkout> --fetch`
+(needs ffmpeg with libmp3lame, and numpy). A missing note only warns: the
+score plays on without it.

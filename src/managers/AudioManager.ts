@@ -2,6 +2,13 @@ import { events } from "../utils/EventBus";
 import { footing } from "../core/Footing";
 import { gameSettings } from "../core/GameSettings";
 import { MODES, SIGNAL, cadence, degreeFreq, nextDegree, type Walk } from "../audio/MusicTheory";
+import { Conductor, cueFor } from "../audio/FightScore";
+import { ScorePlayer } from "../audio/ScorePlayer";
+
+/** The score's level on the music bus: under the weapons and the creatures (about -20 LUFS in a fight). */
+const SCORE_LEVEL = 0.6;
+/** The instruments the fight needs first; the rest load after. */
+const SCORE_FIRST = ["bdrum", "timp_hit", "bass_spic", "cello_spic", "viola_spic", "tbn_stac", "tuba_stac", "horn_stac", "horn_sus", "crash", "swell"];
 
 /** The reverb send on the open plain, and on a pit's floor. */
 export const SPACE_OPEN = 0.12;
@@ -65,14 +72,19 @@ class AudioManager {
   private get helmetOut(): AudioNode {
     return this.helmetBus ?? this.ctx!.destination;
   }
-  // The fight layer: a pulse under the music while something hunts you
+  // The fight score: recorded orchestra, conducted bar by bar from how hot
+  // the fight is (FightScore), played from the samples (ScorePlayer)
   private fightBus: GainNode | null = null;
   private fightLevel = 0;
-  private nextBeatTime = 0;
-  private beatIndex = 0;
+  private fightOn = false;
+  private chapter = 1;
+  private bossPhase = 0;
+  private conductor = new Conductor();
+  private score: ScorePlayer | null = null;
+  private scoring = false;
+  private droneDucked = false;
   private heartClock = 0;
   private lastMuffle = -1;
-  private lastFight = -1;
 
   constructor() {
     // Feel SFX are event-driven; every handler no-ops until init() runs
@@ -101,8 +113,13 @@ class AudioManager {
     });
     events.on("game:start", () => {
       this.dead = false;
+      this.bossPhase = 0;
       this.snapshot("play");
     });
+    // The Warden has its own cue, which follows its phases
+    events.on("creature:surface", (_p, kind) => kind === "warden" && (this.bossPhase = Math.max(1, this.bossPhase)));
+    events.on("warden:phase", (phase) => (this.bossPhase = phase));
+    events.on("creature:shatter", (_p, kind) => kind === "warden" && (this.bossPhase = 0));
   }
 
   public init() {
@@ -184,6 +201,22 @@ class AudioManager {
       this.fightBus = this.ctx.createGain();
       this.fightBus.gain.value = 0;
       this.fightBus.connect(this.musicBus);
+      // The orchestra's hall: a short, bright room of its own, so the
+      // recordings sit together (the dark space reverb is the planet's)
+      const hall = this.ctx.createConvolver();
+      hall.buffer = this.impulse(2.2, 3.4);
+      const hallSend = this.ctx.createGain();
+      hallSend.gain.value = 0.2;
+      const hallLow = this.ctx.createBiquadFilter();
+      hallLow.type = "highpass";
+      hallLow.frequency.value = 160;
+      this.fightBus.connect(hallSend);
+      hallSend.connect(hallLow);
+      hallLow.connect(hall);
+      hall.connect(this.musicBus);
+      this.score = new ScorePlayer(this.ctx, this.fightBus, `${import.meta.env.BASE_URL}assets/audio/score/`);
+      const score = this.score;
+      void score.load(SCORE_FIRST).then(() => score.load());
       this.applyVolumes(true);
       
       this.setupJetpackNode();
@@ -330,6 +363,7 @@ class AudioManager {
 
   /** Pick the chapter's voice (call before or after the audio starts). */
   public setChapterMusic(chapter: number) {
+    this.chapter = chapter;
     this.mode = MODES[chapter] ?? MODES[1];
     this.droneRoot = this.mode.drone;
     if (this.ctx && this.droneOsc1 && this.droneOsc2) {
@@ -346,6 +380,8 @@ class AudioManager {
     if (this.nextNoteTime < now) this.nextNoteTime = now + 0.1;
     const tone = this.musicAct;
     const gap = [0.9, 0.6, 0.42][tone] ?? 0.9;
+    // The melody rests while the orchestra plays, and comes back after
+    if (this.conductor.playing) this.nextNoteTime = Math.max(this.nextNoteTime, now + 3);
     while (this.nextNoteTime < now + 0.7) {
       if (this.phraseLeft <= 0) {
         // Between phrases: a rest, longer when calm
@@ -373,91 +409,61 @@ class AudioManager {
       this.motifIn -= span;
     }
 
-    // The fight layer, in eighth notes at 112 bpm, while it is audible
-    const t = this.ctx.currentTime;
-    if (this.fightBus && (this.fightLevel > 0.02 || this.fightBus.gain.value > 0.02)) {
-      if (this.nextBeatTime < t) {
-        this.nextBeatTime = t + 0.05;
-        this.beatIndex = 0;
-      }
-      while (this.nextBeatTime < t + 0.4) {
-        this.playFightBeat(this.nextBeatTime, this.beatIndex++);
-        this.nextBeatTime += 60 / 112 / 2;
-      }
-    }
-  }
-
-  /** One eighth of the fight layer: kick, a bass ostinato, hats when it is hot. */
-  private playFightBeat(t: number, i: number) {
-    if (!this.ctx || !this.fightBus) return;
-    const bus = this.fightBus;
-    const hot = this.fightLevel;
-    if (i % 4 === 0 || (hot > 0.6 && i % 8 === 3)) {
-      const k = this.ctx.createOscillator();
-      const kg = this.ctx.createGain();
-      k.type = "sine";
-      k.frequency.setValueAtTime(95, t);
-      k.frequency.exponentialRampToValueAtTime(42, t + 0.14);
-      kg.gain.setValueAtTime(0.22, t);
-      kg.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
-      k.connect(kg);
-      kg.connect(bus);
-      k.start(t);
-      k.stop(t + 0.21);
-    }
-    if (i % 2 === 1) {
-      // The drone's root, leaning on its fifth every other bar (it was A
-      // whatever the drone was: a muddy second against the other roots)
-      const root = Math.floor(i / 8) % 2 === 1 && i % 8 === 7 ? this.droneRoot * 1.5 : this.droneRoot;
-      const b = this.ctx.createOscillator();
-      const lp = this.ctx.createBiquadFilter();
-      const bg = this.ctx.createGain();
-      b.type = "sawtooth";
-      b.frequency.value = root;
-      lp.type = "lowpass";
-      lp.frequency.value = 260 + 240 * hot;
-      bg.gain.setValueAtTime(0.0001, t);
-      bg.gain.linearRampToValueAtTime(0.07, t + 0.015);
-      bg.gain.exponentialRampToValueAtTime(0.001, t + 0.2);
-      b.connect(lp);
-      lp.connect(bg);
-      bg.connect(bus);
-      b.start(t);
-      b.stop(t + 0.21);
-    }
-    const noise = this.getNoiseBuffer();
-    if (noise && hot > 0.45) {
-      const h = this.ctx.createBufferSource();
-      h.buffer = noise;
-      h.playbackRate.value = 1.3;
-      const hp = this.ctx.createBiquadFilter();
-      hp.type = "highpass";
-      hp.frequency.value = 7000;
-      const hg = this.ctx.createGain();
-      hg.gain.setValueAtTime(i % 2 ? 0.03 : 0.016, t);
-      hg.gain.exponentialRampToValueAtTime(0.001, t + 0.03);
-      h.connect(hp);
-      hp.connect(hg);
-      hg.connect(bus);
-      h.start(t);
-      h.stop(t + 0.04);
-    }
+    this.conductScore(now);
   }
 
   /**
-   * Render tick: the fight layer follows how hot the fight is (0–1), and
-   * running out of air closes in: a heartbeat under 30% that quickens, and
-   * under 15% the world goes muffled. `live` is false on menus and after
-   * the run, when both fade out.
+   * The fight score: the conductor reads the fight a bar at a time (on,
+   * how hot, the Warden's phase) and the player plays what it writes.
    */
-  public updateLayers(delta: number, fight: number, o2: number, live: boolean) {
+  private conductScore(now: number) {
+    if (!this.score || !this.fightBus) return;
+    this.conductor.setCue(cueFor(this.chapter, this.bossPhase > 0));
+    const wasPlaying = this.conductor.playing;
+    const cue = this.conductor.cueName;
+    const evs = this.conductor.update(now, now + 0.5, { on: this.fightOn, intensity: this.fightLevel, phase: this.bossPhase });
+    if (!wasPlaying && this.conductor.playing) {
+      this.fightBus.gain.cancelScheduledValues(now);
+      this.fightBus.gain.setValueAtTime(SCORE_LEVEL * this.conductor.gain, now);
+      this.scoring = true;
+    } else if (cue !== this.conductor.cueName) {
+      this.fightBus.gain.setTargetAtTime(SCORE_LEVEL * this.conductor.gain, now, 0.3);
+    }
+    for (const ev of evs) this.score.play(ev);
+  }
+
+  /** The score stops at once (the run ended, or a menu): its tail fades. */
+  private stopScore() {
+    if (!this.scoring || !this.ctx || !this.fightBus) return;
+    this.scoring = false;
+    this.conductor.stop();
+    this.fightBus.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25);
+  }
+
+  /** Test hook: what the score is doing. */
+  public scoreState() {
+    return { playing: this.conductor.playing, cue: this.conductor.cueName, layer: this.conductor.layer, boss: this.bossPhase };
+  }
+
+  /**
+   * Render tick: the fight score follows the fight (on, and how hot, 0–1),
+   * and running out of air closes in: a heartbeat under 30% that quickens,
+   * and under 15% the world goes muffled. `live` is false on menus and
+   * after the run; `paused` holds the score where it is.
+   */
+  public updateLayers(delta: number, fight: number, o2: number, live: boolean, fightOn = fight > 0.05, paused = false) {
     if (!this.ctx || !this.bus || !this.fightBus) return;
     const t = this.ctx.currentTime;
     this.fightLevel = live ? fight : 0;
-    if (Math.abs(this.fightLevel - this.lastFight) > 0.01) {
-      const rising = this.fightLevel > this.lastFight;
-      this.lastFight = this.fightLevel;
-      this.fightBus.gain.setTargetAtTime(this.fightLevel, t, rising ? 0.4 : 1.6);
+    this.fightOn = live && fightOn;
+    this.conductor.hold(paused, t);
+    if (!live && !paused) this.stopScore();
+    // The drone steps back while the orchestra plays (its pedal would fight
+    // the score's harmony)
+    const duck = this.conductor.playing;
+    if (this.ambientGain && duck !== this.droneDucked) {
+      this.droneDucked = duck;
+      this.ambientGain.gain.setTargetAtTime(duck ? 0.05 : 0.15, t, 0.8);
     }
     const muffle = live ? Math.min(1, Math.max(0, (0.15 - o2) / 0.12)) : 0;
     if (!this.dead && Math.abs(muffle - this.lastMuffle) > 0.01) {
@@ -1013,11 +1019,23 @@ class AudioManager {
     o.stop(t + 1.75);
   }
 
-  /** A boss turns a corner (a new phase): a low boom under a tritone. */
+  /** A boss turns a corner (a new phase): the low brass on a tritone over a bass drum; the score takes it from the next bar. */
   public playPhaseStinger() {
     if (!this.ctx) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
+    const s = this.score;
+    if (s && s.has("tbn_sus") && s.has("tuba_sus")) {
+      s.play({ inst: "bdrum", midi: null, t: t + 0.02, vel: 1 });
+      s.play({ inst: "tuba_sus", midi: 40, t: t + 0.02, vel: 0.9, dur: 1.6 });
+      s.play({ inst: "tbn_sus", midi: 46, t: t + 0.02, vel: 0.85, dur: 1.6 });
+      s.play({ inst: "horn_mute", midi: 53, t: t + 0.05, vel: 0.8, dur: 1.2 });
+      if (this.fightBus) {
+        this.fightBus.gain.cancelScheduledValues(t);
+        this.fightBus.gain.setValueAtTime(SCORE_LEVEL * this.conductor.gain, t);
+      }
+      return;
+    }
     const boom = ctx.createOscillator();
     const bg = ctx.createGain();
     boom.frequency.setValueAtTime(52, t);

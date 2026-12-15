@@ -1511,3 +1511,46 @@ commits.
   then, more often the closer you are.
 - All of it sits on the effects bus: the effects slider sets it, the
   pause menu silences it, the reverb in the pits takes it.
+
+## Era 49 — An orchestra for the fights
+
+- **The fight music is played by real instruments.** The old fight layer
+  was a sine kick, a sawtooth bass and noise hats repeating at 112 bpm.
+  It is now an orchestra: recordings of real players from the VS Chamber
+  Orchestra 2 Community Edition (CC0), from spiccato cellos to stopped
+  horns, timpani and gongs.
+- **It is written music, a cue per chapter.** Each cue has its own key,
+  metre and tempo, a progression, an ostinato, and a brass theme built on
+  the Signal motif:
+  - Chapter 1, A minor in 4/4: i, VI, iv, then the major V pulling home.
+  - Chapter 2, D Dorian in 7/8 (2+2+3), with anvil and brake drum: the
+    storm and the station's iron, with the Dorian's major IV as the hope
+    in it.
+  - Chapter 3, E Phrygian in 6/8: low brass and gongs, and every phrase
+    closing on the flat second falling to the tonic.
+  - Chapter 4, D Lydian at 126 in 3+3+2: E major over a D pedal, and the
+    horns leaning on the raised fourth.
+  - Each cue has three sections: a statement, a section where the brass
+    states the theme, and a breakdown. Fills and cymbal swells lead into
+    each section, the second pass of a section varies the first, and
+    nothing is left to chance: the same fight plays the same way.
+- **How hot the fight is decides how much of the orchestra plays.**
+  - At the start, only the pulse: bass drum, timpani and contrabass.
+  - Then the cellos' ostinato.
+  - Then violas, snare and the timpani's answers.
+  - At the hottest, the brass: the horns' theme, trumpets on the second
+    pass, trombone and tuba on the downbeats, high tremolo.
+  - Layers come in at bar lines and leave one every two bars.
+  - When the fight ends, the orchestra lands together on a held tonic
+    chord and rings out. The melody and the drone step back while it
+    plays.
+- **The Warden has its own cue, which follows its phases.** Phase 1 is
+  the pits' music grown to the Warden's size. In phase 2, behind the
+  shield, the cellos run in sixteenths over an E pedal under a high
+  flat-second tremolo, with the gong scraped. In phase 3 it is faster,
+  with the stopped horns and trumpets blaring the Signal. Its phase
+  stinger is the low brass on a tritone over a bass drum.
+- The mix: the score sits about -20 LUFS on the music bus, under the
+  weapons. The Warden is denser, so it sits lower. The orchestra has a
+  short, bright hall of its own, apart from the planet's dark reverb.
+  Pausing holds the score where it is; dying cuts it.
