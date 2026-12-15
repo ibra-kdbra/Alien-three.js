@@ -1,5 +1,6 @@
 import { engine } from "./core/Engine";
 import { markSurface } from "./core/Footing";
+import { addCrystal } from "./core/AmbientSources";
 import { ALL_GROUPS, STATIC_ONLY, interactionGroups } from "./core/CollisionGroups";
 import { createPlayer } from "./ecs/factories/PlayerFactory";
 import { createPlanet, getPlanetHeight } from "./ecs/factories/PlanetFactory";
@@ -199,6 +200,8 @@ function createWorldClutter(planetRadius: number) {
         rnd() - 0.5,
       ).normalize();
     } while (!isClearOf(dir));
+
+    addCrystal(dir.clone().multiplyScalar(getPlanetHeight(dir, planetRadius) + 1));
 
     const clusterUpright = new THREE.Quaternion().setFromUnitVectors(
       new THREE.Vector3(0, 1, 0),

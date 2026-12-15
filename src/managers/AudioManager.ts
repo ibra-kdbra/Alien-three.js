@@ -644,6 +644,222 @@ class AudioManager {
     }
   }
 
+  // --- Region ambience ---
+  private amb: {
+    wind: GainNode;
+    windLp: BiquadFilterNode;
+    whistle: GainNode;
+    whistleBp: BiquadFilterNode;
+    pit: GainNode;
+    hum: GainNode;
+    humPan: StereoPannerNode;
+  } | null = null;
+  private gust = 0.8;
+  private gustTarget = 0.8;
+  private gustIn = 0;
+  private creakIn = 4;
+  private shimmerIn = 1;
+
+  /**
+   * The place, every frame: `wind` (0–1) on the open ground, gusting on a
+   * slow random wander rather than a sine; `whistle` (0–1) high up; `pit`
+   * (0–1) down in a sinkhole or crater, a resonance of the rock with
+   * creaks off its walls; the loudest running machine in earshot, humming
+   * from where it stands; and near crystal, a shimmer of glassy rings.
+   */
+  public setAmbience(
+    dt: number,
+    a: {
+      at: { x: number; y: number; z: number };
+      wind: number;
+      whistle: number;
+      pit: number;
+      machine: { pos: { x: number; y: number; z: number }; gain: number } | null;
+      crystal: { pos: { x: number; y: number; z: number }; near: number } | null;
+    },
+  ) {
+    if (!this.ctx) return;
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+    if (!this.amb) {
+      const buffer = this.getNoiseBuffer();
+      if (!buffer) return;
+      const noise = () => {
+        const s = ctx.createBufferSource();
+        s.buffer = buffer;
+        s.loop = true;
+        s.loopStart = Math.random() * 0.1;
+        s.start();
+        return s;
+      };
+      const quiet = () => {
+        const g = ctx.createGain();
+        g.gain.value = 0.0001;
+        g.connect(this.out);
+        return g;
+      };
+      // Open-air wind: low-passed noise
+      const wind = quiet();
+      const windLp = ctx.createBiquadFilter();
+      windLp.type = "lowpass";
+      windLp.frequency.value = 500;
+      noise().connect(windLp);
+      windLp.connect(wind);
+      // A whistle over ridges and high ground
+      const whistle = quiet();
+      const whistleBp = ctx.createBiquadFilter();
+      whistleBp.type = "bandpass";
+      whistleBp.Q.value = 14;
+      whistleBp.frequency.value = 1500;
+      noise().connect(whistleBp);
+      whistleBp.connect(whistle);
+      // The pit: the rock's resonance (two close sub tones beating) over a rumble
+      const pit = quiet();
+      for (const f of [41, 41.7]) {
+        const o = ctx.createOscillator();
+        o.frequency.value = f;
+        const og = ctx.createGain();
+        og.gain.value = 0.5;
+        o.connect(og);
+        og.connect(pit);
+        o.start();
+      }
+      const rumble = ctx.createBiquadFilter();
+      rumble.type = "lowpass";
+      rumble.frequency.value = 160;
+      noise().connect(rumble);
+      rumble.connect(pit);
+      // Machinery: mains hum and its harmonics, and air moving through a handler
+      const humPan = ctx.createStereoPanner();
+      humPan.connect(this.out);
+      const hum = ctx.createGain();
+      hum.gain.value = 0.0001;
+      hum.connect(humPan);
+      for (const [f, type, level] of [
+        [60, "sine", 0.5],
+        [60.4, "sine", 0.3],
+        [120, "triangle", 0.22],
+        [180, "sine", 0.1],
+      ] as const) {
+        const o = ctx.createOscillator();
+        o.type = type;
+        o.frequency.value = f;
+        const og = ctx.createGain();
+        og.gain.value = level;
+        o.connect(og);
+        og.connect(hum);
+        o.start();
+      }
+      const air = ctx.createBiquadFilter();
+      air.type = "bandpass";
+      air.frequency.value = 900;
+      air.Q.value = 0.9;
+      const airGain = ctx.createGain();
+      airGain.gain.value = 0.35;
+      noise().connect(air);
+      air.connect(airGain);
+      airGain.connect(hum);
+      this.amb = { wind, windLp, whistle, whistleBp, pit, hum, humPan };
+    }
+    const A = this.amb;
+
+    this.gustIn -= dt;
+    if (this.gustIn <= 0) {
+      this.gustIn = 2 + Math.random() * 4;
+      this.gustTarget = 0.45 + Math.random() * 0.75;
+    }
+    this.gust += (this.gustTarget - this.gust) * Math.min(1, dt * 0.6);
+
+    A.wind.gain.setTargetAtTime(0.0001 + 0.05 * a.wind * this.gust, t, 0.3);
+    A.windLp.frequency.setTargetAtTime(260 + 560 * this.gust * a.wind, t, 0.3);
+    A.whistle.gain.setTargetAtTime(0.0001 + 0.9 * a.whistle * this.gust, t, 0.4);
+    A.whistleBp.frequency.setTargetAtTime(1250 + 550 * this.gust, t, 0.5);
+    A.pit.gain.setTargetAtTime(0.0001 + 0.08 * a.pit, t, 0.6);
+    if (a.machine) {
+      A.hum.gain.setTargetAtTime(0.0001 + 0.05 * Math.min(1, a.machine.gain), t, 0.3);
+      A.humPan.pan.setTargetAtTime(this.panOf(a.machine.pos), t, 0.1);
+    } else {
+      A.hum.gain.setTargetAtTime(0.0001, t, 0.5);
+    }
+
+    // Down in a pit, now and then the rock creaks somewhere off the walls
+    if (a.pit > 0.3) {
+      this.creakIn -= dt;
+      if (this.creakIn <= 0) {
+        this.creakIn = 3 + Math.random() * 6;
+        const ang = Math.random() * Math.PI * 2;
+        const r = 12 + Math.random() * 8;
+        this.playCreak({ x: a.at.x + Math.cos(ang) * r, y: a.at.y + (Math.random() - 0.5) * 6, z: a.at.z + Math.sin(ang) * r }, a.pit);
+      }
+    }
+    // Near crystal, a shimmer: more often the closer you are
+    if (a.crystal && a.crystal.near > 0) {
+      this.shimmerIn -= dt * (0.4 + 2.2 * a.crystal.near);
+      if (this.shimmerIn <= 0) {
+        this.shimmerIn = 0.6 + Math.random() * 1.2;
+        const c = a.crystal.pos;
+        this.playShimmer({ x: c.x + (Math.random() - 0.5) * 3, y: c.y + Math.random() * 1.5, z: c.z + (Math.random() - 0.5) * 3 });
+      }
+    }
+  }
+
+  /** Left–right placement of a point as heard from the camera (−1 … 1). */
+  private panOf(pos: { x: number; y: number; z: number }): number {
+    const e = this.ear;
+    const dx = pos.x - e.x;
+    const dy = pos.y - e.y;
+    const dz = pos.z - e.z;
+    const d = Math.hypot(dx, dy, dz) || 1;
+    return Math.max(-1, Math.min(1, ((dx * e.rx + dy * e.ry + dz * e.rz) / d) * 0.85));
+  }
+
+  /** Rock under strain: a resonant groan that bends upward, off a wall. */
+  private playCreak(pos: { x: number; y: number; z: number }, depth: number) {
+    const ctx = this.ctx!;
+    const buffer = this.getNoiseBuffer();
+    if (!buffer) return;
+    const t = ctx.currentTime;
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.Q.value = 9;
+    const f = 420 + Math.random() * 380;
+    bp.frequency.setValueAtTime(f, t);
+    bp.frequency.exponentialRampToValueAtTime(f * (1.5 + Math.random() * 0.6), t + 0.35);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(0.35 * depth, t + 0.08);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.spot(pos, 30));
+    src.start(t);
+    src.stop(t + 0.5);
+  }
+
+  /** A glassy ring off crystal close by, with the partial glass has. */
+  private playShimmer(pos: { x: number; y: number; z: number }) {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    const dest = this.spot(pos, 16);
+    const f0 = 2200 + Math.random() * 2400;
+    for (const [mult, peak] of [[1, 0.012], [2.76, 0.004]] as const) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = f0 * mult;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(peak, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.6);
+      o.connect(g);
+      g.connect(dest);
+      o.start(t);
+      o.stop(t + 0.62);
+    }
+  }
+
   // --- The Heart's breath (Chapter 4) ---
   private breath: { gain: GainNode; body: BiquadFilterNode; whistle: BiquadFilterNode; whistleGain: GainNode } | null = null;
   private breathPhase = "lull";

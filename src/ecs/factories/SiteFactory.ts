@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { markMetal, markSurface, type Surface } from "../../core/Footing";
+import { addCrystal, addMachine } from "../../core/AmbientSources";
 import RAPIER from "@dimforge/rapier3d-compat";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { physicsManager } from "../../managers/PhysicsManager";
@@ -1076,4 +1077,14 @@ export function createSites(chapter: Chapter) {
   for (const s of sites) if (s.kind === "windbreak") buildWindbreak(s);
   for (const s of sites) if (s.kind === "vent") buildVent(s);
   for (const s of sites) if (s.kind === "vasquez") buildVasquez(s);
+
+  // What these places sound like: a console hums once it is back on (the
+  // station comes alive by ear as you restore it); memory crystals, the
+  // crystal forest and the crystal over Vasquez shimmer
+  for (const s of sites) {
+    const at = positions.get(s.id);
+    if (!at) continue;
+    if (s.kind === "console") addMachine(at, 1, () => !!consoles.get(s.id)?.online);
+    if (s.kind === "echo" || s.kind === "forest" || s.kind === "vasquez") addCrystal(at);
+  }
 }

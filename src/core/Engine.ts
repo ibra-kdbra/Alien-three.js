@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { audioManager, SPACE_OPEN, SPACE_DEEP } from "../managers/AudioManager";
 import { pitDepthAt } from "../ecs/factories/PlanetFactory";
+import { updateAmbience } from "../ecs/systems/AmbienceSystem";
 import { updateAtmosphere } from "./Atmosphere";
 import { Time } from "../utils/Time";
 import { renderer } from "./Renderer";
@@ -142,6 +143,8 @@ export class Engine {
       const me = queries.player.first?.object3d?.position;
       if (me) audioManager.setBreath(windFeltAt(me), wind.strength, wind.phase);
     }
+    // ...and what kind of place it is
+    updateAmbience(delta);
 
     // 3. Visual-only systems
     updateCharacterVisuals(delta);

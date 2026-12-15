@@ -1491,3 +1491,23 @@ commits.
 - The sinkhole's basalt floor had been counted as steel (it shares the
   station deck's builder); it is rock now, and kicks up no dust. Dust only
   comes off dust.
+
+
+## Era 48 — Places that sound like places
+
+- **Each kind of place has its own sound under everything else.** The
+  open plain has a low wind that gusts on its own slow wander rather than
+  a steady pulse. Climb and it strengthens; well up, on a ridge or the
+  station's shelf, a thin whistle rides on it. Down in the sinkhole or the
+  Heart's crater the wind falls away and the rock itself resonates, two
+  close low tones beating under a rumble, and now and then something in
+  the walls creaks.
+- **Machines are heard where they stand.** The dropship idles on its pad
+  with a hum you hear from its side. The station's consoles are silent
+  while the station is dead, and hum once you bring each one back, so in
+  Chapter 2 you hear it come alive.
+- **Crystal shimmers.** Near a crystal cluster, the memory crystals, the
+  forest or the crystal over Vasquez, glassy rings come off it now and
+  then, more often the closer you are.
+- All of it sits on the effects bus: the effects slider sets it, the
+  pause menu silences it, the reverb in the pits takes it.
