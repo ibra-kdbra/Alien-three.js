@@ -97,6 +97,7 @@ await untilSim(
       return { core, d: Math.hypot(s.x - p.x, s.y - p.y, s.z - p.z), blocked: window.__astra.rayProbe(hand, core) };
     });
   let before = null;
+  let caught = null;
   const tried = [];
   for (let k = 0; k < 8 && !before; k++) {
     await ev(() => window.__astra.placeAhead("spitter", 11));
@@ -104,16 +105,22 @@ await untilSim(
     while ((await sim()) - t0 < 0.15) await sleep(100);
     const s = await sight();
     tried.push({ d: +s.d.toFixed(1), blocked: s.blocked });
-    if (!s.blocked && s.d > 8) before = s;
-    else {
-      await ev(() => window.__astra.addYaw(Math.PI / 4));
-      const t1 = await sim();
-      while ((await sim()) - t1 < 0.1) await sleep(100);
+    if (!s.blocked && s.d > 8) {
+      // Check the line and fire in one step: between two calls a spitter
+      // heading for its perch can step behind a rise
+      const r = await ev(() => window.__astra.tetherAtCreature("spitter", true));
+      if (r !== "blocked") {
+        before = s;
+        caught = r;
+        break;
+      }
+      tried.push({ fired: "blocked: it had moved behind a rise" });
     }
+    await ev(() => window.__astra.addYaw(Math.PI / 4));
+    const t1 = await sim();
+    while ((await sim()) - t1 < 0.1) await sleep(100);
   }
   if (!before) throw new Error(`no clear line to the spitter on any bearing: ${JSON.stringify(tried)}`);
-  // Aim and fire in one step: across two calls the spitter can move on
-  const caught = await ev(() => window.__astra.tetherAtCreature("spitter"));
   if (caught !== "creature") {
     const blocker = await ev((c) => {
       const p = window.__astra.getPlayerState().position;

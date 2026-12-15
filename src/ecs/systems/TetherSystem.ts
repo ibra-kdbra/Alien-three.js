@@ -273,12 +273,32 @@ export function updateTetherSystem(dt: number) {
   }
 }
 
-/** Test hook: fire from the player's chest toward a world point. */
-export function debugTetherAt(target: { x: number; y: number; z: number }): string {
+/**
+ * Test hook: fire from the player's chest toward a world point. With
+ * `onlyIfClear`, first cast the same line to the point, in the same frame,
+ * and return "blocked" without firing if rock or structure is in the way:
+ * a check made a call earlier can be stale by the time the line goes out.
+ */
+export function debugTetherAt(target: { x: number; y: number; z: number }, onlyIfClear = false): string {
+  const player = queries.player.first;
   const me = playerPos(_p);
-  if (!me) return "miss";
+  if (!me || !player?.rigidBody) return "miss";
   const origin = me.clone().addScaledVector(_n.copy(me).normalize(), 1.2);
-  const dir = new THREE.Vector3(target.x, target.y, target.z).sub(origin).normalize();
+  const to = new THREE.Vector3(target.x, target.y, target.z).sub(origin);
+  const len = to.length();
+  const dir = to.normalize();
+  if (onlyIfClear) {
+    const hit = physicsManager.world.castRay(
+      new RAPIER.Ray({ x: origin.x, y: origin.y, z: origin.z }, { x: dir.x, y: dir.y, z: dir.z }),
+      len,
+      true,
+      RAPIER.QueryFilterFlags.EXCLUDE_SENSORS,
+      interactionGroups(ALL_GROUPS, STATIC_ONLY),
+      undefined,
+      player.rigidBody,
+    );
+    if (hit) return "blocked";
+  }
   cooldown = 0;
   return fire(origin, dir);
 }

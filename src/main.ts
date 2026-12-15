@@ -467,13 +467,14 @@ async function bootstrap() {
       const p = core.getWorldPosition(new THREE.Vector3());
       return { x: p.x, y: p.y, z: p.z };
     },
-    async tetherAtCreature(kind: string) {
+    /** Fire at a creature's core; with `onlyIfClear`, "blocked" if rock is in the way now. */
+    async tetherAtCreature(kind: string, onlyIfClear = false) {
       const { debugTetherAt } = await import("./ecs/systems/TetherSystem");
       const e = queries.creatures.entities.find((c) => c.creature.kind === kind && c.creature.state !== "dying");
       const core = e?.object3d.userData.core as THREE.Object3D | undefined;
       if (!core) return "none";
       const p = core.getWorldPosition(new THREE.Vector3());
-      return debugTetherAt({ x: p.x, y: p.y, z: p.z });
+      return debugTetherAt({ x: p.x, y: p.y, z: p.z }, onlyIfClear);
     },
     async tetherState() {
       const { tetherState } = await import("./ecs/systems/TetherSystem");
