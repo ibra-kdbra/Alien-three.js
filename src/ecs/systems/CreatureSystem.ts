@@ -27,6 +27,7 @@ import { dodge, playerInvulnerable } from "./Dodge";
 import { PLANET_RADIUS } from "../../core/Constants";
 import { wardenPull } from "./WardenPull";
 import { spawnMote } from "./ParticleSystem";
+import { LINE, CrystalLineFx, lineCoords, linePoint } from "./CrystalLine";
 
 /**
  * Storm-spawn: crystalline creatures the planet vents when a relay node
@@ -1236,6 +1237,8 @@ export function clearCreatures() {
   hideSlamRing();
   quake = null;
   if (quakeMesh) quakeMesh.visible = false;
+  crystal = null;
+  crystalFx?.hide();
   wardenPull.on = false;
   audioManager.stopInhale();
   for (const entity of [...queries.creatures.entities]) {
@@ -1253,7 +1256,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
   drainNow = 0;
   wardenPull.on = false; // an inhale in progress sets it again below
   // Bolts and shockwaves can outlive what made them: keep ticking while any run
-  if (queries.creatures.entities.length === 0 && bolts.length === 0 && !quake) return;
+  if (queries.creatures.entities.length === 0 && bolts.length === 0 && !quake && !crystal) return;
 
   const player = queries.player.first;
   if (!player?.object3d || !player.playerControl) return;
@@ -1293,6 +1296,8 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
     // The Warden's breath comes due whatever it is doing (it slams back to
     // back up close); it draws it at its next chance
     if (c.kind === "warden" && (c.phaseReached ?? 1) >= 3 && c.state !== "inhale") c.inhaleIn = (c.inhaleIn ?? INHALE_EVERY) - dt;
+    // Its first phase's line comes round on its own clock too (from when it is out of the ground)
+    if (c.kind === "warden" && (c.phaseReached ?? 1) === 1 && c.state !== "crystal" && c.state !== "burrow") c.lineIn = (c.lineIn ?? 1.5) - dt;
     switch (c.state) {
       case "burrow": {
         // Rise out of the ground (the brute takes its time — let it loom)
@@ -1389,6 +1394,7 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
         if (c.kind === "warden") wardenPhases(c, group as THREE.Group);
         if (c.state !== "hunt") break;
         if (c.kind === "warden" && startInhale(c, group as THREE.Group, distToPlayer, playing)) break;
+        if (c.kind === "warden" && startCrystalLine(entity, distToPlayer, playerPos, playing)) break;
         c.spitCooldown = Math.max(0, (c.spitCooldown ?? 0) - dt);
 
         // Head for the wave director's goal (a ring slot, a perch, the
@@ -1443,6 +1449,17 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
           c.minionsSpawned = true;
           spawnWave(2, playerPos, 0, { behind: true });
           events.emit("log:message", "IT'S CALLING FOR OTHERS — BEHIND YOU", "danger");
+        }
+        break;
+      }
+
+      case "crystal": {
+        // Rooted while it drives the line; its core burns as the crack runs out
+        surfacePlace(group as THREE.Group, _dir);
+        if (ud.coreMat) ud.coreMat.emissiveIntensity = 2 + 4 * Math.min(1, c.stateTime / LINE.tell);
+        if (c.stateTime >= LINE.tell + 0.35) {
+          c.state = "hunt";
+          c.stateTime = 0;
         }
         break;
       }
@@ -1858,6 +1875,104 @@ export function updateCreatureSystem(dt: number, elapsed: number) {
   }
 
   updateQuake(dt, player.playerControl, playerPos, playing);
+  updateCrystalLine(dt, player.playerControl, playerPos, playing);
+}
+
+// --- The Warden's first verb: the crystal line (phase 1) ---
+
+let crystal: { from: THREE.Vector3; tangent: THREE.Vector3; len: number; t: number; resolved: boolean; bursts: number; shattered: boolean } | null = null;
+let crystalFx: CrystalLineFx | null = null;
+/** Crystal lines cast this run, and how each one came out (tests). */
+export const crystalStats = { lines: 0, hits: 0, misses: 0, last: null as null | { along: number; lateral: number; feet: number; on: boolean } };
+const _cl = new THREE.Vector3();
+const _clV = new THREE.Vector3();
+
+/** Test-only: the ground point a fraction of the way along the line now running. */
+export function debugCrystalPoint(f: number): { x: number; y: number; z: number } | null {
+  if (!crystal) return null;
+  const p = linePoint(crystal.from, crystal.tangent, f * crystal.len, PLANET_RADIUS, new THREE.Vector3());
+  p.multiplyScalar(groundRadius(p));
+  return { x: p.x, y: p.y, z: p.z };
+}
+
+/** In reach and its line due: it roots and drives one at where the player stands. */
+function startCrystalLine(entity: Entity, distToPlayer: number, playerPos: THREE.Vector3, playing: boolean): boolean {
+  const c = entity.creature!;
+  const group = entity.object3d as THREE.Group;
+  if (!playing || (c.phaseReached ?? 1) !== 1 || c.shielded || crystal) return false;
+  if ((c.lineIn ?? 1.5) > 0 || distToPlayer < LINE.min || distToPlayer > LINE.max) return false;
+  const centre = group.position.clone().normalize();
+  const toward = playerPos.clone().normalize().sub(centre).projectOnPlane(centre);
+  if (toward.lengthSq() < 1e-10) return false;
+  toward.normalize();
+  // It starts at the Warden's feet and runs a little past the player
+  const start = footprint(entity) + 0.6;
+  const from = linePoint(centre, toward, start, PLANET_RADIUS, new THREE.Vector3());
+  const th = start / PLANET_RADIUS;
+  const tangent = toward.clone().multiplyScalar(Math.cos(th)).addScaledVector(centre, -Math.sin(th)).normalize();
+  const len = THREE.MathUtils.clamp(distToPlayer - start + 3, 8, 16);
+  crystal = { from, tangent, len, t: 0, resolved: false, bursts: 0, shattered: false };
+  crystalFx ??= new CrystalLineFx(renderer.scene);
+  crystalFx.lay(from, tangent, len, PLANET_RADIUS, groundRadius);
+  crystalStats.lines++;
+  c.state = "crystal";
+  c.stateTime = 0;
+  c.lineIn = LINE.every;
+  audioManager.playCrystalLineTell(group.position, LINE.tell);
+  events.emit("sound:caption", "Warden driving crystal through the ground", group.position);
+  return true;
+}
+
+/** Run the line: the crack, the spikes bursting up along it, the hit where it meets the player, the shatter. */
+function updateCrystalLine(dt: number, pc: NonNullable<Entity["playerControl"]>, playerPos: THREE.Vector3, playing: boolean) {
+  if (!crystal || !crystalFx) return;
+  const L = crystal;
+  const prev = L.t;
+  L.t += dt;
+  const front = (L.t - LINE.tell) * LINE.speed;
+  // Heard where the front is: as it leaves the Warden, half way, at the end
+  const marks = [0, L.len * 0.5, L.len];
+  while (L.bursts < marks.length && front >= marks[L.bursts]) {
+    linePoint(L.from, L.tangent, marks[L.bursts], PLANET_RADIUS, _cl);
+    _cl.multiplyScalar(groundRadius(_cl));
+    audioManager.playCrystalBurst(_cl, L.bursts);
+    L.bursts++;
+  }
+  // The hit: decided as the front passes where the player is along it
+  if (!L.resolved && front >= 0) {
+    const { along, lateral } = lineCoords(L.from, L.tangent, playerPos, PLANET_RADIUS);
+    if (front >= THREE.MathUtils.clamp(along, 0, L.len)) {
+      L.resolved = true;
+      _cl.copy(playerPos).normalize();
+      const feet = playerPos.length() - 0.8 - groundRadius(_cl);
+      const on = along >= -0.3 && along <= L.len + 0.3 && Math.abs(lateral) < LINE.width / 2 + 0.3 && feet < LINE.clear;
+      crystalStats.last = { along: +along.toFixed(2), lateral: +lateral.toFixed(2), feet: +feet.toFixed(2), on };
+      linePoint(L.from, L.tangent, THREE.MathUtils.clamp(along, 0, L.len), PLANET_RADIUS, _clV);
+      _clV.multiplyScalar(groundRadius(_clV));
+      if (playing && on && !evaded(_clV)) {
+        if (hurtPlayer(pc, LINE.damage, _clV, "slam", "IMPALED ON THE WARDEN'S CRYSTAL")) {
+          knockback(pc, playerPos, _clV);
+          crystalStats.hits++;
+        } else crystalStats.misses++;
+      } else crystalStats.misses++;
+    }
+  }
+  // Dust and splinters where each spike breaks the ground
+  for (const i of crystalFx.draw(L.t, prev)) {
+    const at = crystalFx.spikeAt(i);
+    if (!at || i % 2) continue;
+    _clV.copy(at).normalize().multiplyScalar(4 + Math.random() * 3);
+    spawnMote(at, _clV, i % 4 ? 0x8a6a50 : 0xff5a70, 0.8);
+  }
+  if (!L.shattered && L.t > crystalFx.lifetime - 0.45) {
+    L.shattered = true;
+    linePoint(L.from, L.tangent, L.len * 0.5, PLANET_RADIUS, _cl);
+    audioManager.playCrystalShatter(_cl.multiplyScalar(groundRadius(_cl)));
+  }
+  if (L.t > crystalFx.lifetime) {
+    crystal = null;
+    crystalFx.hide();
+  }
 }
 
 // --- The Warden's verbs: the shockwave (phase 2) and the inhale (phase 3) ---
@@ -2019,6 +2134,12 @@ export function wardenDebug() {
   const p = queries.player.first?.object3d?.position;
   return {
     quakes: quakeCount,
+    lines: crystalStats.lines,
+    lineHits: crystalStats.hits,
+    lineMisses: crystalStats.misses,
+    lineActive: !!crystal,
+    lineLast: crystalStats.last,
+    lineNow: crystal && p ? { ...lineCoords(crystal.from, crystal.tangent, p, PLANET_RADIUS), t: +crystal.t.toFixed(2) } : null,
     pulling: wardenPull.on,
     state: w?.creature?.state ?? null,
     dist: w && p ? +w.object3d!.position.distanceTo(p).toFixed(2) : null,

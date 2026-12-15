@@ -110,7 +110,9 @@ export type Entity = {
       /** Brute: spent after a slam, rooted, its core open (takes double). */
       | "recover"
       /** Warden, last phase: drawing the air toward it (tell, then pull). */
-      | "inhale";
+      | "inhale"
+      /** Warden, first phase: rooted, driving a line of crystal through the ground. */
+      | "crystal";
     stateTime: number; // seconds in the current state
     speed: number;
     phase: number; // animation phase offset
@@ -173,6 +175,8 @@ export type Entity = {
     quakeIn?: number;
     quakeTold?: boolean;
     inhaleIn?: number;
+    /** Warden: seconds to its next crystal line (phase 1). */
+    lineIn?: number;
   };
 
   // Hazard data

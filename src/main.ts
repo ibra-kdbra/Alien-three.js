@@ -556,6 +556,34 @@ async function bootstrap() {
       if (player.playerControl) player.playerControl.velocity = { x: 0, y: 0, z: 0 };
       snapTransform(player);
     },
+    /** Stand on the Warden's running crystal line, `f` of the way along it. */
+    async standOnCrystal(f: number) {
+      const { debugCrystalPoint } = await import("./ecs/systems/CreatureSystem");
+      const at = debugCrystalPoint(f);
+      const player = queries.player.first;
+      if (!at || !player?.rigidBody) return false;
+      const up = new THREE.Vector3(at.x, at.y, at.z).normalize();
+      const pos = new THREE.Vector3(at.x, at.y, at.z).addScaledVector(up, 1.0);
+      player.rigidBody.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
+      if (player.playerControl) player.playerControl.velocity = { x: 0, y: 0, z: 0 };
+      snapTransform(player);
+      return true;
+    },
+    /** Step `metres` sideways, across the line from the Warden to the player. */
+    async stepAside(metres: number) {
+      const { groundRadius } = await import("./ecs/systems/CreaturePhysics");
+      const w = queries.creatures.entities.find((e) => e.creature?.kind === "warden" && e.creature.state !== "dying");
+      const player = queries.player.first;
+      if (!w?.object3d || !player?.rigidBody || !player.object3d) return;
+      const p = player.object3d.position.clone().normalize();
+      const toward = p.clone().sub(w.object3d.position.clone().normalize()).projectOnPlane(p).normalize();
+      const side = new THREE.Vector3().crossVectors(p, toward).normalize();
+      const dir = p.addScaledVector(side, metres / PLANET_RADIUS).normalize();
+      const pos = dir.multiplyScalar(groundRadius(dir) + 1.5);
+      player.rigidBody.setTranslation({ x: pos.x, y: pos.y, z: pos.z }, true);
+      if (player.playerControl) player.playerControl.velocity = { x: 0, y: 0, z: 0 };
+      snapTransform(player);
+    },
     /** Hurt the Warden to a fraction of its health (through its phases). */
     async hurtWarden(fraction: number) {
       const { damageCreature } = await import("./ecs/systems/CreatureSystem");

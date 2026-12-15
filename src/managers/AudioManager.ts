@@ -1202,6 +1202,43 @@ class AudioManager {
     src.stop(t + seconds + 0.08);
   }
 
+  /**
+   * The Warden splits the ground toward the player: the crystal under it
+   * rings, a bowed cymbal rising, and a glockenspiel runs up as the crack
+   * reaches its end (both recordings). Synthesised if they never loaded.
+   */
+  public playCrystalLineTell(pos: { x: number; y: number; z: number }, seconds: number) {
+    if (!this.ctx) return;
+    const s = this.score;
+    if (!s?.has("cymbal_bow") || !s.has("glock_gliss")) {
+      this.playSlamWindup(pos, seconds);
+      return;
+    }
+    const t = this.ctx.currentTime;
+    s.play({ inst: "cymbal_bow", midi: null, t, vel: 1, dur: seconds + 0.25 }, { dest: this.spot(pos, 24), gain: 1.4, rate: 1.2 });
+    s.play({ inst: "glock_gliss", midi: null, t: t + Math.max(0, seconds - 0.6), vel: 0.85 }, { dest: this.spot(pos, 24), gain: 0.8 });
+  }
+
+  /** A stretch of the line bursting up: glass breaking low over struck metal (recordings). */
+  public playCrystalBurst(pos: { x: number; y: number; z: number }, n: number) {
+    if (!this.ctx) return;
+    const s = this.score;
+    if (!s?.has("glass") || !s.has("metal_hit")) {
+      this.playSlamLock(pos);
+      return;
+    }
+    const t = this.ctx.currentTime;
+    const out = this.spot(pos, 18);
+    s.play({ inst: "glass", midi: null, t, vel: 1 }, { dest: out, rate: 0.72 + 0.07 * n, gain: 0.9 });
+    s.play({ inst: "metal_hit", midi: null, t: t + 0.01, vel: 0.9 }, { dest: out, rate: 0.55 + 0.05 * n, gain: 0.7 });
+  }
+
+  /** The spikes break apart and sink: glass, lighter and higher. */
+  public playCrystalShatter(pos: { x: number; y: number; z: number }) {
+    if (!this.ctx || !this.score?.has("glass")) return;
+    this.score.play({ inst: "glass", midi: null, t: this.ctx.currentTime, vel: 0.8 }, { dest: this.spot(pos, 18), rate: 1.12, gain: 0.55 });
+  }
+
   /** The slam's landing spot locks: a sharp crack, the last call to move. */
   public playSlamLock(pos: { x: number; y: number; z: number }) {
     if (!this.ctx) return;

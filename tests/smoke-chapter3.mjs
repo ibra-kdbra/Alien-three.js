@@ -233,6 +233,36 @@ await untilSim(async () => {
   return w && w.state !== "burrow";
 }, "the Warden rises", 20);
 await shot("c3-warden");
+// Phase 1: the crystal line. Kept at range it drives one through the ground
+// at the player: stepped off during the crack's tell, it misses; stood on,
+// it hits. (Each check acts in the same call it sees the line, so the step
+// is made inside the tell, whatever the test's polling.)
+{
+  const atRange = async (onLine) => {
+    const v = await window.__astra.wardenVerbs();
+    const w = window.__astra.warden();
+    // Act while there is still time to: inside the crack's tell to step
+    // off, before the spikes reach 70% of the way to stand on it
+    if (v.lineActive && v.lineNow && v.lineNow.t < (onLine ? 1.0 : 0.75) && !window.__lineActed) {
+      window.__lineActed = true;
+      // Lines it cast before we acted may have hit (a player standing still): judge only this one
+      window.__hitsBefore = v.lineHits;
+      if (onLine) await window.__astra.standOnCrystal(0.7);
+      else await window.__astra.stepAside(3.5);
+    } else if (!v.lineActive && !window.__lineActed && w && w.state !== "crystal" && (v.dist < 8 || v.dist > 18)) {
+      // Back out of its reach (it closes in and slams): the line is its ranged verb
+      await window.__astra.standFromWarden(12);
+    }
+    return window.__lineActed && !v.lineActive ? { ...v, hitsBefore: window.__hitsBefore } : null;
+  };
+  await ev(() => { window.__lineActed = false; });
+  const dodged = await untilSim(atRange, "phase 1: a crystal line, stepped off", 30, false);
+  if (dodged.lineHits !== dodged.hitsBefore || dodged.lineLast?.on) throw new Error(`the crystal line hit a player who stepped off it: ${JSON.stringify(dodged)}`);
+  await ev(() => { window.__lineActed = false; });
+  const taken = await untilSim(atRange, "phase 1: a crystal line, stood on", 30, true);
+  if (taken.lineHits <= taken.hitsBefore || !taken.lineLast?.on) throw new Error(`the crystal line missed a player standing on it: ${JSON.stringify(taken)}`);
+  log(`phase 1: crystal lines ${taken.lines}, stepped off one, took one (${JSON.stringify(taken.lineLast)})`);
+}
 await ev(() => window.__astra.hurtWarden(0.6));
 await untilSim(async () => window.__astra.warden()?.shielded, "phase 2: shielded", 6);
 await untilSim(

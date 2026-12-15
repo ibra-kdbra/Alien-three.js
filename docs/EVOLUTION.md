@@ -1554,3 +1554,20 @@ commits.
   weapons. The Warden is denser, so it sits lower. The orchestra has a
   short, bright hall of its own, apart from the planet's dark reverb.
   Pausing holds the score where it is; dying cuts it.
+
+## Era 50 — The crystal line
+
+- **The Warden's first phase has a ranged verb.** Kept between 6 and
+  20 m, every 7 s it roots and drives a line of crystal through the
+  ground at where you stand. A jagged crack runs out along the ground and
+  brightens for 0.9 s, with pulses running down it; then red crystal
+  spikes burst up from the Warden outward, 28 m a second, and stand a
+  moment before they shatter. Step off the line, or roll through it: it
+  costs 16 O₂ and throws you if it catches you.
+- **It is heard with real recordings.** The crystal under it rings (a
+  bowed cymbal, rising), and a glockenspiel runs up as the crack reaches
+  its end. Glass breaks over struck metal where the spikes burst, and
+  lighter glass as they fall apart. All are placed where they happen.
+- The crack follows the ground down and up slopes but runs under a post
+  or column rather than up it. It counts against the attack budget, so
+  nothing else strikes while it is cast.

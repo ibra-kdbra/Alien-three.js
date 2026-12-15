@@ -36,7 +36,7 @@ import { PLANET_RADIUS } from "../../core/Constants";
 export const MAX_ATTACKERS = 2;
 /** Attack points: what may be winding up or striking at once (see budget above). */
 export const ATTACK_BUDGET = 3;
-const ATTACKING = new Set(["telegraph", "lunge", "windup"]);
+const ATTACKING = new Set(["telegraph", "lunge", "windup", "crystal"]);
 export const HOLD_RADIUS = 6.5; // where waiting skitters circle
 export const SPITTER_RING = 13; // a spitter's firing distance
 export const RETREAT_AT = 0.35; // fraction of max HP
