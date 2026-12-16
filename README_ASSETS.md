@@ -45,39 +45,71 @@ Future optimization: KTX2/BasisU compression (needs the transcoder wasm in
 `public/` and a `KTX2Loader.detectSupport()` handshake — deferred to keep the
 SwiftShader CI boot path simple).
 
-## Audio: the fight score and the Warden's crystal
+## Audio: the music and the effects
 
-Every note the fight score plays is a recording of a real player on a real
-instrument, from the **VS Chamber Orchestra 2 Community Edition** by
-Versilian Studios (recorded by Sam Gossner and Simon Dalzell, sample
-cutting by Elan Hickler / Soundemote), CC0 1.0:
-<https://github.com/sgossner/VSCO-2-CE>. The Warden's crystal line uses
-the same library's recorded glass breaks, metal hits, bowed cymbal and
-glockenspiel run.
+Every sound the game plays from a file is a recording or a designed sound
+made by a person, under CC0 1.0 (public domain); nothing is generated.
+Where a file has not loaded yet, the game falls back to its old
+synthesised sound, so it is never silent. Credit is not required by CC0,
+and is given here gladly.
 
-`audio/score/` holds 214 notes (2.6 MB, about six minutes of sound):
-spiccato cellos, violas, violins and contrabass; tremolo and sustained
-strings; horns (open, staccato and stopped), trumpets, trombone and tuba;
-timpani hits and rolls, bass drum, snare, crashes, cymbal swells, gongs,
-anvil and brake drum. Each is mono MP3 (LAME VBR q5, 44.1 kHz).
+### The music: `audio/score/` (267 notes, 3.4 MB)
+
+- **VS Chamber Orchestra 2 Community Edition** by Versilian Studios
+  (recorded by Sam Gossner and Simon Dalzell, sample cutting by Elan
+  Hickler / Soundemote), CC0 1.0: <https://github.com/sgossner/VSCO-2-CE>.
+  The fight score: spiccato cellos, violas, violins and contrabass;
+  tremolo and sustained strings; horns (open, staccato and stopped),
+  trumpets, trombone and tuba; timpani, bass drum, snare, crashes, cymbal
+  swells, gongs, anvil and brake drum. Between fights: the **upright
+  piano sampled by Simon Dalzell of Ivy Audio** (in VSCO 2 CE), the harp,
+  and soft cello and contrabass sustains for the bed. The Warden's crystal
+  line: glass breaks, metal hits, a bowed cymbal and a glockenspiel run.
+- **Versilian Community Sample Library (VCSL)**, CC0 1.0:
+  <https://github.com/sgossner/VCSL>. The hand chimes (the Heart's
+  doubling, the Signal in the pits, the O₂ pickups and beacons).
+
+### The effects: `audio/sfx/` (84 sounds, 0.55 MB)
+
+All from OpenGameArt, CC0 1.0:
+
+| Sounds | Source |
+|---|---|
+| Footsteps on sand and stone | Fantozzi, [Footsteps (Grass/Sand & Stone)](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) (recordings) |
+| Footsteps on gravel (a run on dust) | Corsica_S, [42 Snow and Gravel Footsteps](https://opengameart.org/content/42-snow-and-gravel-footsteps) (recordings) |
+| Footsteps on metal decks | Thimras, [Metal footsteps on concrete](https://opengameart.org/content/metal-footsteps-on-concrete) (recordings) |
+| The cutter's arc (VSCO's recorded zaps); its hit, charge and power up/down | VSCO 2 CE (above); faxcorp, [Electricity game sound pack](https://opengameart.org/content/electricity-game-sound-pack) |
+| Creature calls, spits, gurgles, insects, roars, death cries | rubberduck, [80 CC0 creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) and [80 CC0 creature SFX 2](https://opengameart.org/content/80-cc0-creture-sfx-2) |
+| Rock grit on impacts and landings | rubberduck, [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) |
+| Metal impacts, the jetpack's thruster, a beacon's field | Kenney, [Sci-Fi Sounds](https://opengameart.org/content/sci-fi-sounds) |
+| Interface clicks, the data pad, glass tinks on crystal | Kenney, [Interface Sounds](https://opengameart.org/content/interface-sounds) |
+| The scanner's sonar ping | Spiceman, [Sonar Ping](https://opengameart.org/content/sonar-ping) |
+| The wind on the plain | Luke.RUSTLTD, [Wind](https://opengameart.org/content/wind1) (field recordings) |
+| The storm siren | VSCO 2 CE (above) |
 
 Processing (all in `tools/build-score-samples.py`, which also writes the
 manifest `src/audio/ScoreSamples.ts`):
 
-- Pitches: VSCO names notes an octave below scientific pitch (its "A2" is
-  A3, 220 Hz). Every pitched file was checked against its measured
-  fundamental; the timpani carry their measured principal tone.
-- Each note starts 4 ms before its attack (so it lands on its beat), is
-  cut to what the music uses (spiccato about a second, sustains three)
-  with a cosine fade, and each instrument is levelled as a group (its
-  loudest note at -1 dBFS), so the balance between its notes and
-  round-robin takes stays as recorded.
-- Cymbal swells keep their peak's position in the manifest, so the score
-  starts them early enough to peak on a downbeat.
-- At runtime `ScorePlayer` skips any codec padding before the first sound,
-  stretches a note at most three semitones from its recording, and
-  rotates the round-robin takes.
+- Pitches: VSCO and VCSL name notes an octave below scientific pitch (their
+  "A2" is A3, 220 Hz). Every pitched file was checked against its measured
+  fundamental. The exceptions: the harp is named in true pitch, the
+  timpani carry their measured principal tones, and the glockenspiel's
+  measured tuning (a little sharp) is kept.
+- Each sound starts 4 ms before its attack (so a note lands on its beat),
+  is cut to what the game uses with a cosine fade, and each instrument or
+  effect is levelled as a group (its loudest file at -1 dBFS), so the
+  balance between its notes and takes stays as recorded.
+- Loops (the wind, the thruster) are cut with their tail crossfaded into
+  their head, equal power, so they loop without a seam.
+- Mono MP3 (LAME VBR q5; q7 for the soft pads and the wind), 44.1 kHz.
+- Every sound is cut to what the game holds it for (about ten minutes of
+  audio in all), because decoded audio is memory.
+- At runtime `ScorePlayer` decodes each file at the rate it needs (24 kHz
+  for the low instruments and the wind, 32 kHz for the rest: about 70 MB
+  decoded, not the 120 MB the device's 48 kHz would take). It skips any
+  codec padding at the start (and, for loops, the end), stretches a note
+  at most three semitones from its recording, and rotates the round-robin
+  takes.
 
-Reproduce: `python3 tools/build-score-samples.py --vsco <VSCO-2-CE checkout> --fetch`
-(needs ffmpeg with libmp3lame, and numpy). A missing note only warns: the
-score plays on without it.
+Reproduce: `python3 tools/build-score-samples.py --vsco <VSCO-2-CE> --vcsl <VCSL> --oga <packs folder> --fetch`
+(needs ffmpeg with libmp3lame, numpy, and py7zr for the .7z packs).

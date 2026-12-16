@@ -1571,3 +1571,61 @@ commits.
 - The crack follows the ground down and up slopes but runs under a post
   or column rather than up it. It counts against the attack budget, so
   nothing else strikes while it is cast.
+
+## Era 51 — Music between fights, played by hand
+
+- **The music between fights is real instruments playing written
+  phrases.** It used to be a synthesised bell picking its way through a
+  random walk over an oscillator drone. Each chapter now has its own solo
+  voice and six phrases in its mode:
+  - Chapter 1: a soft upright piano, alone, high, in A minor.
+  - Chapter 2: a harp in D Dorian, rolling a chord under each phrase.
+  - Chapter 3: the piano low and slow in E Phrygian, leaning on the flat
+    second.
+  - Chapter 4: the harp with hand chimes doubling it an octave up, in D
+    Lydian.
+- **Under the voice, a bed of strings.** A contrabass and a cello
+  sustain, bowed in slowly and overlapping, move through four chords per
+  chapter. They replace the oscillator drone.
+- **The voice keeps a pattern.** Phrases come round in a fixed order,
+  with rests that breathe in a fixed pattern: long when the act is calm,
+  shorter when it is tense. Every sixth turn the Signal is played instead
+  on a second voice (harp, piano or chimes). The voice rests while a
+  fight's orchestra plays, and the bed steps back under it.
+- **The stingers are played too.**
+  - An objective done: the Signal's opening on the chapter's second voice.
+  - A new act: a timpani roll swelling into the tonic, low strings, and
+    trombones playing the whole Signal slowly.
+  - Death: the piano falling, fifth, third, root.
+- The mix: about -24 to -28 LUFS, 3 to 6 dB under a fight's music. The
+  piano and harp share the orchestra's hall.
+
+## Era 52 — Recorded effects
+
+- **The effects are recordings and designed sounds made by people**, all
+  CC0, from OpenGameArt, VSCO 2 CE and VCSL (credited in
+  README_ASSETS.md). Each one replaces a synthesised sound, which stays
+  only as a fallback while the files load.
+  - **Footsteps:** real steps on sand, stone, gravel (at a run on the dust)
+    and metal; on crystal, a stone step with a glass tink in it.
+    Landings are both feet coming down: a clank on the decks, glass on
+    crystal, grit on rock. A low thud under each keeps the weight.
+  - **The cutter:** a recorded electrical arc whose pitch climbs with the
+    heat, over a low thump. The charged shot is a big low arc with an
+    electric hit. When it overheats, its power falls away; ready again,
+    it powers back up.
+  - **Hits:** crystal rings like struck glass, and rock throws grit.
+  - **Creatures:**
+    - They call as they surface, and cry and break like glass as they die.
+    - A spitter gurgles before it spits, then spits wet.
+    - Mites are a scatter of insect calls.
+    - The brute and the Warden roar as they rear.
+  - **The suit and the world:**
+    - The jetpack is a real thruster's roar, looped seamlessly.
+    - The wind on the plain is two field recordings, looped and panned
+      apart, under the same gusts.
+    - The scanner is a real sonar ping, and the storm siren a recorded
+      siren.
+    - O₂ pickups climb the chapter's scale on hand chimes; a beacon's
+      field comes up with its chord rung over it.
+    - Interface clicks and the data pad are Kenney's.

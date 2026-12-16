@@ -45,6 +45,12 @@ const SEATS: Record<string, { gain: number; pan: number }> = {
   glass: { gain: 0.6, pan: 0 },
   metal_hit: { gain: 0.5, pan: 0 },
   glock_gliss: { gain: 0.5, pan: 0 },
+  // The exploration music: the voice near the centre, the bed wide and low
+  piano: { gain: 0.5, pan: -0.05 },
+  harp: { gain: 0.55, pan: -0.15 },
+  chimes: { gain: 0.34, pan: 0.18 },
+  cello_pad: { gain: 0.3, pan: 0.3 },
+  bass_pad: { gain: 0.36, pan: -0.25 },
 };
 
 /** The furthest a note is stretched from its recording, in semitones. */
@@ -59,6 +65,8 @@ interface Loaded {
 export interface PlayOptions {
   /** Send here instead of the instrument's seat (effects: a positional chain). */
   dest?: AudioNode;
+  /** Seat it as usual, but on this bus instead of the player's own (the exploration music). */
+  bus?: AudioNode;
   /** Playback rate on top of the pitch (effects: a variation). */
   rate?: number;
   gain?: number;
@@ -66,7 +74,8 @@ export interface PlayOptions {
 
 export class ScorePlayer {
   private loaded = new Map<string, Loaded>();
-  private seats = new Map<string, GainNode>();
+  private decoders = new Map<number, BaseAudioContext>();
+  private seats = new Map<AudioNode, Map<string, GainNode>>();
   private rr = new Map<string, number>();
   private warned = false;
 
@@ -80,7 +89,7 @@ export class ScorePlayer {
         try {
           const res = await fetch(this.base + url);
           if (!res.ok) throw new Error(`${res.status}`);
-          const buf = await this.ctx.decodeAudioData(await res.arrayBuffer());
+          const buf = await this.decoder(url).decodeAudioData(await res.arrayBuffer());
           this.loaded.set(url, { buf, start: onset(buf) });
         } catch (e) {
           if (!this.warned) console.warn("Score sample unavailable; the music plays without it:", url, e);
@@ -91,13 +100,47 @@ export class ScorePlayer {
     await Promise.all([work(), work(), work(), work(), work(), work()]);
   }
 
+  /**
+   * A loaded recording to loop (the wind, the jetpack): its buffer, where
+   * its sound starts, and where it ends before any codec padding.
+   */
+  loopable(inst: string): { buf: AudioBuffer; start: number; end: number } | null {
+    const zones = (SCORE_SAMPLES[inst] ?? []).filter((z) => this.loaded.has(z.url));
+    if (!zones.length) return null;
+    const n = this.rr.get(inst) ?? 0;
+    this.rr.set(inst, n + 1);
+    const l = this.loaded.get(zones[n % zones.length].url)!;
+    return { buf: l.buf, start: l.start, end: tail(l.buf) };
+  }
+
+  /**
+   * Where a file is decoded. Decoded audio is memory (four bytes a sample),
+   * so each is kept at the rate it needs rather than the device's: the low
+   * instruments and the wind at 24 kHz (nothing they play is above 12),
+   * everything else at 32 kHz (the files stop at 16). About 70 MB, not 120.
+   */
+  private decoder(url: string): BaseAudioContext {
+    const name = url.replace(/^.*\//, "");
+    const low = /^(bass_|cello_|tuba_|tbn_sus|timp_|bdrum|gong|fx_wind)/.test(name);
+    const rate = low ? 24000 : 32000;
+    let d = this.decoders.get(rate);
+    if (!d) {
+      const Offline = (globalThis as any).OfflineAudioContext ?? (globalThis as any).webkitOfflineAudioContext;
+      d = Offline ? (new Offline(1, 1, rate) as BaseAudioContext) : this.ctx;
+      this.decoders.set(rate, d);
+    }
+    return d;
+  }
+
   /** Whether an instrument has at least one note loaded. */
   has(inst: string): boolean {
     return (SCORE_SAMPLES[inst] ?? []).some((z) => this.loaded.has(z.url));
   }
 
-  private seat(inst: string): AudioNode {
-    let g = this.seats.get(inst);
+  private seat(inst: string, out: AudioNode = this.out): AudioNode {
+    let seats = this.seats.get(out);
+    if (!seats) this.seats.set(out, (seats = new Map()));
+    let g = seats.get(inst);
     if (!g) {
       const s = SEATS[inst] ?? { gain: 0.4, pan: 0 };
       g = this.ctx.createGain();
@@ -106,9 +149,9 @@ export class ScorePlayer {
         const p = this.ctx.createStereoPanner();
         p.pan.value = s.pan;
         g.connect(p);
-        p.connect(this.out);
-      } else g.connect(this.out);
-      this.seats.set(inst, g);
+        p.connect(out);
+      } else g.connect(out);
+      seats.set(inst, g);
     }
     return g;
   }
@@ -162,16 +205,26 @@ export class ScorePlayer {
       g.gain.linearRampToValueAtTime(level * ev.ramp[1], t + ev.dur);
       g.gain.linearRampToValueAtTime(0, t + ev.dur + 0.04);
     } else if (ev.dur) {
-      g.gain.setValueAtTime(level, t);
-      g.gain.setValueAtTime(level, t + ev.dur);
-      g.gain.linearRampToValueAtTime(0, t + ev.dur + 0.35);
+      if (ev.attack) {
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(level, t + ev.attack);
+      } else g.gain.setValueAtTime(level, t);
+      g.gain.setValueAtTime(level, t + Math.max(ev.dur, ev.attack ?? 0));
+      g.gain.linearRampToValueAtTime(0, t + Math.max(ev.dur, ev.attack ?? 0) + 0.35);
     } else g.gain.value = level;
     src.connect(g);
-    g.connect(opts.dest ?? this.seat(ev.inst));
+    g.connect(opts.dest ?? this.seat(ev.inst, opts.bus));
     src.start(t, offset);
     const ends = ev.dur ? t + ev.dur + (ev.ramp ? 0.05 : 0.4) : t + (l.buf.duration - offset) / rate;
     src.stop(ends);
   }
+}
+
+/** The last sound in a decoded buffer (codecs pad the end with silence too). */
+function tail(buf: AudioBuffer): number {
+  const d = buf.getChannelData(0);
+  for (let i = d.length - 1; i > 0; i--) if (Math.abs(d[i]) > 1e-4) return (i + 1) / buf.sampleRate;
+  return buf.duration;
 }
 
 /** The first sound in a decoded buffer (codecs pad the start with silence). */

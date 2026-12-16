@@ -30,6 +30,8 @@ export interface NoteEvent {
   ramp?: [number, number];
   /** A swell: the time its peak should land on. */
   swellTo?: number;
+  /** Faded in over this long (a pad bowed in slowly). */
+  attack?: number;
 }
 
 /** A chord: its root as a scale degree, its bass, and accidentals while it sounds. */

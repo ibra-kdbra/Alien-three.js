@@ -4,10 +4,15 @@ import { gameSettings } from "../core/GameSettings";
 import { MODES, SIGNAL, cadence, degreeFreq, nextDegree, type Walk } from "../audio/MusicTheory";
 import { Conductor, cueFor } from "../audio/FightScore";
 import { ScorePlayer } from "../audio/ScorePlayer";
+import { Explorer, exploreCue } from "../audio/ExploreScore";
 
 /** The score's level on the music bus: under the weapons and the creatures (about -20 LUFS in a fight). */
 const SCORE_LEVEL = 0.6;
-/** The instruments the fight needs first; the rest load after. */
+/** The music between fights: about -26 LUFS, well under a fight's -20 and the effects. */
+const EXPLORE_LEVEL = 1.6;
+/** The music between fights loads first (it plays from the start)… */
+const EXPLORE_FIRST = ["piano", "harp", "chimes", "bass_pad", "cello_pad"];
+/** …then what a fight needs; the rest after. */
 const SCORE_FIRST = ["bdrum", "timp_hit", "bass_spic", "cello_spic", "viola_spic", "tbn_stac", "tuba_stac", "horn_stac", "horn_sus", "crash", "swell"];
 
 /** The reverb send on the open plain, and on a pit's floor. */
@@ -82,6 +87,12 @@ class AudioManager {
   private conductor = new Conductor();
   private score: ScorePlayer | null = null;
   private scoring = false;
+  // The music between fights: a written solo voice over a bed of strings
+  // (ExploreScore), on its own bus so a fight can duck it
+  private explorer = new Explorer();
+  private exploreBus: GainNode | null = null;
+  private exploreDucked = false;
+  private droneRetired = false;
   private droneDucked = false;
   private heartClock = 0;
   private lastMuffle = -1;
@@ -211,12 +222,16 @@ class AudioManager {
       hallLow.type = "highpass";
       hallLow.frequency.value = 160;
       this.fightBus.connect(hallSend);
+      this.exploreBus = this.ctx.createGain();
+      this.exploreBus.gain.value = EXPLORE_LEVEL;
+      this.exploreBus.connect(this.musicBus);
+      this.exploreBus.connect(hallSend);
       hallSend.connect(hallLow);
       hallLow.connect(hall);
       hall.connect(this.musicBus);
-      this.score = new ScorePlayer(this.ctx, this.fightBus, `${import.meta.env.BASE_URL}assets/audio/score/`);
+      this.score = new ScorePlayer(this.ctx, this.fightBus, `${import.meta.env.BASE_URL}assets/audio/`);
       const score = this.score;
-      void score.load(SCORE_FIRST).then(() => score.load());
+      void score.load(EXPLORE_FIRST).then(() => score.load(SCORE_FIRST)).then(() => score.load());
       this.applyVolumes(true);
       
       this.setupJetpackNode();
@@ -364,6 +379,7 @@ class AudioManager {
   /** Pick the chapter's voice (call before or after the audio starts). */
   public setChapterMusic(chapter: number) {
     this.chapter = chapter;
+    this.explorer.setChapter(chapter);
     this.mode = MODES[chapter] ?? MODES[1];
     this.droneRoot = this.mode.drone;
     if (this.ctx && this.droneOsc1 && this.droneOsc2) {
@@ -376,6 +392,15 @@ class AudioManager {
   private scheduleMusic() {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
+    // Once the recordings are in, the written music takes over from the
+    // bells and the oscillator drone
+    if (this.score && this.exploreBus && this.explorer.instruments.every((i) => this.score!.has(i))) {
+      this.retireDrone();
+      const evs = this.explorer.update(now, now + 0.8, { tone: this.musicAct, resting: this.conductor.playing });
+      for (const ev of evs) this.score.play(ev, { bus: this.exploreBus });
+      this.conductScore(now);
+      return;
+    }
     // After a stall (a background tab) start from now, not in a burst
     if (this.nextNoteTime < now) this.nextNoteTime = now + 0.1;
     const tone = this.musicAct;
@@ -432,6 +457,40 @@ class AudioManager {
     for (const ev of evs) this.score.play(ev);
   }
 
+  /**
+   * A recorded effect, if it has loaded: at `pos` (placed and fading with
+   * distance) or in the player's own ears. False means play the synthesised
+   * stand-in instead, so the game is never silent while recordings load.
+   */
+  private fx(
+    inst: string,
+    o: { pos?: { x: number; y: number; z: number } | null; falloff?: number; gain?: number; rate?: number; t?: number; vel?: number; dest?: AudioNode; dur?: number } = {},
+  ): boolean {
+    const s = this.score;
+    if (!this.ctx || !s?.has(inst)) return false;
+    const dest = o.dest ?? (o.pos ? this.spot(o.pos, o.falloff ?? 16) : this.out);
+    s.play({ inst, midi: null, t: o.t ?? this.ctx.currentTime, vel: o.vel ?? 1, dur: o.dur }, { dest, gain: o.gain ?? 0.5, rate: o.rate });
+    return true;
+  }
+
+  /** A small random spread of playback rate, so no two are quite the same. */
+  private vary(spread = 0.08): number {
+    return 1 + (Math.random() * 2 - 1) * spread;
+  }
+
+  /** The recorded bed replaces the oscillator drone, which fades out and stops. */
+  private retireDrone() {
+    if (this.droneRetired || !this.ctx) return;
+    this.droneRetired = true;
+    const t = this.ctx.currentTime;
+    if (this.ambientGain) {
+      this.ambientGain.gain.cancelScheduledValues(t);
+      this.ambientGain.gain.setTargetAtTime(0, t, 1.2);
+    }
+    for (const o of [this.droneOsc1, this.droneOsc2]) o?.stop(t + 8);
+    this.droneOsc1 = this.droneOsc2 = null;
+  }
+
   /** The score stops at once (the run ended, or a menu): its tail fades. */
   private stopScore() {
     if (!this.scoring || !this.ctx || !this.fightBus) return;
@@ -461,9 +520,13 @@ class AudioManager {
     // The drone steps back while the orchestra plays (its pedal would fight
     // the score's harmony)
     const duck = this.conductor.playing;
-    if (this.ambientGain && duck !== this.droneDucked) {
+    if (this.ambientGain && !this.droneRetired && duck !== this.droneDucked) {
       this.droneDucked = duck;
       this.ambientGain.gain.setTargetAtTime(duck ? 0.05 : 0.15, t, 0.8);
+    }
+    if (this.exploreBus && duck !== this.exploreDucked) {
+      this.exploreDucked = duck;
+      this.exploreBus.gain.setTargetAtTime(EXPLORE_LEVEL * (duck ? 0.3 : 1), t, duck ? 0.6 : 2.5);
     }
     const muffle = live ? Math.min(1, Math.max(0, (0.15 - o2) / 0.12)) : 0;
     if (!this.dead && Math.abs(muffle - this.lastMuffle) > 0.01) {
@@ -552,6 +615,7 @@ class AudioManager {
   public playStinger(kind: "objective" | "act") {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + 0.05;
+    if (this.recordedStinger(kind, t)) return;
     if (kind === "objective") {
       this.playMotif(t, 0.32, 0.06, 3);
       return;
@@ -572,6 +636,7 @@ class AudioManager {
 
   public playScannerPing() {
     if (!this.ctx) return;
+    if (this.fx("fx_sonar", { dest: this.helmetOut, gain: 0.3 })) return;
     
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -637,6 +702,7 @@ class AudioManager {
 
   public setJetpackActive(active: boolean) {
     if (!this.ctx || !this.jetpackGain || this.isJetpacking === active) return;
+    this.recordedThruster();
     
     this.isJetpacking = active;
     
@@ -648,6 +714,33 @@ class AudioManager {
       this.jetpackGain.gain.cancelScheduledValues(this.ctx.currentTime);
       this.jetpackGain.gain.setTargetAtTime(0.0, this.ctx.currentTime, 0.2);
     }
+  }
+
+  /**
+   * Once the recording is in, the jetpack is a real thruster's roar (looped
+   * seamlessly), lowpassed so it sits behind the helmet, over the old
+   * brown-noise rumble kept low as its body.
+   */
+  private thrusterOn = false;
+  private recordedThruster() {
+    if (this.thrusterOn || !this.ctx || !this.jetpackGain) return;
+    const l = this.score?.loopable("fx_thruster");
+    if (!l) return;
+    this.thrusterOn = true;
+    const src = this.ctx.createBufferSource();
+    src.buffer = l.buf;
+    src.loop = true;
+    src.loopStart = l.start;
+    src.loopEnd = l.end;
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 3200;
+    const g = this.ctx.createGain();
+    g.gain.value = 0.32;
+    src.connect(lp);
+    lp.connect(g);
+    g.connect(this.jetpackGain);
+    src.start(this.ctx.currentTime, l.start);
   }
 
   // --- Region ambience ---
@@ -768,6 +861,7 @@ class AudioManager {
       this.amb = { wind, windLp, whistle, whistleBp, pit, hum, humPan };
     }
     const A = this.amb;
+    this.recordedWind();
 
     this.gustIn -= dt;
     if (this.gustIn <= 0) {
@@ -807,6 +901,38 @@ class AudioManager {
         this.playShimmer({ x: c.x + (Math.random() - 0.5) * 3, y: c.y + Math.random() * 1.5, z: c.z + (Math.random() - 0.5) * 3 });
       }
     }
+  }
+
+  /**
+   * The open-air wind becomes two field recordings, each looped seamlessly
+   * and panned apart, under the same gusting gain and filter (the filtered
+   * noise is kept, much lower, for the gusts' edge).
+   */
+  private windRecorded = false;
+  private recordedWind() {
+    if (this.windRecorded || !this.ctx || !this.amb) return;
+    const a = this.score?.loopable("fx_wind");
+    const b = this.score?.loopable("fx_wind");
+    if (!a || !b) return;
+    this.windRecorded = true;
+    const ctx = this.ctx;
+    [a, b].forEach((l, i) => {
+      const src = ctx.createBufferSource();
+      src.buffer = l.buf;
+      src.loop = true;
+      src.loopStart = l.start;
+      src.loopEnd = l.end;
+      const pan = ctx.createStereoPanner();
+      pan.pan.value = i ? 0.45 : -0.45;
+      const g = ctx.createGain();
+      // The recordings sit about 18 dB under full scale; brought up to the bed's level
+      g.gain.value = 7;
+      src.connect(g);
+      g.connect(pan);
+      // After the low-pass: the gusts open and close it as before
+      pan.connect(this.amb!.windLp);
+      src.start(ctx.currentTime, l.start + i * 7);
+    });
   }
 
   /** Left–right placement of a point as heard from the camera (−1 … 1). */
@@ -991,16 +1117,57 @@ class AudioManager {
     }
   }
 
-  /** The chapter's bells, falling: the fifth, the third, the root, slow and quiet. */
+  /**
+   * The stingers on real instruments: an objective is the Signal's opening
+   * on the chapter's second voice, quick; a new act is a timpani roll
+   * swelling into the tonic, low strings under it, and the trombones
+   * playing the whole Signal slowly over the top.
+   */
+  private recordedStinger(kind: "objective" | "act", t: number): boolean {
+    const s = this.score;
+    const bus = this.exploreBus;
+    if (!s || !bus) return false;
+    const cue = exploreCue(this.chapter);
+    const tonicPc = cue.signal.tonic % 12;
+    const deg = (d: number, base: number) => base + this.mode.steps[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
+    if (kind === "objective") {
+      if (!s.has(cue.signal.inst)) return false;
+      [4, 7, 6].forEach((d, i) => s.play({ inst: cue.signal.inst, midi: deg(d, cue.signal.tonic), t: t + i * 0.24, vel: 0.5 }, { bus }));
+      return true;
+    }
+    if (!s.has("timp_roll") || !s.has("tbn_sus") || !s.has("bass_pad")) return false;
+    // The chapter's tonic for the low instruments
+    const low = 40 + ((((tonicPc - 40) % 12) + 12) % 12);
+    s.play({ inst: "timp_roll", midi: low, t, vel: 0.55, dur: 1.5, ramp: [0.1, 1] }, { bus });
+    s.play({ inst: "timp_hit", midi: low, t: t + 1.5, vel: 0.8 }, { bus });
+    s.play({ inst: "bass_pad", midi: low - 12, t: t + 1.5, vel: 0.6, dur: 4.5, attack: 0.05 }, { bus });
+    let at = t + 1.9;
+    [[4, 0.7], [7, 0.7], [6, 1.2], [3, 2.4]].forEach(([d, len]) => {
+      s.play({ inst: "tbn_sus", midi: deg(d, low), t: at, vel: 0.55, dur: len }, { bus });
+      at += len;
+    });
+    this.explorer.update(t, t, { tone: this.musicAct, resting: true }); // the voice waits for the horns
+    return true;
+  }
+
+  /** The chapter's notes, falling: the fifth, the third, the root, slow and quiet (on the piano when it is in). */
   private playDeathFall() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime + 0.4;
+    if (this.score?.has("piano") && this.exploreBus) {
+      const root = 45 + ((((this.mode.steps[0] + Math.round(69 + 12 * Math.log2(this.mode.root / 440)) - 45) % 12) + 12) % 12);
+      [4, 2, 0].forEach((d, i) =>
+        this.score!.play({ inst: "piano", midi: root + this.mode.steps[d], t: t + i * 1.1, vel: 0.4 - i * 0.05 }, { bus: this.exploreBus! }),
+      );
+      return;
+    }
     [4, 2, 0].forEach((d, i) => this.playBell(degreeFreq(this.mode, d) / 2, t + i * 0.95, 0.05));
   }
 
   /** The storm's countdown passing a mark: a siren that rises and falls. */
   public playStormSiren() {
     if (!this.ctx) return;
+    if (this.fx("fx_siren", { gain: 0.35, dur: 1.7 })) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
     const o = ctx.createOscillator();
@@ -1180,6 +1347,8 @@ class AudioManager {
    */
   public playSlamWindup(pos: { x: number; y: number; z: number }, seconds: number) {
     if (!this.ctx) return;
+    // The heavy one rears with a roar (recorded), over the rising rush below
+    this.fx("fx_roar", { pos, falloff: 26, gain: 0.42, rate: 0.62 * this.vary(0.06) });
     const buffer = this.getNoiseBuffer();
     if (!buffer) return;
     const t = this.ctx.currentTime;
@@ -1251,6 +1420,8 @@ class AudioManager {
   /** A spitter swelling to fire: a gurgle that rises over its wind-up. */
   public playSpitWindup(pos: { x: number; y: number; z: number }, seconds: number) {
     if (!this.ctx) return;
+    // A wet gurgle swelling in its throat, timed to end as it fires
+    if (this.fx("fx_slime", { pos, falloff: 18, gain: 0.3, rate: 0.7, t: this.ctx.currentTime + Math.max(0, seconds - 0.55) })) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
     const o = ctx.createOscillator();
@@ -1284,6 +1455,7 @@ class AudioManager {
   /** The spit itself: a wet thup and a chirp (not the player's own cutter). */
   public playSpit(pos: { x: number; y: number; z: number }) {
     if (!this.ctx) return;
+    if (this.fx("fx_spit", { pos, falloff: 16, gain: 0.4, rate: this.vary(0.1) })) return;
     const t = this.ctx.currentTime;
     const out = this.spot(pos, 16);
     this.noise(out, t, 0.05, "lowpass", 1200, 1, 0.22);
@@ -1367,6 +1539,7 @@ class AudioManager {
     if (!buffer) return;
     const run = Math.min(1, Math.max(0, (speed - 3) / 4)); // 0 a walk … 1 a sprint
     const v = (0.85 + Math.random() * 0.3) * (1 + 0.45 * run);
+    if (this.recordedStep(v, run)) return;
     switch (footing.surface) {
       case "steel":
         this.playSteelStep(buffer, v);
@@ -1379,6 +1552,29 @@ class AudioManager {
         return;
       default:
         this.playDustStep(buffer, v, run);
+    }
+  }
+
+  /**
+   * Footsteps recorded on real ground: sand for the dust (with gravel's
+   * crunch at a run), stone for rock, metal for the decks, and on crystal
+   * a stone step with a glass tink in it.
+   */
+  private recordedStep(v: number, run: number): boolean {
+    const r = this.vary(0.07);
+    switch (footing.surface) {
+      case "steel":
+        return this.fx("fx_step_metal", { gain: 0.2 * v, rate: r });
+      case "rock":
+        return this.fx("fx_step_stone", { gain: 0.26 * v, rate: r });
+      case "crystal":
+        if (!this.fx("fx_step_stone", { gain: 0.2 * v, rate: r * 1.05 })) return false;
+        this.fx("fx_glass_tink", { gain: 0.05 * v, rate: 1.2 + Math.random() * 0.5 });
+        return true;
+      default:
+        if (!this.fx("fx_step_sand", { gain: 0.26 * v, rate: r })) return false;
+        if (run > 0.4) this.fx("fx_step_gravel", { gain: 0.1 * run, rate: r });
+        return true;
     }
   }
 
@@ -1498,6 +1694,11 @@ class AudioManager {
   public playLanding(intensity: number) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    if (this.recordedLanding(intensity)) {
+      // The body's weight under it stays a low thud
+      this.drop(this.out, t, 90, 38, 0.2, 0.18 * intensity);
+      return;
+    }
     if (footing.surface === "crystal") {
       // Glass under a landing: a crack and a scatter of rings
       const buffer = this.getNoiseBuffer();
@@ -1568,6 +1769,32 @@ class AudioManager {
       gain.connect(this.out);
       src.start(t);
       src.stop(t + 0.16);
+    }
+  }
+
+  /** A landing on real ground: both feet coming down hard, with grit, a clank on metal, glass on crystal. */
+  private recordedLanding(i: number): boolean {
+    const g = 0.28 + 0.32 * i;
+    switch (footing.surface) {
+      case "steel":
+        if (!this.fx("fx_metal_impact", { gain: 0.12 + 0.3 * i, rate: this.vary(0.05) })) return false;
+        this.fx("fx_step_metal", { gain: g * 0.8, rate: 0.85 });
+        return true;
+      case "rock":
+        if (!this.fx("fx_step_stone", { gain: g, rate: 0.8 })) return false;
+        this.fx("fx_step_stone", { gain: g * 0.7, rate: 0.75, t: this.ctx!.currentTime + 0.035 });
+        if (i > 0.3) this.fx("fx_stones", { gain: 0.25 * i, rate: this.vary(0.1) });
+        return true;
+      case "crystal":
+        if (!this.fx("fx_step_stone", { gain: g * 0.8, rate: 0.85 })) return false;
+        this.fx("fx_glass_tink", { gain: 0.1 + 0.12 * i, rate: 1.1 });
+        this.fx("glass", { gain: 0.08 + 0.2 * i, rate: 1.3 + Math.random() * 0.3 });
+        return true;
+      default:
+        if (!this.fx("fx_step_sand", { gain: g, rate: 0.82 })) return false;
+        this.fx("fx_step_sand", { gain: g * 0.7, rate: 0.78, t: this.ctx!.currentTime + 0.04 });
+        if (i > 0.3) this.fx("fx_step_gravel", { gain: 0.2 * i, rate: 0.9 });
+        return true;
     }
   }
 
@@ -1833,6 +2060,7 @@ class AudioManager {
   public playDataChirp() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    if (this.fx("fx_confirm", { dest: this.helmetOut, gain: 0.22, rate: 1.15 })) return;
     [1320, 1760, 2349].forEach((freq, i) => {
       const o = this.ctx!.createOscillator();
       const g = this.ctx!.createGain();
@@ -1855,6 +2083,13 @@ class AudioManager {
     this.pickupStreak = t - this.pickupAt < 1.1 ? Math.min(7, this.pickupStreak + 1) : 0;
     this.pickupAt = t;
     const rise = Math.pow(2, [0, 2, 4, 5, 7, 7, 7, 7][this.pickupStreak] / 12);
+    // On real hand chimes: a streak climbs the chapter's scale
+    if (this.score?.has("chimes")) {
+      const tonic = 72 + ((((Math.round(69 + 12 * Math.log2(this.mode.root / 440)) - 72) % 12) + 12) % 12);
+      const degree = [0, 1, 2, 3, 4, 4, 4, 4][this.pickupStreak];
+      this.score.play({ inst: "chimes", midi: tonic + this.mode.steps[degree], t, vel: 0.55 }, { dest: this.helmetOut, gain: 0.55 });
+      return;
+    }
     [660, 990].forEach((freq, i) => {
       const osc = this.ctx!.createOscillator();
       const gain = this.ctx!.createGain();
@@ -1874,6 +2109,14 @@ class AudioManager {
   public playBeaconActivate() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    // A field coming up, and the chapter's chord rung on the chimes
+    if (this.fx("fx_forcefield", { gain: 0.35 }) && this.score?.has("chimes")) {
+      const tonic = 72 + ((((Math.round(69 + 12 * Math.log2(this.mode.root / 440)) - 72) % 12) + 12) % 12);
+      [0, 2, 4, 7].forEach((d, i) =>
+        this.score!.play({ inst: "chimes", midi: tonic + this.mode.steps[d % 7] + (d >= 7 ? 12 : 0), t: t + 0.2 + i * 0.16, vel: 0.6 }, { dest: this.out, gain: 0.5 }),
+      );
+      return;
+    }
 
     const delay = this.ctx.createDelay();
     delay.delayTime.value = 0.25;
@@ -1986,6 +2229,12 @@ class AudioManager {
   public playChargeShot() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    // The charge let go: a big recorded arc, low, with the electric hit and a deep drop
+    if (this.fx("fx_zap", { gain: 0.6, rate: 0.62 })) {
+      this.fx("fx_elec_hit", { gain: 0.4, rate: 0.8 });
+      this.drop(this.out, t, 120, 40, 0.35, 0.2);
+      return;
+    }
     for (const [type, from, to, level] of [
       ["sawtooth", 1400, 90, 0.12],
       ["square", 700, 55, 0.07],
@@ -2065,6 +2314,12 @@ class AudioManager {
   public playMiteHiss(pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;
     const dest = pos ? this.spot(pos, 18) : this.out;
+    // Many small things at once: three insect calls, scattered
+    if (this.fx("fx_bug", { dest, gain: 0.2, rate: 1.4 })) {
+      this.fx("fx_bug", { dest, gain: 0.15, rate: 1.7, t: this.ctx.currentTime + 0.08 });
+      this.fx("fx_bug", { dest, gain: 0.12, rate: 1.25, t: this.ctx.currentTime + 0.17 });
+      return;
+    }
     const t = this.ctx.currentTime;
     const len = Math.floor(this.ctx.sampleRate * 0.9);
     const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -2104,6 +2359,11 @@ class AudioManager {
   public playArcFire(heat = 0) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    // A recorded electrical arc (its pitch climbing with the heat) over a low thump
+    if (this.fx("fx_zap", { gain: 0.42, rate: (1 + 0.25 * heat * heat) * this.vary(0.05) })) {
+      this.drop(this.out, t, 140, 55, 0.09, 0.14);
+      return;
+    }
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = "sawtooth";
@@ -2150,6 +2410,8 @@ class AudioManager {
   /** The cutter locks hot: a valve knocks shut and steam hisses out of it. */
   public playVent() {
     if (!this.ctx) return;
+    // The arc's power falling away (recorded) as the valve vents
+    this.fx("fx_powerdown", { gain: 0.24, rate: 1.3, dur: 0.8 });
     const t = this.ctx.currentTime;
     const knock = this.ctx.createOscillator();
     const kg = this.ctx.createGain();
@@ -2191,6 +2453,7 @@ class AudioManager {
   public playCutterReady() {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    if (this.fx("fx_powerup", { gain: 0.22, rate: 1.6, dur: 0.45 })) return;
     [0, 0.075].forEach((d, i) => {
       const o = this.ctx!.createOscillator();
       const g = this.ctx!.createGain();
@@ -2256,6 +2519,11 @@ class AudioManager {
   public playShotImpact(kind: "crystal" | "rock", killed = false, pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;
     const dest = pos ? this.spot(pos, 18) : this.out;
+    // Recorded: crystal rings like glass struck; rock spits grit
+    if (kind === "crystal" ? this.fx("fx_glass_tink", { dest, gain: killed ? 0.5 : 0.34, rate: this.vary(0.15) }) : this.fx("fx_stones", { dest, gain: 0.3, rate: 1.3 * this.vary(0.1) })) {
+      this.fx("fx_elec_hit", { dest, gain: 0.12, rate: 1.4 });
+      return;
+    }
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
@@ -2370,6 +2638,7 @@ class AudioManager {
   public playCreatureAlert(pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;
     const dest = pos ? this.spot(pos, 18) : this.out;
+    if (this.fx("fx_alien", { dest, gain: 0.32, rate: 0.75 * this.vary(0.1) })) return;
     const t = this.ctx.currentTime;
     [92, 118].forEach((freq, i) => {
       const osc = this.ctx!.createOscillator();
@@ -2391,6 +2660,11 @@ class AudioManager {
   public playCreatureDeath(pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;
     const dest = pos ? this.spot(pos, 18) : this.out;
+    // Its cry cut off, and the crystal of it breaking (recordings)
+    if (this.fx("fx_die", { dest, gain: 0.3, rate: 0.8 * this.vary(0.1) })) {
+      this.fx("glass", { dest, gain: 0.32, rate: 0.9 * this.vary(0.12), t: this.ctx.currentTime + 0.05 });
+      return;
+    }
     const noise = this.getNoiseBuffer();
     if (!noise) return;
     const t = this.ctx.currentTime;
@@ -2424,6 +2698,7 @@ class AudioManager {
 
   public playUIClick() {
     if (!this.ctx) return;
+    if (this.fx("fx_click", { dest: this.helmetOut, gain: 0.3 })) return;
     try {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
