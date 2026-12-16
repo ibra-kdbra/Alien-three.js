@@ -105,7 +105,10 @@ await untilSim(
     while ((await sim()) - t0 < 0.15) await sleep(100);
     const s = await sight();
     tried.push({ d: +s.d.toFixed(1), blocked: s.blocked });
-    if (!s.blocked && s.d > 8) {
+    // Far enough that the pull is a real one (a yank ends at about 2.5 m).
+    // Under load the test's short wait can run seconds of game time, and
+    // the spitter walks toward its firing distance meanwhile: not under 5.5
+    if (!s.blocked && s.d > 5.5) {
       // Check the line and fire in one step: between two calls a spitter
       // heading for its perch can step behind a rise
       const r = await ev(() => window.__astra.tetherAtCreature("spitter", true));

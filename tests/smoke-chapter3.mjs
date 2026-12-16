@@ -238,30 +238,39 @@ await shot("c3-warden");
 // it hits. (Each check acts in the same call it sees the line, so the step
 // is made inside the tell, whatever the test's polling.)
 {
+  // Each try acts on one line and is judged on that line alone. A try the
+  // fight spoils (a slam's knockback carrying the player off where they were
+  // put) is retried on the next line; only a line that resolves with the
+  // player where the test put them counts.
   const atRange = async (onLine) => {
     const v = await window.__astra.wardenVerbs();
     const w = window.__astra.warden();
-    // Act while there is still time to: inside the crack's tell to step
-    // off, before the spikes reach 70% of the way to stand on it
-    if (v.lineActive && v.lineNow && v.lineNow.t < (onLine ? 1.0 : 0.75) && !window.__lineActed) {
-      window.__lineActed = true;
-      // Lines it cast before we acted may have hit (a player standing still): judge only this one
-      window.__hitsBefore = v.lineHits;
+    window.__lineTries ??= [];
+    if (v.lineActive && v.lineNow && v.lineNow.t < 0.6 && window.__acted === undefined) {
+      window.__acted = { lines: v.lines, hits: v.lineHits };
       if (onLine) await window.__astra.standOnCrystal(0.7);
       else await window.__astra.stepAside(3.5);
-    } else if (!v.lineActive && !window.__lineActed && w && w.state !== "crystal" && (v.dist < 8 || v.dist > 18)) {
+    } else if (!v.lineActive && window.__acted === undefined && w && w.state !== "crystal" && (v.dist < 8 || v.dist > 18)) {
       // Back out of its reach (it closes in and slams): the line is its ranged verb
       await window.__astra.standFromWarden(12);
     }
-    return window.__lineActed && !v.lineActive ? { ...v, hitsBefore: window.__hitsBefore } : null;
+    if (window.__acted && !v.lineActive) {
+      const hit = v.lineHits > window.__acted.hits;
+      const placed = onLine ? v.lineLast?.on : !v.lineLast?.on;
+      window.__lineTries.push({ hit, last: v.lineLast });
+      window.__acted = undefined;
+      // Where it was put, it must have been hit (on the line) or missed (off it)
+      if (placed) return { ...v, hit, tries: window.__lineTries.length };
+    }
+    return null;
   };
-  await ev(() => { window.__lineActed = false; });
-  const dodged = await untilSim(atRange, "phase 1: a crystal line, stepped off", 30, false);
-  if (dodged.lineHits !== dodged.hitsBefore || dodged.lineLast?.on) throw new Error(`the crystal line hit a player who stepped off it: ${JSON.stringify(dodged)}`);
-  await ev(() => { window.__lineActed = false; });
-  const taken = await untilSim(atRange, "phase 1: a crystal line, stood on", 30, true);
-  if (taken.lineHits <= taken.hitsBefore || !taken.lineLast?.on) throw new Error(`the crystal line missed a player standing on it: ${JSON.stringify(taken)}`);
-  log(`phase 1: crystal lines ${taken.lines}, stepped off one, took one (${JSON.stringify(taken.lineLast)})`);
+  await ev(() => { window.__acted = undefined; window.__lineTries = []; });
+  const dodged = await untilSim(atRange, "phase 1: a crystal line, stepped off", 40, false);
+  if (dodged.hit) throw new Error(`the crystal line hit a player who stepped off it: ${JSON.stringify(dodged)}`);
+  await ev(() => { window.__acted = undefined; window.__lineTries = []; });
+  const taken = await untilSim(atRange, "phase 1: a crystal line, stood on", 40, true);
+  if (!taken.hit) throw new Error(`the crystal line missed a player standing on it: ${JSON.stringify(taken)}`);
+  log(`phase 1: crystal lines ${taken.lines}, stepped off one, took one (${JSON.stringify(taken.lineLast)}; tries ${dodged.tries}+${taken.tries})`);
 }
 await ev(() => window.__astra.hurtWarden(0.6));
 await untilSim(async () => window.__astra.warden()?.shielded, "phase 2: shielded", 6);
