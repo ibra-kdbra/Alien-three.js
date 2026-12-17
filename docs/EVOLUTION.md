@@ -1629,3 +1629,64 @@ commits.
     - O₂ pickups climb the chapter's scale on hand chimes; a beacon's
       field comes up with its chord rung over it.
     - Interface clicks and the data pad are Kenney's.
+
+## Era 53 — Breathing, and the last synthesised sounds
+
+- **The breathing inside the helmet is recorded.**
+  - Every clip is one whole breath, in and then out, cut in the quiet
+    between breaths, so any clip can follow any other. The game plays
+    them back to back, a little faster or slower to fit the pace the
+    effort asks for.
+  - At rest: slow breaths through a mask, with a pause now and then.
+  - On the move: heavier breaths.
+  - After a sprint: a runner's gasps, easing back through the heavier
+    breaths to rest as the body recovers.
+  - When the air runs low: short panting through a mask, and a recorded
+    heartbeat.
+  - Hauling up a ledge: one hard breath out, and the next breath waits
+    for it.
+- **The remaining effects are recordings too**, mostly from freesound
+  (CC0, and two under Creative Commons Attribution, credited in
+  README_ASSETS.md). The synthesised sounds stay only as fallbacks while
+  the files load.
+  - **Moving:**
+    - A jump is the suit's fabric and a boot pushing off.
+    - A roll is a body cutting the air, fabric, and a shoulder meeting the
+      ground.
+    - Something passing close is a whoosh.
+  - **The suit:**
+    - A hit is a blow to the body, the visor ticking, and air hissing out,
+      with two short low beeps.
+    - Low O₂ is a recorded warning beep.
+    - A draining creature is a gas leak, pulsing.
+    - A radio call breaks squelch and chirps. A recorded log starts with a
+      deck's switch.
+  - **Tools:**
+    - The cutter's charge builds, rings a hand chime when full, and hums
+      while it is held.
+    - The pulse is an EMP.
+    - The tether's line shoots out, and reels in on a yank.
+  - **Creatures:**
+    - A guardian's slam is a body's weight slowed to something far
+      heavier, with the ground rumbling, grit and breaking crystal. The
+      spot locking is ice cracking.
+    - The stalker clicks like an insect.
+    - A burrower is the earth rumbling, with grit shaken loose.
+    - The Warden draws breath with a monster's breath run backwards.
+    - A spitter's throat cracks like ice.
+  - **Places:**
+    - Pits rumble low, and their rock creaks (a creak an octave down) and
+      grinds.
+    - Machinery is a transformer humming in a big room.
+    - Toxic vents are steam, looped.
+    - The storm (Chapter 2) and the Heart's wind (Chapter 4) are a real
+      storm's wind. In the Heart it still opens and closes with each
+      gust, and the draw before a gust is the earth rumbling, slowed.
+    - Near crystal, the shimmer is a hand chime an octave up, on a note
+      of the chapter's mode.
+- **Levels:** each recorded loop is trimmed to the loudness (LUFS) of the
+  filtered noise it replaced, measured offline. The breathing sits at the
+  old synthesised breath's level: quiet, the sound of the inside of a
+  helmet.
+- About 15 minutes of audio in all: 5.5 MB to download, and about 97 MB
+  once decoded.

@@ -19,6 +19,21 @@ const SCORE_FIRST = ["bdrum", "timp_hit", "bass_spic", "cello_spic", "viola_spic
 export const SPACE_OPEN = 0.12;
 export const SPACE_DEEP = 0.5;
 
+/** Where and how a recorded effect plays. */
+interface FxOptions {
+  pos?: { x: number; y: number; z: number } | null;
+  falloff?: number;
+  gain?: number;
+  rate?: number;
+  t?: number;
+  vel?: number;
+  dest?: AudioNode;
+  /** Held this long, then released (0.35 s), or with `ramp` cut off (0.04 s). */
+  dur?: number;
+  /** Gain from ramp[0] to ramp[1] (× gain) over `dur`. */
+  ramp?: [number, number];
+}
+
 class AudioManager {
   private ctx: AudioContext | null = null;
   private isInitialized = false;
@@ -31,6 +46,7 @@ class AudioManager {
   private droneOsc2: OscillatorNode | null = null;
   private droneFilter: BiquadFilterNode | null = null;
   private windGain: GainNode | null = null;
+  private windSrcs: AudioScheduledSourceNode[] = [];
 
   // Generative music: a sparse pentatonic arpeggio scheduled just ahead of
   // the clock; density and register shift with the act.
@@ -286,11 +302,27 @@ class AudioManager {
 
   // A toxic vent's hiss, louder the closer the nearest one is
   private hissGain: GainNode | null = null;
+  private hissSrc: AudioScheduledSourceNode | null = null;
+  private hissRecorded = false;
   private hissLevel = -1;
   public ventHiss(level: number) {
     if (!this.ctx) return;
     if (!this.hissGain) {
       if (level <= 0) return;
+      this.hissGain = this.ctx.createGain();
+      this.hissGain.gain.value = 0;
+      this.hissGain.connect(this.out);
+    }
+    // A recorded steam vent (looped) once it has loaded; filtered noise until then
+    if (!this.hissRecorded) {
+      const l = this.loopFx("fx_vent_hiss", this.hissGain, 1.7);
+      if (l) {
+        this.hissRecorded = true;
+        this.hissSrc?.stop();
+        this.hissSrc = l.src;
+      }
+    }
+    if (!this.hissSrc) {
       const noise = this.getNoiseBuffer();
       if (!noise) return;
       const src = this.ctx.createBufferSource();
@@ -304,13 +336,11 @@ class AudioManager {
       bp.type = "bandpass";
       bp.frequency.value = 3200;
       bp.Q.value = 0.6;
-      this.hissGain = this.ctx.createGain();
-      this.hissGain.gain.value = 0;
       src.connect(hp);
       hp.connect(bp);
       bp.connect(this.hissGain);
-      this.hissGain.connect(this.out);
       src.start();
+      this.hissSrc = src;
     }
     if (Math.abs(level - this.hissLevel) < 0.01) return;
     this.hissLevel = level;
@@ -462,15 +492,40 @@ class AudioManager {
    * distance) or in the player's own ears. False means play the synthesised
    * stand-in instead, so the game is never silent while recordings load.
    */
-  private fx(
-    inst: string,
-    o: { pos?: { x: number; y: number; z: number } | null; falloff?: number; gain?: number; rate?: number; t?: number; vel?: number; dest?: AudioNode; dur?: number } = {},
-  ): boolean {
+  private fx(inst: string, o: FxOptions = {}): boolean {
+    return this.fxLen(inst, o) > 0;
+  }
+
+  /** As `fx`, and how long the recording sounds (seconds; 0 when it did not play). */
+  private fxLen(inst: string, o: FxOptions = {}): number {
     const s = this.score;
-    if (!this.ctx || !s?.has(inst)) return false;
+    if (!this.ctx || !s?.has(inst)) return 0;
     const dest = o.dest ?? (o.pos ? this.spot(o.pos, o.falloff ?? 16) : this.out);
-    s.play({ inst, midi: null, t: o.t ?? this.ctx.currentTime, vel: o.vel ?? 1, dur: o.dur }, { dest, gain: o.gain ?? 0.5, rate: o.rate });
-    return true;
+    return s.play({ inst, midi: null, t: o.t ?? this.ctx.currentTime, vel: o.vel ?? 1, dur: o.dur, ramp: o.ramp }, { dest, gain: o.gain ?? 0.5, rate: o.rate });
+  }
+
+  /**
+   * A recorded loop (a vent, a machine, the storm), running into `dest`
+   * through its own gain (`trim`, which brings it to the level the filtered
+   * noise it replaces was set to), from a random point in it so two never
+   * line up. Null until it has loaded.
+   */
+  private loopFx(inst: string, dest: AudioNode, trim = 1, rate = 1): { src: AudioBufferSourceNode; gain: GainNode } | null {
+    const l = this.ctx ? this.score?.loopable(inst) : null;
+    if (!l || !this.ctx) return null;
+    const ctx = this.ctx;
+    const src = ctx.createBufferSource();
+    src.buffer = l.buf;
+    src.loop = true;
+    src.loopStart = l.start;
+    src.loopEnd = l.end;
+    src.playbackRate.value = rate;
+    const gain = ctx.createGain();
+    gain.gain.value = trim;
+    src.connect(gain);
+    gain.connect(dest);
+    src.start(ctx.currentTime, l.start + Math.random() * (l.end - l.start) * 0.9);
+    return { src, gain };
   }
 
   /** A small random spread of playback rate, so no two are quite the same. */
@@ -548,6 +603,8 @@ class AudioManager {
   /** Lub-dub, felt more than heard (with an overtone for small speakers). */
   private playHeartbeat(level: number) {
     if (!this.ctx) return;
+    // A recorded heartbeat, in the helmet with you
+    if (this.fx("fx_heart", { dest: this.helmetOut, gain: 0.5 * level, rate: this.vary(0.03) })) return;
     const t = this.ctx.currentTime;
     [0, 0.16].forEach((d, i) => {
       const s = t + d;
@@ -752,6 +809,10 @@ class AudioManager {
     pit: GainNode;
     hum: GainNode;
     humPan: StereoPannerNode;
+    /** The synthesised pit and machine beds, faded out once the recordings play. */
+    pitSynth: GainNode;
+    humSynth: GainNode;
+    synth: AudioScheduledSourceNode[];
   } | null = null;
   private gust = 0.8;
   private gustTarget = 0.8;
@@ -814,26 +875,34 @@ class AudioManager {
       whistleBp.connect(whistle);
       // The pit: the rock's resonance (two close sub tones beating) over a rumble
       const pit = quiet();
+      const pitSynth = ctx.createGain();
+      pitSynth.connect(pit);
+      const synth: AudioScheduledSourceNode[] = [];
       for (const f of [41, 41.7]) {
         const o = ctx.createOscillator();
         o.frequency.value = f;
         const og = ctx.createGain();
         og.gain.value = 0.5;
         o.connect(og);
-        og.connect(pit);
+        og.connect(pitSynth);
         o.start();
+        synth.push(o);
       }
       const rumble = ctx.createBiquadFilter();
       rumble.type = "lowpass";
       rumble.frequency.value = 160;
-      noise().connect(rumble);
-      rumble.connect(pit);
+      const rumbleSrc = noise();
+      rumbleSrc.connect(rumble);
+      rumble.connect(pitSynth);
+      synth.push(rumbleSrc);
       // Machinery: mains hum and its harmonics, and air moving through a handler
       const humPan = ctx.createStereoPanner();
       humPan.connect(this.out);
       const hum = ctx.createGain();
       hum.gain.value = 0.0001;
       hum.connect(humPan);
+      const humSynth = ctx.createGain();
+      humSynth.connect(hum);
       for (const [f, type, level] of [
         [60, "sine", 0.5],
         [60.4, "sine", 0.3],
@@ -846,8 +915,9 @@ class AudioManager {
         const og = ctx.createGain();
         og.gain.value = level;
         o.connect(og);
-        og.connect(hum);
+        og.connect(humSynth);
         o.start();
+        synth.push(o);
       }
       const air = ctx.createBiquadFilter();
       air.type = "bandpass";
@@ -855,13 +925,16 @@ class AudioManager {
       air.Q.value = 0.9;
       const airGain = ctx.createGain();
       airGain.gain.value = 0.35;
-      noise().connect(air);
+      const airSrc = noise();
+      airSrc.connect(air);
       air.connect(airGain);
-      airGain.connect(hum);
-      this.amb = { wind, windLp, whistle, whistleBp, pit, hum, humPan };
+      airGain.connect(humSynth);
+      synth.push(airSrc);
+      this.amb = { wind, windLp, whistle, whistleBp, pit, hum, humPan, pitSynth, humSynth, synth };
     }
     const A = this.amb;
     this.recordedWind();
+    this.recordedBeds();
 
     this.gustIn -= dt;
     if (this.gustIn <= 0) {
@@ -935,6 +1008,30 @@ class AudioManager {
     });
   }
 
+  /**
+   * The pit and the machines become recordings: the earth rumbling (low-
+   * passed, so it is felt in the rock rather than heard as a roar) and a
+   * transformer humming in a big room. The oscillators fade out and stop.
+   */
+  private bedsRecorded = false;
+  private recordedBeds() {
+    if (this.bedsRecorded || !this.ctx || !this.amb || !this.score?.has("fx_pit") || !this.score.has("fx_hum")) return;
+    this.bedsRecorded = true;
+    const ctx = this.ctx;
+    const A = this.amb;
+    const t = ctx.currentTime;
+    const lp = ctx.createBiquadFilter();
+    lp.type = "lowpass";
+    lp.frequency.value = 260;
+    lp.connect(A.pit);
+    this.loopFx("fx_pit", lp, 1.2);
+    this.loopFx("fx_hum", A.hum, 1.6);
+    A.pitSynth.gain.setTargetAtTime(0, t, 0.5);
+    A.humSynth.gain.setTargetAtTime(0, t, 0.5);
+    for (const s of A.synth) s.stop(t + 3);
+    A.synth = [];
+  }
+
   /** Left–right placement of a point as heard from the camera (−1 … 1). */
   private panOf(pos: { x: number; y: number; z: number }): number {
     const e = this.ear;
@@ -948,6 +1045,14 @@ class AudioManager {
   /** Rock under strain: a resonant groan that bends upward, off a wall. */
   private playCreak(pos: { x: number; y: number; z: number }, depth: number) {
     const ctx = this.ctx!;
+    // Recorded: a creak an octave down (a groan of rock, not of wood), or a slab grinding
+    const dest = this.spot(pos, 30);
+    if (
+      Math.random() < 0.55
+        ? this.fx("fx_creak", { dest, gain: 0.22 * depth, rate: 0.5 + Math.random() * 0.15 })
+        : this.fx("fx_grind", { dest, gain: 0.16 * depth, rate: 0.85 * this.vary(0.08) })
+    )
+      return;
     const buffer = this.getNoiseBuffer();
     if (!buffer) return;
     const t = ctx.currentTime;
@@ -966,7 +1071,7 @@ class AudioManager {
     g.gain.exponentialRampToValueAtTime(0.0001, t + 0.45);
     src.connect(bp);
     bp.connect(g);
-    g.connect(this.spot(pos, 30));
+    g.connect(dest);
     src.start(t);
     src.stop(t + 0.5);
   }
@@ -976,6 +1081,13 @@ class AudioManager {
     const ctx = this.ctx!;
     const t = ctx.currentTime;
     const dest = this.spot(pos, 16);
+    // A hand chime an octave up, on a note of the chapter's mode, barely there
+    if (this.score?.has("chimes")) {
+      const tonic = 60 + ((((Math.round(69 + 12 * Math.log2(this.mode.root / 440)) - 60) % 12) + 12) % 12);
+      const step = this.mode.steps[[0, 2, 4, 4, 6][Math.floor(Math.random() * 5)] % this.mode.steps.length];
+      this.score.play({ inst: "chimes", midi: tonic + step, t, vel: 0.5 + Math.random() * 0.3 }, { dest, rate: 2, gain: 0.03 });
+      return;
+    }
     const f0 = 2200 + Math.random() * 2400;
     for (const [mult, peak] of [[1, 0.012], [2.76, 0.004]] as const) {
       const o = ctx.createOscillator();
@@ -993,7 +1105,15 @@ class AudioManager {
   }
 
   // --- The Heart's breath (Chapter 4) ---
-  private breath: { gain: GainNode; body: BiquadFilterNode; whistle: BiquadFilterNode; whistleGain: GainNode } | null = null;
+  private breath: {
+    gain: GainNode;
+    body: BiquadFilterNode;
+    whistle: BiquadFilterNode;
+    whistleGain: GainNode;
+    feed: GainNode;
+    src: AudioScheduledSourceNode | null;
+    recorded: boolean;
+  } | null = null;
   private breathPhase = "lull";
 
   /**
@@ -1010,11 +1130,8 @@ class AudioManager {
     const t = ctx.currentTime;
     if (!this.breath) {
       if (strength <= 0 && felt <= 0) return;
-      const buffer = this.getNoiseBuffer();
-      if (!buffer) return;
-      const src = ctx.createBufferSource();
-      src.buffer = buffer;
-      src.loop = true;
+      // What feeds the filters: the storm recording once loaded, noise until then
+      const feed = ctx.createGain();
       const body = ctx.createBiquadFilter();
       body.type = "bandpass";
       body.Q.value = 0.7;
@@ -1027,22 +1144,41 @@ class AudioManager {
       whistleGain.gain.value = 0;
       const gain = ctx.createGain();
       gain.gain.value = 0.0001;
-      src.connect(body);
+      feed.connect(body);
       body.connect(gain);
-      src.connect(whistle);
+      feed.connect(whistle);
       whistle.connect(whistleGain);
       whistleGain.connect(gain);
       gain.connect(this.out);
-      src.start();
-      this.breath = { gain, body, whistle, whistleGain };
+      this.breath = { gain, body, whistle, whistleGain, feed, src: null, recorded: false };
     }
     const b = this.breath;
+    if (!b.recorded) {
+      // A real storm's wind through the same filters (the body opens with the gust)
+      const l = this.loopFx("fx_storm", b.feed, 1.3);
+      if (l) {
+        b.recorded = true;
+        b.src?.stop();
+        b.src = l.src;
+      } else if (!b.src) {
+        const buffer = this.getNoiseBuffer();
+        if (!buffer) return;
+        const src = ctx.createBufferSource();
+        src.buffer = buffer;
+        src.loop = true;
+        src.connect(b.feed);
+        src.start();
+        b.src = src;
+      }
+    }
     const level = Math.max(felt, strength * 0.22);
     b.gain.gain.setTargetAtTime(0.0001 + level * 0.14, t, 0.25);
     b.body.frequency.setTargetAtTime(300 + level * 520, t, 0.3);
     b.whistle.frequency.setTargetAtTime(850 + felt * 950, t, 0.3);
     b.whistleGain.gain.setTargetAtTime(felt * felt * 0.6, t, 0.3);
-    if (phase === "rising" && this.breathPhase === "lull") {
+    if (phase === "rising" && this.breathPhase === "lull" && this.fx("fx_rumble", { gain: 0.55, rate: 0.75 })) {
+      // The draw before the gust: the earth rumbling, slowed (recorded)
+    } else if (phase === "rising" && this.breathPhase === "lull") {
       // The draw before the gust: a sub swell
       const o = ctx.createOscillator();
       const g = ctx.createGain();
@@ -1070,6 +1206,8 @@ class AudioManager {
     const ctx = this.ctx;
     const t = ctx.currentTime;
     const dest = pos ? this.spot(pos, 30) : this.out;
+    // A recorded klaxon, once
+    if (this.fx("fx_klaxon", { dest, gain: 0.25 })) return;
     const o = ctx.createOscillator();
     o.type = "sawtooth";
     o.frequency.value = 220;
@@ -1230,7 +1368,9 @@ class AudioManager {
 
   public playLowOxygenWarning() {
     if (!this.ctx) return;
-    
+    // The suit's recorded warning beep
+    if (this.fx("fx_beep", { dest: this.helmetOut, gain: 0.19 })) return;
+
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     
@@ -1332,6 +1472,17 @@ class AudioManager {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const out = this.spot(pos, 22);
+    // Recorded: a body's weight hitting the ground, slowed to something far
+    // heavier; the ground rumbling; grit thrown up; crystal breaking
+    if (this.fx("fx_thud", { dest: out, gain: 0.8 * size, rate: 0.6 * this.vary(0.05) })) {
+      this.fx("fx_rumble", { dest: out, gain: 0.35 * size, rate: 1.1, dur: 0.9 });
+      this.fx("fx_stones", { dest: out, gain: 0.35 * size, rate: 0.85, t: t + 0.05 });
+      this.fx("fx_stones", { dest: out, gain: 0.25 * size, rate: 1.1, t: t + 0.3 });
+      if (this.score?.has("glass")) this.score.play({ inst: "glass", midi: null, t: t + 0.02, vel: 0.7 }, { dest: out, rate: 0.85, gain: 0.3 * size });
+      // The weight under it, felt more than heard
+      this.drop(out, t, 70, 32, 0.45, 0.3 * size);
+      return;
+    }
     this.noise(out, t, 0.05, "lowpass", 2000, 0.7, 0.4 * size);
     this.drop(out, t, 70, 32, 0.45, 0.5 * size);
     this.noise(out, t + 0.01, 0.32, "lowpass", 400, 0.8, 0.3 * size);
@@ -1413,6 +1564,8 @@ class AudioManager {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     const out = this.spot(pos, 22);
+    // Recorded: ice cracking
+    if (this.fx("fx_crack", { dest: out, gain: 0.65, rate: 1.15 * this.vary(0.05) })) return;
     this.noise(out, t, 0.04, "highpass", 2500, 0.7, 0.28, 0.001);
     this.drop(out, t, 2400, 1900, 0.09, 0.05, "triangle");
   }
@@ -1471,6 +1624,14 @@ class AudioManager {
     const t = this.ctx.currentTime;
     const k = Math.min(1.4, 0.7 + amount / 25);
     const out = this.spot(from, 1e6); // the source's side, at full level
+    // Recorded: a blow to the body, the visor ticking, air hissing out
+    if (this.fx("fx_hit", { dest: this.helmetOut, gain: 0.45 * k, rate: 0.85 * this.vary(0.06) })) {
+      this.fx("fx_glass_tink", { dest: out, gain: 0.1 * k, rate: 1.5 });
+      this.fx("fx_air_hiss", { dest: this.helmetOut, gain: 0.07 * k, t: t + 0.03, dur: 0.5 });
+      this.drop(this.helmetOut, t, 110, 55, 0.22, 0.14 * k);
+      this.playDamageAlarm();
+      return;
+    }
     this.drop(this.helmetOut, t, 110, 55, 0.22, 0.28 * k);
     this.noise(out, t, 0.05, "bandpass", 3400, 12, 0.12 * k, 0.001);
     this.noise(this.helmetOut, t + 0.03, 0.6, "bandpass", 5200, 1.2, 0.035 * k, 0.04);
@@ -1479,20 +1640,14 @@ class AudioManager {
 
   // The drain: air pulled out through the suit, as loud as it is fast
   private leakGain: GainNode | null = null;
+  private leakAm: GainNode | null = null;
+  private leakSrc: AudioScheduledSourceNode | null = null;
+  private leakRecorded = false;
   private leakLevel = -1;
   public drainLeak(level: number) {
     if (!this.ctx) return;
     if (!this.leakGain) {
       if (level <= 0) return;
-      const buffer = this.getNoiseBuffer();
-      if (!buffer) return;
-      const src = this.ctx.createBufferSource();
-      src.buffer = buffer;
-      src.loop = true;
-      const bp = this.ctx.createBiquadFilter();
-      bp.type = "bandpass";
-      bp.frequency.value = 1800;
-      bp.Q.value = 1.5;
       const gulp = this.ctx.createOscillator();
       gulp.frequency.value = 6;
       const gulpDepth = this.ctx.createGain();
@@ -1503,12 +1658,33 @@ class AudioManager {
       gulpDepth.connect(am.gain);
       this.leakGain = this.ctx.createGain();
       this.leakGain.gain.value = 0;
-      src.connect(bp);
-      bp.connect(am);
       am.connect(this.leakGain);
       this.leakGain.connect(this.helmetOut);
-      src.start();
       gulp.start();
+      this.leakAm = am;
+    }
+    // A recorded gas leak (looped) once loaded; band-passed noise until then
+    if (!this.leakRecorded && this.leakAm) {
+      const l = this.loopFx("fx_leak", this.leakAm, 1.1);
+      if (l) {
+        this.leakRecorded = true;
+        this.leakSrc?.stop();
+        this.leakSrc = l.src;
+      } else if (!this.leakSrc) {
+        const buffer = this.getNoiseBuffer();
+        if (!buffer) return;
+        const src = this.ctx.createBufferSource();
+        src.buffer = buffer;
+        src.loop = true;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 1800;
+        bp.Q.value = 1.5;
+        src.connect(bp);
+        bp.connect(this.leakAm);
+        src.start();
+        this.leakSrc = src;
+      }
     }
     const v = Math.min(1, Math.max(0, level));
     if (Math.abs(v - this.leakLevel) < 0.02) return;
@@ -1801,6 +1977,11 @@ class AudioManager {
   /** Airy upward whoosh on takeoff. */
   public playJump() {
     if (!this.ctx) return;
+    // Recorded: the suit's fabric moving and a boot pushing off
+    if (this.fx("fx_cloth", { gain: 0.14, rate: this.vary(0.08) })) {
+      this.recordedStep(0.5, 0);
+      return;
+    }
     const buffer = this.getNoiseBuffer();
     if (!buffer) return;
     const t = this.ctx.currentTime;
@@ -1828,9 +2009,15 @@ class AudioManager {
   /** A roll: a low cloth-and-suit swish sweeping down, a soft shoulder thump. */
   public playDodge() {
     if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    // Recorded: a body cutting the air, the suit's fabric, a shoulder meeting the ground
+    if (this.fx("fx_whoosh", { gain: 0.14, rate: 0.72 * this.vary(0.06) })) {
+      this.fx("fx_cloth", { gain: 0.16, rate: 0.9 });
+      this.fx("fx_thud", { gain: 0.12, rate: 1.35, t: t + 0.16 });
+      return;
+    }
     const buffer = this.getNoiseBuffer();
     if (!buffer) return;
-    const t = this.ctx.currentTime;
     const src = this.ctx.createBufferSource();
     src.buffer = buffer;
     const filter = this.ctx.createBiquadFilter();
@@ -1866,6 +2053,9 @@ class AudioManager {
   private breathEffort = 0; // 0 calm .. 1 winded, smoothed
   private breathClock = 0; // seconds into the current breath
   private breathLength = 4.2;
+  /** When the next recorded breath is due (audio clock): breaths follow each other whole. */
+  private breathAt = 0;
+  private breathBus: BiquadFilterNode | null = null;
 
   /**
    * Per frame while playing: the breath follows effort (it climbs fast and
@@ -1876,15 +2066,53 @@ class AudioManager {
     if (!this.ctx) return;
     const rate = effort > this.breathEffort ? 1.6 : 0.12;
     this.breathEffort += (effort - this.breathEffort) * Math.min(1, rate * delta);
+    const low = o2 < 0.25 ? (0.25 - Math.max(0, o2)) / 0.25 : 0;
+    const e = Math.max(this.breathEffort, low * 0.85);
+    // Recorded breaths, each whole, one after another on the audio clock
+    const now = this.ctx.currentTime;
+    if (now >= this.breathAt - 0.05 && this.recordedBreath(e, low, Math.max(now, this.breathAt))) return;
+    if (this.score?.has("fx_breath_calm")) return; // the next one is not due yet
     this.breathClock += delta;
     if (this.breathClock < this.breathLength) return;
     this.breathClock = 0;
-    const low = o2 < 0.25 ? (0.25 - Math.max(0, o2)) / 0.25 : 0;
-    const e = Math.max(this.breathEffort, low * 0.85);
     this.breathLength = 4.4 - 2.7 * e + (Math.random() - 0.5) * (0.25 + low * 0.9);
     const len = this.breathLength;
     this.playBreath(len * 0.38, true, e, 0);
     this.playBreath(len * 0.46, false, e, len * 0.4);
+  }
+
+  /**
+   * One recorded breath, in and out, at `t`. Which recordings follow how
+   * hard the body is working: slow breaths through a mask at rest, heavier
+   * ones on the move, the gasps of a sprint, and on a failing tank short
+   * panting. The breath's own length sets when the next is due (sped or
+   * slowed a little toward the pace the effort asks for: 4.4 s at rest,
+   * 1.7 s flat out). Muffled a touch by the helmet. False until loaded.
+   */
+  private recordedBreath(e: number, low: number, t: number): boolean {
+    const s = this.score;
+    if (!this.ctx || !s?.has("fx_breath_calm")) return false;
+    const pace = 4.4 - 2.7 * e;
+    const [kind, natural, gain] =
+      low > 0.45 && s.has("fx_breath_pant")
+        ? (["fx_breath_pant", 0.95, 0.09] as const)
+        : pace > 3.4 || !s.has("fx_breath_mid")
+          ? (["fx_breath_calm", 5.6, 0.055] as const)
+          : pace > 2.15 || !s.has("fx_breath_hard")
+            ? (["fx_breath_mid", 2.35, 0.09] as const)
+            : (["fx_breath_hard", 1.5, 0.11] as const);
+    const rate = Math.min(1.1, Math.max(0.92, natural / pace)) * this.vary(0.02);
+    if (!this.breathBus) {
+      this.breathBus = this.ctx.createBiquadFilter();
+      this.breathBus.type = "lowpass";
+      this.breathBus.frequency.value = 4200;
+      this.breathBus.connect(this.helmetOut);
+    }
+    const len = this.fxLen(kind, { dest: this.breathBus, gain, rate, t });
+    if (len <= 0) return false;
+    // At rest a pause between breaths, now and then; none when winded
+    this.breathAt = t + len + (pace > 3.4 ? Math.random() * 0.6 : 0);
+    return true;
   }
 
   private playBreath(duration: number, inhale: boolean, effort: number, delay: number) {
@@ -1921,6 +2149,14 @@ class AudioManager {
   public playMantle(height: number) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
+    // Recorded: fabric and grit under the gloves, and a hard breath out
+    // (the next breath waits for it)
+    if (this.fx("fx_cloth", { gain: 0.16, rate: 0.85 })) {
+      this.fx("fx_stones", { gain: 0.18, rate: 0.8, t: t + 0.05 });
+      const out = this.fxLen("fx_breath_out", { dest: this.breathBus ?? this.helmetOut, gain: 0.1 + 0.04 * Math.min(1, height / 2), t: t + 0.05 });
+      if (out > 0) this.breathAt = Math.max(this.breathAt, t + 0.05 + out + 0.2);
+      return;
+    }
     const noise = this.getNoiseBuffer();
     if (noise) {
       const src = this.ctx.createBufferSource();
@@ -1947,6 +2183,8 @@ class AudioManager {
   /** Loose cargo knocked about: a hollow metal clank, louder the harder. */
   public playClank(intensity: number) {
     if (!this.ctx || intensity < 0.04) return;
+    // Recorded: metal knocked about
+    if (this.fx("fx_clank", { gain: 0.4 * intensity, rate: this.vary(0.08) })) return;
     const t = this.ctx.currentTime;
     const buffer = this.getNoiseBuffer();
     if (buffer) {
@@ -1981,6 +2219,8 @@ class AudioManager {
   /** Something passed right through where you were: a thin falling whistle. */
   public playEvade() {
     if (!this.ctx) return;
+    // Recorded: something cutting the air past you
+    if (this.fx("fx_whoosh", { gain: 0.16, rate: 1.3 * this.vary(0.06) })) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -2013,6 +2253,12 @@ class AudioManager {
     if (!this.ctx) return;
     const ctx = this.ctx;
     const t = ctx.currentTime;
+    // Recorded: a radio's squelch and its chirp; or a deck switching on, then the tape's hiss
+    if (radio ? this.fx("fx_squelch", { dest: this.helmetOut, gain: 0.3 }) : this.fx("fx_deck", { dest: this.helmetOut, gain: 0.3 })) {
+      if (radio) this.fx("fx_roger", { dest: this.helmetOut, gain: 0.06, t: t + 0.06 });
+      else this.noise(this.helmetOut, t + 0.03, 0.35, "highpass", 4500, 0.7, 0.025, 0.02);
+      return;
+    }
     const buffer = this.getNoiseBuffer();
     if (buffer) {
       const n = ctx.createBufferSource();
@@ -2165,6 +2411,18 @@ class AudioManager {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     if (on && !this.windGain) {
+      // Recorded: a storm's wind, looped, fading in
+      const g = this.ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.055, t + 8);
+      g.connect(this.out);
+      const l = this.loopFx("fx_storm", g, 0.64);
+      if (l) {
+        this.windGain = g;
+        this.windSrcs = [l.src];
+        return;
+      }
+      g.disconnect();
       const len = Math.floor(this.ctx.sampleRate * 3);
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const data = buf.getChannelData(0);
@@ -2196,9 +2454,12 @@ class AudioManager {
       this.windGain.connect(this.out);
       src.start();
       lfo.start();
+      this.windSrcs = [src, lfo];
     } else if (!on && this.windGain) {
       this.windGain.gain.exponentialRampToValueAtTime(0.0001, t + 3);
-      this.windGain = null; // source keeps running silent; next run recreates
+      for (const s of this.windSrcs) s.stop(t + 3.2);
+      this.windSrcs = [];
+      this.windGain = null; // the next storm recreates it
     }
   }
 
@@ -2209,6 +2470,11 @@ class AudioManager {
     const t = this.ctx.currentTime;
     if (t - this.lastAlarm < 0.5) return;
     this.lastAlarm = t;
+    // The suit's recorded beep, low and clipped short, twice
+    if (this.score?.has("fx_beep")) {
+      for (const o of [0, 0.13]) this.fx("fx_beep", { dest: this.helmetOut, gain: 0.17, rate: 0.62, t: t + o, dur: 0.1, ramp: [1, 0.6] });
+      return;
+    }
     [0, 0.13].forEach((offset) => {
       const osc = this.ctx!.createOscillator();
       const gain = this.ctx!.createGain();
@@ -2256,6 +2522,11 @@ class AudioManager {
   /** The pulse: a low thump that drops away. */
   public playPulse() {
     if (!this.ctx) return;
+    // Recorded: an EMP going off, and its push
+    if (this.fx("fx_emp", { gain: 0.45 })) {
+      this.fx("fx_thud", { gain: 0.25, rate: 0.75 });
+      return;
+    }
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -2274,6 +2545,8 @@ class AudioManager {
   public playStalkerClick(pos?: { x: number; y: number; z: number }) {
     if (!this.ctx) return;
     const dest = pos ? this.spot(pos, 18) : this.out;
+    // Recorded: an insect's dry clicking
+    if (this.fx("fx_clicks", { dest, gain: 0.6, rate: this.vary(0.08) })) return;
     const t0 = this.ctx.currentTime;
     for (let i = 0; i < 3; i++) {
       const t = t0 + i * 0.13;
@@ -2296,6 +2569,11 @@ class AudioManager {
     if (!this.ctx) return;
     const dest = pos ? this.spot(pos, 18) : this.out;
     const t = this.ctx.currentTime;
+    // Recorded: the earth rumbling, and grit shaken loose as it nears the surface
+    if (this.fx("fx_rumble", { dest, gain: 0.4, rate: this.vary(0.05), dur: 1.0 })) {
+      this.fx("fx_stones", { dest, gain: 0.2, rate: 0.7, t: t + 0.5 });
+      return;
+    }
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
     osc.type = "sawtooth";
@@ -2341,6 +2619,8 @@ class AudioManager {
   /** The tether firing: a fast rising zip. */
   public playTether() {
     if (!this.ctx) return;
+    // Recorded: a grapple line shooting out
+    if (this.fx("fx_grapple", { gain: 0.45, rate: this.vary(0.05) })) return;
     const t = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -2353,6 +2633,11 @@ class AudioManager {
     gain.connect(this.out);
     osc.start(t);
     osc.stop(t + 0.27);
+  }
+
+  /** The tether caught something and hauls it in: the line reeling back. */
+  public playTetherReel() {
+    this.fx("fx_reel", { gain: 0.4, rate: 1.15 });
   }
 
   /** One cutter shot; `heat` (0–1) pitches the zap up as the barrel gets hot. */
@@ -2472,12 +2757,20 @@ class AudioManager {
   private chargeOsc: OscillatorNode | null = null;
   private chargeGain: GainNode | null = null;
   private chargeFull = false;
+  /** Recorded: the build-up, then a held electrical hum at the top. */
+  private chargeRec: { src: AudioBufferSourceNode; gain: GainNode }[] = [];
 
   /** Called every tick with the charge (0 when not charging). */
   public chargeHum(level: number) {
     if (!this.ctx) return;
     const t = this.ctx.currentTime;
     if (level <= 0) {
+      for (const r of this.chargeRec) {
+        r.gain.gain.cancelScheduledValues(t);
+        r.gain.gain.setTargetAtTime(0.0001, t, 0.02);
+        r.src.stop(t + 0.12);
+      }
+      this.chargeRec = [];
       if (this.chargeOsc && this.chargeGain) {
         this.chargeGain.gain.cancelScheduledValues(t);
         this.chargeGain.gain.setTargetAtTime(0.0001, t, 0.02);
@@ -2488,7 +2781,22 @@ class AudioManager {
       this.chargeFull = false;
       return;
     }
-    if (!this.chargeOsc) {
+    if (!this.chargeOsc && !this.chargeRec.length) {
+      // Recorded: a charge building (its rise fitted to the charge time)
+      const l = this.score?.loopable("fx_charge_up");
+      if (l) {
+        const src = this.ctx.createBufferSource();
+        src.buffer = l.buf;
+        src.playbackRate.value = 1.2;
+        const g = this.ctx.createGain();
+        g.gain.value = 0.24;
+        src.connect(g);
+        g.connect(this.out);
+        src.start(t, l.start);
+        this.chargeRec.push({ src, gain: g });
+      }
+    }
+    if (!this.chargeOsc && !this.chargeRec.length) {
       this.chargeOsc = this.ctx.createOscillator();
       this.chargeOsc.type = "triangle";
       this.chargeOsc.frequency.value = 260;
@@ -2498,8 +2806,20 @@ class AudioManager {
       this.chargeGain.connect(this.out);
       this.chargeOsc.start(t);
     }
-    this.chargeOsc.frequency.setTargetAtTime(260 + 900 * level * level, t, 0.03);
-    this.chargeGain!.gain.setTargetAtTime(0.012 + 0.03 * level, t, 0.04);
+    if (this.chargeOsc) {
+      this.chargeOsc.frequency.setTargetAtTime(260 + 900 * level * level, t, 0.03);
+      this.chargeGain!.gain.setTargetAtTime(0.012 + 0.03 * level, t, 0.04);
+    }
+    if (level >= 1 && !this.chargeFull && this.chargeRec.length) {
+      // Full: a hand chime (release now), and the cell humming while it is held
+      this.chargeFull = true;
+      this.score?.play({ inst: "chimes", midi: 84, t, vel: 0.7 }, { dest: this.out, gain: 0.3 });
+      const hold = this.loopFx("fx_hum", this.out, 0, 2.2);
+      if (hold) {
+        hold.gain.gain.setTargetAtTime(0.05, t, 0.15);
+        this.chargeRec.push(hold);
+      }
+    }
     if (level >= 1 && !this.chargeFull) {
       this.chargeFull = true; // a ping: release now
       const o = this.ctx.createOscillator();
@@ -2548,6 +2868,7 @@ class AudioManager {
 
   private inhaleGain: GainNode | null = null;
   private inhaleSrc: AudioBufferSourceNode | null = null;
+  private inhaleRec: { src: AudioBufferSourceNode; gain: GainNode } | null = null;
 
   /**
    * The Warden breathing in: air rushing toward it, rising through the
@@ -2570,9 +2891,29 @@ class AudioManager {
     bp.frequency.exponentialRampToValueAtTime(1300, t + tell);
     bp.frequency.linearRampToValueAtTime(800, t + tell + hold);
     const g = ctx.createGain();
+    // Recorded: a monster's breath run backwards (air drawn in), timed to
+    // end as the pull starts; the rush of air stays under it, lower
+    const l = this.score?.loopable("fx_monster_inhale");
+    let peak = 0.32;
+    if (l) {
+      const len = l.end - l.start;
+      const r = Math.min(1.3, Math.max(0.75, len / tell));
+      const rs = ctx.createBufferSource();
+      rs.buffer = l.buf;
+      rs.playbackRate.value = r;
+      const rg = ctx.createGain();
+      rg.gain.value = 0.45;
+      rs.connect(rg);
+      rg.connect(this.spot(pos, 30));
+      const skip = Math.max(0, len - tell * r);
+      rs.start(t + Math.max(0, tell - len / r), l.start + skip);
+      rs.stop(t + tell + 0.05);
+      this.inhaleRec = { src: rs, gain: rg };
+      peak = 0.18;
+    }
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.32, t + tell);
-    g.gain.setValueAtTime(0.32, t + tell + hold - 0.3);
+    g.gain.exponentialRampToValueAtTime(peak, t + tell);
+    g.gain.setValueAtTime(peak, t + tell + hold - 0.3);
     g.gain.exponentialRampToValueAtTime(0.0001, t + tell + hold);
     src.connect(bp);
     bp.connect(g);
@@ -2585,6 +2926,17 @@ class AudioManager {
 
   /** Cut the inhale short (it choked, or the fight ended). */
   public stopInhale() {
+    if (this.ctx && this.inhaleRec) {
+      const t = this.ctx.currentTime;
+      this.inhaleRec.gain.gain.cancelScheduledValues(t);
+      this.inhaleRec.gain.gain.setTargetAtTime(0.0001, t, 0.04);
+      try {
+        this.inhaleRec.src.stop(t + 0.25);
+      } catch {
+        /* already stopped */
+      }
+      this.inhaleRec = null;
+    }
     if (!this.ctx || !this.inhaleGain || !this.inhaleSrc) return;
     const t = this.ctx.currentTime;
     this.inhaleGain.gain.cancelScheduledValues(t);
@@ -2604,6 +2956,11 @@ class AudioManager {
     const ctx = this.ctx;
     const t = ctx.currentTime;
     const dest = pos ? this.spot(pos, 20) : this.out;
+    // Recorded: ice cracking, and glass breaking up after it
+    if (this.fx("fx_crack", { dest, gain: 0.55 })) {
+      if (this.score?.has("glass")) this.score.play({ inst: "glass", midi: null, t: t + 0.03, vel: 0.7 }, { dest, rate: 1.3, gain: 0.3 });
+      return;
+    }
     const buffer = this.getNoiseBuffer();
     if (buffer) {
       const n = ctx.createBufferSource();

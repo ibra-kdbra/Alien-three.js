@@ -162,6 +162,7 @@ function fire(origin: THREE.Vector3, dir: THREE.Vector3): "creature" | "anchor" 
     if (!damageCreature(creature, YANK_DAMAGE)) stunCreature(creature, YANK_STUN, me, 0);
     if (c.state !== "dying") state = { mode: "yank", entity: creature, t: 0, from, to };
     stats.yanks++;
+    audioManager.playTetherReel();
     lineEnd.copy(coreOf(creature, _core));
     lineFade = 1;
     events.emit("tool:used", "tether");

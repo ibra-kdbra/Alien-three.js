@@ -116,12 +116,13 @@ export class ScorePlayer {
   /**
    * Where a file is decoded. Decoded audio is memory (four bytes a sample),
    * so each is kept at the rate it needs rather than the device's: the low
-   * instruments and the wind at 24 kHz (nothing they play is above 12),
-   * everything else at 32 kHz (the files stop at 16). About 70 MB, not 120.
+   * instruments, the wind, rumbles and breath at 24 kHz (nothing they play
+   * is above 12; the breath is heard through a helmet),
+   * everything else at 32 kHz (the files stop at 16). About 97 MB, not 170.
    */
   private decoder(url: string): BaseAudioContext {
     const name = url.replace(/^.*\//, "");
-    const low = /^(bass_|cello_|tuba_|tbn_sus|timp_|bdrum|gong|fx_wind)/.test(name);
+    const low = /^(bass_|cello_|tuba_|tbn_sus|timp_|bdrum|gong|fx_(wind|breath|heart|hum|pit|rumble|storm|creak|grind|thud|monster))/.test(name);
     const rate = low ? 24000 : 32000;
     let d = this.decoders.get(rate);
     if (!d) {
@@ -177,10 +178,10 @@ export class ScorePlayer {
     return cands[n % cands.length];
   }
 
-  /** Play one note of the score. */
-  play(ev: NoteEvent, opts: PlayOptions = {}): void {
+  /** Play one note of the score; how long it sounds (seconds from its start), 0 if it was left out. */
+  play(ev: NoteEvent, opts: PlayOptions = {}): number {
     const zone = this.pick(ev.inst, ev.midi, ev.vel);
-    if (!zone) return;
+    if (!zone) return 0;
     const l = this.loaded.get(zone.url)!;
     const ctx = this.ctx;
     const src = ctx.createBufferSource();
@@ -199,7 +200,7 @@ export class ScorePlayer {
       offset += (now - t) * rate;
       t = now;
     }
-    if (offset >= l.buf.duration) return;
+    if (offset >= l.buf.duration) return 0;
     if (ev.ramp && ev.dur) {
       g.gain.setValueAtTime(level * ev.ramp[0], t);
       g.gain.linearRampToValueAtTime(level * ev.ramp[1], t + ev.dur);
@@ -217,6 +218,7 @@ export class ScorePlayer {
     src.start(t, offset);
     const ends = ev.dur ? t + ev.dur + (ev.ramp ? 0.05 : 0.4) : t + (l.buf.duration - offset) / rate;
     src.stop(ends);
+    return ends - t;
   }
 }
 

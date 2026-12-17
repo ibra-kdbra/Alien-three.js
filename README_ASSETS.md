@@ -48,10 +48,11 @@ SwiftShader CI boot path simple).
 ## Audio: the music and the effects
 
 Every sound the game plays from a file is a recording or a designed sound
-made by a person, under CC0 1.0 (public domain); nothing is generated.
-Where a file has not loaded yet, the game falls back to its old
-synthesised sound, so it is never silent. Credit is not required by CC0,
-and is given here gladly.
+made by a person, under CC0 1.0 (public domain) or, for two recordings,
+Creative Commons Attribution (credited below, as that licence requires);
+nothing is generated. Where a file has not loaded yet, the game falls back
+to its old synthesised sound, so it is never silent. Credit is not
+required by CC0, and is given here gladly.
 
 ### The music: `audio/score/` (267 notes, 3.4 MB)
 
@@ -69,9 +70,9 @@ and is given here gladly.
   <https://github.com/sgossner/VCSL>. The hand chimes (the Heart's
   doubling, the Signal in the pits, the O₂ pickups and beacons).
 
-### The effects: `audio/sfx/` (84 sounds, 0.55 MB)
+### The effects: `audio/sfx/` (220 sounds, 2.0 MB)
 
-All from OpenGameArt, CC0 1.0:
+From OpenGameArt, CC0 1.0:
 
 | Sounds | Source |
 |---|---|
@@ -86,6 +87,62 @@ All from OpenGameArt, CC0 1.0:
 | The scanner's sonar ping | Spiceman, [Sonar Ping](https://opengameart.org/content/sonar-ping) |
 | The wind on the plain | Luke.RUSTLTD, [Wind](https://opengameart.org/content/wind1) (field recordings) |
 | The storm siren | VSCO 2 CE (above) |
+| A recorded log starting: a deck's switch | Kenney, [Interface Sounds](https://opengameart.org/content/interface-sounds) |
+
+From [freesound.org](https://freesound.org) (each sound's page gives its
+licence; the game uses the site's MP3 previews, cut and levelled):
+
+| Used for | Recording | Licence | Source |
+|---|---|---|---|
+| A blow to the suit | "body_hit.wav" by insanity54 | CC0 1.0 | <https://freesound.org/s/276600/> |
+| A blow to the suit | "Punches/hits" by Wigglesworth | CC0 1.0 | <https://freesound.org/s/853588/> |
+| A burrower moving below; a guardian's slam; the Heart drawing breath | "Earth-01.wav" by Halion | CC0 1.0 | <https://freesound.org/s/17785/> |
+| A dodge roll; something passing close | "Swinging staff whoosh (strong) 04.wav" by Nightflame | CC0 1.0 | <https://freesound.org/s/422513/> |
+| A dodge roll; something passing close | "Whoosh Triple" by velcronator | CC0 1.0 | <https://freesound.org/s/733891/> |
+| A radio call breaking squelch | "End radio transmission" by ReadeOnly | CC0 1.0 | <https://freesound.org/s/47646/> |
+| A radio call breaking squelch | "Radio Buzz / Squelch 1" by magnuswaker | CC0 1.0 | <https://freesound.org/s/522164/> |
+| A radio call breaking squelch | "Walkie-talkie end of transmission" by LukaCafuka | CC0 1.0 | <https://freesound.org/s/760245/> |
+| A radio call's chirp | "Walkie Talkie - Roger Beep" by bruce965 | CC0 1.0 | <https://freesound.org/s/321906/> |
+| A relay's klaxon | "jsyd_klaxon2.wav" by jbum | CC0 1.0 | <https://freesound.org/s/32089/> |
+| A toxic vent's steam (looped) | "G39-24-Steam Hiss.wav" by craigsmith | CC0 1.0 | <https://freesound.org/s/438641/> |
+| Air hissing out of the suit when hit | "Air Hiss" by Jofae | CC0 1.0 | <https://freesound.org/s/367125/> |
+| Air hissing out of the suit when hit | "Hissing Sound.wav" by Yin_Yang_Jake007 | CC0 1.0 | <https://freesound.org/s/406089/> |
+| Air hissing out of the suit when hit | "short-gas-leak.wav" by Astounded | CC0 1.0 | <https://freesound.org/s/477846/> |
+| Breathing after a sprint; the breath out hauling up a ledge | "Heavy Breathing Loop - Male Running & Sprinting Sound Effect" by TommasoMotteran | **CC BY** | <https://freesound.org/s/883071/> |
+| Breathing at rest (through a mask) | "Mask breathing 1" by Diramus | CC0 1.0 | <https://freesound.org/s/426297/> |
+| Breathing at rest (through a mask) | "gas_mask_raw.wav" by xTokioBeatlex | CC0 1.0 | <https://freesound.org/s/571004/> |
+| Breathing on the move | "Young male’s heavy breathing" by ThabzMalik | CC0 1.0 | <https://freesound.org/s/767046/> |
+| Breathing on the move | "Heavy breathing" by randbsoundbites | CC0 1.0 | <https://freesound.org/s/844287/> |
+| Down in a pit: the rock's rumble (looped) | "earth rumble.wav" by Reitanna | CC0 1.0 | <https://freesound.org/s/217657/> |
+| Loose cargo knocked about | "metal clanging sound" by lilmochabean24 | CC0 1.0 | <https://freesound.org/s/798077/> |
+| Loose cargo knocked about | "Basic Metal Clang Free" by AardsReal | CC0 1.0 | <https://freesound.org/s/842171/> |
+| Panting when the air runs low | "Gas mask breathing" by JoMungus | CC0 1.0 | <https://freesound.org/s/718626/> |
+| Rock creaking in a pit (an octave down) | "Creaking Wood 7.wav" by Greg_Surr | CC0 1.0 | <https://freesound.org/s/590159/> |
+| Rock grinding in a pit | "Stone Slab Door Grinding - Heavy Rock Scrape (Mono)" by NahuelMartinez | CC0 1.0 | <https://freesound.org/s/844329/> |
+| Station machinery (looped); the charged cutter's held hum | "hum electric transformer in large room2.flac" by kyles | CC0 1.0 | <https://freesound.org/s/453445/> |
+| The Warden breathing in (the breath reversed) | "MONSTER BREATH 1.wav" by mucky_pete7 | CC0 1.0 | <https://freesound.org/s/574208/> |
+| The cutter charging | "Laser Charge Up" by magnuswaker | CC0 1.0 | <https://freesound.org/s/588242/> |
+| The cutter charging | "Laser Charge Up (Stronger)" by magnuswaker | CC0 1.0 | <https://freesound.org/s/592573/> |
+| The heartbeat on a low tank | "Heartbeat 97 BPM" by Cloud-10 | CC0 1.0 | <https://freesound.org/s/688735/> |
+| The heartbeat on a low tank | "Slow Heartbeat - Deep Steady Pulse" by gionui | CC0 1.0 | <https://freesound.org/s/877805/> |
+| The pulse | "EMP Blast" by Qvantor | CC0 1.0 | <https://freesound.org/s/881278/> |
+| The slam's spot locking; a spitter's throat cracking | "Ice Hit 8.wav" by ecfike | CC0 1.0 | <https://freesound.org/s/177225/> |
+| The slam's spot locking; a spitter's throat cracking | "Ice Crack 1" by j_p_higgins | CC0 1.0 | <https://freesound.org/s/262635/> |
+| The stalker's clicking | "insectoid monster clicking" by LucasDuff | CC0 1.0 | <https://freesound.org/s/467700/> |
+| The storm (Chapter 2) and the Heart's wind (Chapter 4), looped | "Storm wind.wav" by juskiddink | **CC BY** | <https://freesound.org/s/136287/> |
+| The suit leaking while a creature drains it (looped) | "FOL-gas-leak-02.wav" by henrikcederblad | CC0 1.0 | <https://freesound.org/s/615667/> |
+| The suit's fabric: jumping, rolling, climbing | "Cloth Rustle 3.wav" by zazz.sound.design | CC0 1.0 | <https://freesound.org/s/435289/> |
+| The suit's fabric: jumping, rolling, climbing | "Cloth Rustle 2.wav" by zazz.sound.design | CC0 1.0 | <https://freesound.org/s/435290/> |
+| The suit's warning beep (low O₂; two short low beeps when hit) | "Warning Beep" by Qvantor | CC0 1.0 | <https://freesound.org/s/882941/> |
+| The tether shooting out | "grappling hook" by 16bitstudios | CC0 1.0 | <https://freesound.org/s/541975/> |
+| The tether shooting out and reeling a creature in | "Grappling hook/gun extending & retracting" by randbsoundbites | CC0 1.0 | <https://freesound.org/s/792318/> |
+| The weight of a guardian's slam (slowed); a dodge roll's shoulder; the pulse's push | "thud impact wrestling ring heavy wrestler fall on mat +breath exhale.flac" by kyles | CC0 1.0 | <https://freesound.org/s/454221/> |
+
+The two Creative Commons Attribution recordings: "Storm wind.wav" by
+juskiddink (<https://freesound.org/s/136287/>) and "Heavy Breathing Loop -
+Male Running & Sprinting Sound Effect" by TommasoMotteran
+(<https://freesound.org/s/883071/>); both are cut, levelled and looped for
+the game (changes made).
 
 Processing (all in `tools/build-score-samples.py`, which also writes the
 manifest `src/audio/ScoreSamples.ts`):
@@ -99,17 +156,29 @@ manifest `src/audio/ScoreSamples.ts`):
   is cut to what the game uses with a cosine fade, and each instrument or
   effect is levelled as a group (its loudest file at -1 dBFS), so the
   balance between its notes and takes stays as recorded.
-- Loops (the wind, the thruster) are cut with their tail crossfaded into
-  their head, equal power, so they loop without a seam.
-- Mono MP3 (LAME VBR q5; q7 for the soft pads and the wind), 44.1 kHz.
-- Every sound is cut to what the game holds it for (about ten minutes of
-  audio in all), because decoded audio is memory.
+- Loops (the wind, the thruster, the vent, the leak, the machinery, the
+  pit, the storm) are cut with their tail crossfaded into their head, equal
+  power, so they loop without a seam.
+- Breathing: each clip is one whole breath, in and then out, cut in the
+  quiet between breaths, so any clip can follow any other; the room tone
+  between breaths is taken down with a gentle expander, and each clip is
+  levelled by its loudness (not its peak), so breaths from different
+  people sit together. The game picks the recording by how hard the body
+  is working and plays them back to back.
+- Takes from different recordings (hits, cracks, clanks, the heartbeat)
+  are levelled by loudness too; the Warden's inhale is a monster's breath
+  reversed.
+- Mono MP3 (LAME VBR q5; q6–q7 for the soft pads, the loops and the
+  breathing), 44.1 kHz, or 22.05 kHz for sounds with nothing high in them
+  (rumbles, the hum, the storm, breathing inside a helmet).
+- Every sound is cut to what the game holds it for (about fifteen minutes
+  of audio in all), because decoded audio is memory.
 - At runtime `ScorePlayer` decodes each file at the rate it needs (24 kHz
-  for the low instruments and the wind, 32 kHz for the rest: about 70 MB
-  decoded, not the 120 MB the device's 48 kHz would take). It skips any
+  for the low instruments, the wind, rumbles and breathing, 32 kHz for the
+  rest: about 97 MB decoded, not the 170 MB the device's 48 kHz would take). It skips any
   codec padding at the start (and, for loops, the end), stretches a note
   at most three semitones from its recording, and rotates the round-robin
   takes.
 
-Reproduce: `python3 tools/build-score-samples.py --vsco <VSCO-2-CE> --vcsl <VCSL> --oga <packs folder> --fetch`
+Reproduce: `python3 tools/build-score-samples.py --vsco <VSCO-2-CE> --vcsl <VCSL> --oga <packs folder> --fs <freesound folder> --fetch`
 (needs ffmpeg with libmp3lame, numpy, and py7zr for the .7z packs).
