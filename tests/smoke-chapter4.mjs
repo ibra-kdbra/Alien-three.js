@@ -148,6 +148,11 @@ await ev(() => window.__astra.choose("broadcast"));
 await untilSim(onObjective, "broadcast branch", 6, "broadcast-hold");
 await untilSim(async () => window.__astra.getMission().stormActive, "the planet wakes", 6);
 log("BROADCAST: the planet wakes");
+// What she said in the Scar: it grows another, out of the vent (skip
+// ahead on the hold's clock to just past the point it rises)
+await ev(() => window.__astra.setEvacRemaining(45));
+await untilSim(async () => !!window.__astra.warden(), "the Heart grows another Warden", 6);
+log("a second Warden rises from the vent");
 await ev(() => window.__astra.setEvacRemaining(1));
 await waitFor(page, () => window.__astra.getPlayerState().phase === "won", "broadcast won", 120000).catch(async (e) => {
   const st = await ev(() => {
@@ -168,6 +173,8 @@ await waitFor(page, () => !document.getElementById("btn-replay").disabled, "debr
   if (d.title !== "SIGNAL HOME" || !d.tx.includes("Commander last") || !d.next) throw new Error(`broadcast debrief: ${JSON.stringify(d)}`);
   const rec = (await ev(() => window.__astra.getSave())).chapters["the-breathing-heart"];
   if (!rec?.endings?.includes("broadcast")) throw new Error("broadcast ending not recorded");
+  const w = await ev(() => window.__astra.warden());
+  if (w && w.state !== "dying") throw new Error("the hold ended with the Warden still standing");
 }
 await shot("c4-broadcast");
 log("WON — SIGNAL HOME (Vasquez logs the crew: commander last)");
@@ -196,6 +203,8 @@ await goTo("uplink");
 await untilSim(onObjective, "the network goes dark", 25, "silence-rest");
 if (!(await ev(() => window.__astra.windState())).calm) throw new Error("the wind kept breathing after the network went dark");
 log("SILENCE: the network is dark, the wind drops");
+await untilSim(async () => window.__astra.seated("vasquez"), "Vasquez sits down", 6);
+log("Vasquez sits");
 await goTo("vasquez");
 await waitFor(page, () => window.__astra.getPlayerState().phase === "won", "silence won", 120000);
 await waitFor(page, () => !document.getElementById("btn-replay").disabled, "debrief", 60000);

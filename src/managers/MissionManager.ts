@@ -22,7 +22,7 @@ import {
   closeFightGate,
   gateAlive,
 } from "../ecs/systems/CreatureSystem";
-import { sitePosition, setConsoleState, markConsolesOnline, playEcho, markEchoesRead } from "../ecs/factories/SiteFactory";
+import { sitePosition, setConsoleState, markConsolesOnline, playEcho, markEchoesRead, seatFigure } from "../ecs/factories/SiteFactory";
 import { faceToward } from "../ecs/systems/CameraSystem";
 import { restoreBeacons } from "../ecs/systems/BeaconSystem";
 import { BEACON_DIRECTIONS } from "../ecs/factories/BeaconFactory";
@@ -381,8 +381,8 @@ class MissionManager {
     if (missionState.actIndex < 0) return;
     // Lines timed into the current objective
     const cues = this.current?.cues;
+    this.activeTime += dt;
     if (cues && this.cuesPlayed < cues.length) {
-      this.activeTime += dt;
       while (this.cuesPlayed < cues.length && this.activeTime >= cues[this.cuesPlayed].after) transmissions.play(cues[this.cuesPlayed++].line);
     }
 
@@ -598,6 +598,7 @@ class MissionManager {
     for (const line of objective.onStart ?? []) transmissions.play(line);
     this.activeTime = 0;
     this.cuesPlayed = 0;
+    this.risen = false;
   }
 
   private applyOutcome(outcome: Outcome) {
@@ -619,6 +620,7 @@ class MissionManager {
     else for (const id of outcome.codex ?? []) events.emit("codex:unlock", id);
     if (outcome.refuge) missionState.refuge = sitePosition(outcome.refuge)?.clone() ?? null;
     if (outcome.calm) wind.calm = true;
+    if (outcome.sits) seatFigure(outcome.sits);
     for (const line of outcome.logs ?? []) this.log(line);
   }
 
@@ -760,6 +762,16 @@ class MissionManager {
       this.complete(this.active);
       return;
     }
+    // Partway through, the planet sends what it sent in the Scar (counted
+    // on the hold's own clock, which assist mode shortens)
+    const rise = objective.rises;
+    const held = missionState.evacTotal - missionState.evacRemaining;
+    if (rise && !this.risen && held >= rise.after && missionState.evacRemaining > 12) {
+      this.risen = true;
+      const at = sitePosition(rise.at);
+      if (at) spawnWarden(at.clone());
+      if (rise.line) transmissions.play(rise.line);
+    }
     this.evacSpawnTimer -= dt;
     if (this.evacSpawnTimer <= 0 && missionState.evacRemaining > 8) {
       const p = objective.packs;
@@ -820,6 +832,7 @@ class MissionManager {
       if (objective.onComplete?.grantTether) tether = true;
       if (objective.onComplete?.refuge) missionState.refuge = sitePosition(objective.onComplete.refuge)?.clone() ?? null;
       if (objective.onComplete?.calm) wind.calm = true;
+      if (objective.onComplete?.sits) seatFigure(objective.onComplete.sits, true);
       last = objective;
     }
     restoreBeacons(relays);
@@ -903,6 +916,8 @@ class MissionManager {
   public result: ChapterResult | null = null;
   /** This run picked up at a checkpoint. */
   private resumed = false;
+  /** A hold's Warden has risen. */
+  private risen = false;
   /** Sim seconds the current objective has been current, and its timed lines played. */
   private activeTime = 0;
   private cuesPlayed = 0;

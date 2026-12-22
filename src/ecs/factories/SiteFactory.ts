@@ -152,6 +152,7 @@ export function updateSiteVisuals(elapsed: number) {
   const delta = Math.min(0.1, Math.max(0, elapsed - lastSiteTick));
   lastSiteTick = elapsed;
   vasquezMixer?.update(delta);
+  updateSeating(delta);
   updateVent(elapsed, wind.strength);
   updateGhosts(elapsed);
 }
@@ -432,27 +433,10 @@ function buildRenn(group: THREE.Group, mat: THREE.Material, site: Site) {
   seat.position.copy(out).multiplyScalar(1.02);
   seat.rotation.y = Math.atan2(out.x, out.z); // +Z of `seat` faces out
   inner.add(seat);
-  const sol = crewFigure({ face: "sol", stain: 0x2e2a28, stainAmount: 0.45, glow: 0x1f6f69, glowIntensity: 0.05 }, (bone, model) => {
-    // Directions in the model's frame as it stands: its front, its side, down
-    const q = model.getWorldQuaternion(new THREE.Quaternion());
-    const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
-    const side = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
-    const down = new THREE.Vector3(0, -1, 0);
-    const dir = (f: number, s: number, d: number) => fwd.clone().multiplyScalar(f).addScaledVector(side, s).addScaledVector(down, d);
-    for (const [s, k] of [["L", 1], ["R", -1]] as const) {
-      // Legs out in front, a little apart, knees soft
-      aimBone(bone(`UpperLeg.${s}`), bone(`LowerLeg.${s}`), dir(1, 0.12 * k * SIT.side, 0.04));
-      aimBone(bone(`LowerLeg.${s}`), bone(`Foot.${s}`), dir(1, 0.05 * k * SIT.side, 0.14));
-      // Hands in her lap
-      aimBone(bone(`UpperArm.${s}`), bone(`LowerArm.${s}`), dir(0.45, 0.18 * k * SIT.side, 1));
-      aimBone(bone(`LowerArm.${s}`), bone(`Wrist.${s}`), dir(1, -0.25 * k * SIT.side, 0.35));
-    }
-    // Back against the crystal, head bowed toward him
-    turnBone(bone("Abdomen"), side, -0.12);
-    turnBone(bone("Neck"), side, 0.25);
-    turnBone(bone("Head"), side, 0.3);
-    turnBone(bone("Head"), new THREE.Vector3(0, 1, 0), 0.4);
-  });
+  // (head bowed and turned toward him)
+  const sol = crewFigure({ face: "sol", stain: 0x2e2a28, stainAmount: 0.45, glow: 0x1f6f69, glowIntensity: 0.05 }, (bone, model) =>
+    sitPose(bone, model, 0.4),
+  );
   if (sol) {
     sol.model.rotation.y += FIGURE_TURN;
     // Seat her: the hips just off the ground
@@ -477,15 +461,108 @@ function buildRenn(group: THREE.Group, mat: THREE.Material, site: Site) {
   // Solid: the column, and Sol at its foot
   const solAt = seat.position.clone().applyAxisAngle(UP, yaw).setY(0.4);
   group.userData.parts = [
-    { shape: RAPIER.ColliderDesc.cylinder(1.25, 0.95), at: new THREE.Vector3(0, 1.25, 0) },
+    { shape: RAPIER.ColliderDesc.cylinder(1.25, 1.2), at: new THREE.Vector3(0, 1.25, 0) },
     { shape: RAPIER.ColliderDesc.cuboid(0.38, 0.4, 0.55), at: solAt, q: new THREE.Quaternion().setFromAxisAngle(UP, yaw + seat.rotation.y) },
   ];
 }
 
 /** The model's facing in a figure's frame (checked on screen: they face +Z). */
 const FIGURE_TURN = Math.PI;
-/** Sol's seat, in bone turns (radians) from the idle. */
-const SIT = { side: 1 };
+
+/**
+ * Sitting on the ground: legs out in front, a little apart, knees soft,
+ * hands in the lap, back leaning, head bowed (and turned by `look`).
+ */
+function sitPose(bone: (name: string) => THREE.Object3D | undefined, model: THREE.Object3D, look = 0) {
+  // Directions in the model's frame as it stands: its front, its side, down
+  const q = model.getWorldQuaternion(new THREE.Quaternion());
+  const fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(q);
+  const side = new THREE.Vector3(1, 0, 0).applyQuaternion(q);
+  const down = new THREE.Vector3(0, -1, 0).applyQuaternion(q);
+  const dir = (f: number, s: number, d: number) => fwd.clone().multiplyScalar(f).addScaledVector(side, s).addScaledVector(down, d);
+  for (const [s, k] of [["L", 1], ["R", -1]] as const) {
+    aimBone(bone(`UpperLeg.${s}`), bone(`LowerLeg.${s}`), dir(1, 0.12 * k, 0.04));
+    aimBone(bone(`LowerLeg.${s}`), bone(`Foot.${s}`), dir(1, 0.05 * k, 0.14));
+    aimBone(bone(`UpperArm.${s}`), bone(`LowerArm.${s}`), dir(0.45, 0.18 * k, 1));
+    aimBone(bone(`LowerArm.${s}`), bone(`Wrist.${s}`), dir(1, -0.25 * k, 0.35));
+  }
+  turnBone(bone("Abdomen"), side, -0.12);
+  turnBone(bone("Neck"), side, 0.25);
+  turnBone(bone("Head"), side, 0.3);
+  if (look) turnBone(bone("Head"), down.clone().negate(), look);
+}
+
+/** Model-space height of a figure's hips (for seating it). */
+function hipsHeight(model: THREE.Object3D): number {
+  model.updateMatrixWorld(true);
+  let hips: THREE.Object3D | undefined;
+  model.traverse((o) => {
+    if (!hips && (o as THREE.Bone).isBone && o.name === "Hips") hips = o;
+  });
+  if (!hips) return 0.9;
+  const at = hips.getWorldPosition(new THREE.Vector3());
+  return model.parent ? model.parent.worldToLocal(at).y : at.y;
+}
+
+// --- Figures that move after the world is built (Vasquez sits) ---
+
+interface Seat {
+  model: THREE.Object3D;
+  /** What moves down with her (the crystal on her back). */
+  with: THREE.Object3D[];
+  bones: { bone: THREE.Object3D; from: THREE.Quaternion; to: THREE.Quaternion }[];
+  drop: number;
+  t: number;
+}
+const seats = new Map<string, { model: THREE.Object3D; with: THREE.Object3D[]; stopIdle: () => void }>();
+let seating: Seat | null = null;
+
+/**
+ * A figure at a site sits down where it stands, over a couple of seconds
+ * (or at once, restoring a checkpoint).
+ */
+export function seatFigure(id: string, instant = false) {
+  const f = seats.get(id);
+  if (!f) return;
+  seats.delete(id);
+  seated.add(id);
+  f.stopIdle();
+  const bones = new Map<string, THREE.Object3D>();
+  f.model.traverse((o) => {
+    if ((o as THREE.Bone).isBone) bones.set(o.name.replace(/[._]/g, ""), o);
+  });
+  const all = [...bones.values()];
+  const from = all.map((b) => b.quaternion.clone());
+  const hipsStanding = hipsHeight(f.model);
+  sitPose((name) => bones.get(name.replace(/[._]/g, "")), f.model);
+  const to = all.map((b) => b.quaternion.clone());
+  all.forEach((b, i) => b.quaternion.copy(from[i]));
+  seating = {
+    model: f.model,
+    with: f.with,
+    bones: all.map((bone, i) => ({ bone, from: from[i], to: to[i] })),
+    drop: 0.16 - hipsStanding,
+    t: instant ? 1 : 0,
+  };
+  updateSeating(0);
+}
+
+/** Has the figure at this site sat down (all the way)? */
+export function figureSeated(id: string): boolean {
+  return seated.has(id) && !seating;
+}
+const seated = new Set<string>();
+
+function updateSeating(delta: number) {
+  const s = seating;
+  if (!s) return;
+  s.t = Math.min(1, s.t + delta / 2.4);
+  const w = THREE.MathUtils.smootherstep(s.t, 0, 1);
+  for (const b of s.bones) b.bone.quaternion.slerpQuaternions(b.from, b.to, w);
+  s.model.position.y = s.drop * w;
+  for (const o of s.with) o.position.y = s.drop * w;
+  if (s.t >= 1) seating = null;
+}
 
 // --- The MERIDIAN beacon ---
 
@@ -1502,6 +1579,7 @@ function buildVasquez(site: Site) {
     quartz.setMatrixAt(i, m4);
   });
   group.add(quartz);
+  if (her) seats.set(site.id, { model: her.model, with: [quartz], stopIdle: () => (vasquezMixer = null) });
   renderer.scene.add(group);
   solidParts(group, [{ shape: RAPIER.ColliderDesc.capsule(0.6, 0.34), at: new THREE.Vector3(0, 0.95, 0) }], "crystal");
   positions.set(site.id, dir.clone().multiplyScalar(ground + 1));

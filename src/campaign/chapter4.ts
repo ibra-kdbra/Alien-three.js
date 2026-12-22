@@ -193,8 +193,18 @@ export const CHAPTER_4: Chapter = {
           id: "broadcast-hold",
           branch: "broadcast",
           target: { kind: "site", id: "uplink" },
-          seconds: 60,
+          seconds: 75,
           packs: { firstAfter: 4, every: 12, stalkers: 1, skitters: 2 },
+          // What she said in the Scar: it grows another
+          rises: {
+            after: 22,
+            at: "vent",
+            line: {
+              header: "CMDR. E. VASQUEZ",
+              body: "“There. I told you it would grow another. Keep it off the console, Vega. I can't help you now.”",
+              channel: "radio",
+            },
+          },
           text: "HOLD THE UPLINK UNTIL THE CAPSULE LOCKS ON",
           marker: { label: "UPLINK", className: "waypoint-extract" },
           announce: ["FULL BROADCAST — THE PLANET IS WAKING", "danger"],
@@ -208,7 +218,7 @@ export const CHAPTER_4: Chapter = {
           ],
           cues: [
             {
-              after: 30,
+              after: 48,
               line: {
                 header: "CMDR. E. VASQUEZ",
                 body: "“It's in the suit now. Don't come over here. Watch the lock, not me.”",
@@ -236,6 +246,7 @@ export const CHAPTER_4: Chapter = {
           marker: { label: "UPLINK", className: "waypoint-extract" },
           onComplete: {
             calm: true,
+            sits: "vasquez",
             logs: [["THE NETWORK IS DARK — THE WIND IS DROPPING", "success"]],
             transmissions: [
               {

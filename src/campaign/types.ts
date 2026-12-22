@@ -65,6 +65,8 @@ export interface Outcome {
   refuge?: string;
   /** The wind stops breathing (the network went dark). */
   calm?: boolean;
+  /** A crew figure at this site sits down (Vasquez, once it is quiet). */
+  sits?: string;
   logs?: LogLine[];
 }
 
@@ -173,6 +175,8 @@ export interface SurviveObjective extends ObjectiveBase {
     stalkers: number;
     skitters: number;
   };
+  /** A Warden rises at a site this many seconds into the hold (it need not die: the hold ends it). */
+  rises?: { after: number; at: string; line?: TransmissionLine };
 }
 
 /**

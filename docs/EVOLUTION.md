@@ -1811,3 +1811,28 @@ station's, with a grey block behind it.
   sprites and see-through crystal into its depth and normals, which left
   a dark square behind every lamp's glow; it now leaves out whatever
   doesn't write depth, as it already did points and lines.
+
+## Era 57 — Endings that land
+
+Two things the reviewers said the last chapter promised and didn't pay:
+
+- **SILENCE: she sits down.** When the last node goes dark Vasquez says
+  "Come and sit, Vega", and now she does: she settles from her idle into
+  the same seated pose as Sol in the Scar (legs out, hands in her lap,
+  head bowed) over a couple of seconds, the crystal on her back coming
+  down with her. A restored checkpoint after that point finds her
+  already sitting. SIT WITH VASQUEZ means something you can see. (An
+  outcome can now seat a figure: `sits` in `Outcome`; `seatFigure` in
+  `SiteFactory.ts`.)
+- **BROADCAST: it grows another.** At the end of Chapter 3 Vasquez says
+  of the Warden: "It'll grow another; it always does." Now it does:
+  partway through the hold at the uplink a second Warden rises out of
+  the vent at the Heart's centre, and she tells you to keep it off the
+  console. You don't have to kill it: when the capsule locks on,
+  everything the broadcast woke sinks back. The hold runs 75 s, from 60.
+  (A hold can raise a Warden: `rises` on a survive objective.)
+- Renn's column is solid out to its outer crystal, so the camera no
+  longer ends up inside it when you stand close.
+
+The Chapter 4 test checks both: the Warden rises during the hold and is
+gone when it ends, and Vasquez is sitting once the network is dark.

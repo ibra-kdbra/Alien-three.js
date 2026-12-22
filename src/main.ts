@@ -453,6 +453,10 @@ async function bootstrap() {
       missionState.evacRemaining = seconds;
     },
     // --- Chapter 2 ---
+    async seated(id: string) {
+      const { figureSeated } = await import("./ecs/factories/SiteFactory");
+      return figureSeated(id);
+    },
     async sitePos(id: string) {
       const { sitePosition } = await import("./ecs/factories/SiteFactory");
       const p = sitePosition(id);
