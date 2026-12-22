@@ -47,21 +47,21 @@ export const CHAPTER_1: Chapter = {
       {
         // The Scar floor
         dir: new THREE.Vector3(0.62, -0.15, 0.77).normalize(),
-        header: "VASQUEZ — FINAL ENTRY",
-        body: "“The storm passed over us like a tide. The Scar held. If you're standing here reading this, the network is yours now. Make it count.”",
+        header: "VASQUEZ — SCAR FLOOR",
+        body: "“The storm passed over us like a tide. The Scar held. If you're down here, you've switched the network back on. Get under rock, and listen.”",
       },
       {
         // Far plains, near the last relay leg
         dir: new THREE.Vector3(-0.55, -0.55, -0.63).normalize(),
         header: "MERIDIAN CREW ROSTER",
-        body: "Four names. Three are crossed out, each with a date; one so hard the stylus tore the page. The fourth is Vasquez's own. Beside it, no date, one word: “Walking.”",
+        body: "Four names. Three are crossed out, each with a date; one so hard the stylus tore the page. The last is Vasquez's own. Beside it, no date, one word: “Walking.”",
       },
     ],
   },
 
   acts: [
     {
-      card: { num: "ACT I", title: "SYSTEMS CHECK", sub: "Five minutes of air. MERIDIAN's cache is close." },
+      card: { num: "ACT I", title: "FIVE MINUTES OF AIR", sub: "Your ship, AURA, can't call home. MERIDIAN left a cache close by." },
       tone: 0,
       enterDelayMs: 1600, // let the landing settle
       objectives: [
@@ -91,7 +91,7 @@ export const CHAPTER_1: Chapter = {
       card: {
         num: "ACT II",
         title: "THE RELAY NETWORK",
-        sub: "Each node still holds the crew's last logs.",
+        sub: "Three nodes. Each still holds a crew log.",
       },
       tone: 1,
       enterDelayMs: 2600,
@@ -149,7 +149,7 @@ export const CHAPTER_1: Chapter = {
       ],
     },
     {
-      card: { num: "ACT III", title: "THE SKY CLOSES", sub: "The call is out. Get inside before the storm." },
+      card: { num: "ACT III", title: "STORM FRONT", sub: "The call is out. Get inside." },
       tone: 2,
       enterDelayMs: 3200,
       objectives: [
@@ -170,7 +170,6 @@ export const CHAPTER_1: Chapter = {
           pursuit: { firstAfter: 9, every: 22, size: 2, spitterEvery: 2 },
           text: "REACH THE DROPSHIP",
           marker: { label: "DROPSHIP", className: "waypoint-extract" },
-          announce: ["STORM FRONT INBOUND — SHELTER IN THE DROPSHIP", "danger"],
           alarm: true,
           failReason: "THE STORM CLOSED IN",
           failLog: ["ATMOSPHERIC COLLAPSE — SUIT INTEGRITY LOST", "danger"],
@@ -183,11 +182,11 @@ export const CHAPTER_1: Chapter = {
     // AURA cannot lift off through the storm; the hatch seals and the call
     // goes out. What answers is the question Chapter 2 follows.
     launch: false,
-    headline: "Your call reached home. Rescue is forty days out. Something else answered first.",
-    epitaph: "AURA rides out the storm on the pad. Down in the Scar, a beacon nobody should be alive to run is still transmitting.",
+    headline: "Your call reached home. Rescue is forty days out. Something in the Scar heard it too.",
+    epitaph: "AURA rides out the storm on the pad. Vega doesn't sleep.",
     transmission: {
-      header: "INCOMING — MERIDIAN BEACON, LIVE",
-      body: "Source: the Scar, below the basin floor. Carrier: MERIDIAN survey band. Last keyed: two minutes ago. AURA: “ASTRA acknowledges. No descent through storm cover without a ground lock; next clear window in forty days. The beacon is not a recording. Repeat: not a recording.”",
+      header: "INCOMING — MERIDIAN BEACON",
+      body: "Source: the Scar, below the basin floor. Carrier: MERIDIAN survey band. Last keyed: two minutes ago. AURA: “Home copies. Nothing comes down through storm cover without a lock from the ground. And that beacon isn't a recording, Vega. Someone just keyed it.”",
       channel: "radio",
     },
     next: "rim-station",

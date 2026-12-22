@@ -1,4 +1,5 @@
 import { events } from "../utils/EventBus";
+import { channelChip } from "../campaign/types";
 import { gameState } from "../core/GameState";
 import { isSimPaused, pauseState, setPaused } from "../core/Pause";
 import { inputManager } from "../managers/InputManager";
@@ -230,10 +231,46 @@ class PauseMenu {
     const settings = document.createElement("div");
     settings.setAttribute("role", "tabpanel");
     settings.append(
+      this.section("DISPLAY", [
+        this.segmented(
+          "Graphics quality",
+          [
+            ["low", "LOW"],
+            ["medium", "MED"],
+            ["high", "HIGH"],
+          ],
+          () => renderer.quality,
+          (v) => renderer.setQuality(v as "low" | "medium" | "high"),
+          "Lower it if the game stutters",
+        ),
+      ]),
       this.section("AUDIO", [
         this.level("Master volume", "masterVolume"),
         this.level("Music", "musicVolume", "The drone, the melody, and the beat that comes in with a fight"),
         this.level("Effects", "effectsVolume", "Everything else: the cutter, creatures, footsteps, wind, your breathing"),
+      ]),
+      this.section("GAMEPLAY", [
+        this.toggle(
+          "Assist mode",
+          () => gameSettings.assist,
+          (v) => this.setGame("assist", v),
+          "−40% oxygen loss from every source, +60 s on the storm countdown",
+        ),
+        this.toggle(
+          "Control hints",
+          () => gameSettings.hints,
+          (v) => {
+            this.setGame("hints", v);
+            if (v) saves.resetHints();
+          },
+          "One-time prompts during play; turning them on shows them again",
+        ),
+        this.toggle(
+          "Aim assist (controller)",
+          () => gameSettings.aimAssist,
+          (v) => this.setGame("aimAssist", v),
+          "The stick slows over a target and follows it a little while you move",
+        ),
       ]),
       this.section("CAMERA", [
         this.slider("Mouse sensitivity", "sensitivity", CAMERA_LIMITS.sensitivity, (v) => v.toFixed(2)),
@@ -277,42 +314,6 @@ class PauseMenu {
             this.applyMotion();
           },
           "No glitch or scanline effects",
-        ),
-      ]),
-      this.section("GAMEPLAY", [
-        this.toggle(
-          "Assist mode",
-          () => gameSettings.assist,
-          (v) => this.setGame("assist", v),
-          "−40% oxygen loss from every source, +60 s on the storm countdown",
-        ),
-        this.toggle(
-          "Control hints",
-          () => gameSettings.hints,
-          (v) => {
-            this.setGame("hints", v);
-            if (v) saves.resetHints();
-          },
-          "One-time prompts during play; turning them on shows them again",
-        ),
-        this.toggle(
-          "Aim assist (controller)",
-          () => gameSettings.aimAssist,
-          (v) => this.setGame("aimAssist", v),
-          "The stick slows over a target and follows it a little while you move",
-        ),
-      ]),
-      this.section("DISPLAY", [
-        this.segmented(
-          "Graphics quality",
-          [
-            ["low", "LOW"],
-            ["medium", "MED"],
-            ["high", "HIGH"],
-          ],
-          () => renderer.quality,
-          (v) => renderer.setQuality(v as "low" | "medium" | "high"),
-          "Lower it if the game stutters",
         ),
       ]),
     );
@@ -366,13 +367,13 @@ class PauseMenu {
           .map(
             (l) =>
               `<article class="journal-line ${l.channel === "radio" ? "radio" : ""}">` +
-              `<div class="codex-meta">${l.channel === "radio" ? "● LIVE" : "▶ REC"} · ${esc(l.header)}</div><p>${esc(l.body)}</p></article>`,
+              `<div class="codex-meta">${channelChip(l.channel)} · ${esc(l.header)}</div><p>${esc(l.body)}</p></article>`,
           )
           .join("")
       : `<p class="journal-empty">Nothing heard yet. Relays, data pads and the cache all carry the MERIDIAN crew's words.</p>`;
     this.journal.innerHTML =
       `<section class="pause-section"><h3>CODEX · ${found.size} / ${CODEX.length}</h3>` +
-      `<p class="journal-note">Sonar ping (F) what you meet to learn about it.</p>${codex}</section>` +
+      `<p class="journal-note">${inputManager.keyed("Sonar ping ({scanner}) what you meet to learn about it.")}</p>${codex}</section>` +
       `<section class="pause-section"><h3>TRANSMISSIONS · ${logs.length}</h3>${heard}</section>`;
   }
 

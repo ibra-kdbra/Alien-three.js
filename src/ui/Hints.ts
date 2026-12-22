@@ -5,7 +5,7 @@ import { tetherState } from "../ecs/systems/TetherSystem";
 import { gameState } from "../core/GameState";
 import { gameSettings } from "../core/GameSettings";
 import { queries } from "../ecs/World";
-import { missionState } from "../managers/MissionManager";
+import { getMissionTarget, missionState } from "../managers/MissionManager";
 import { saves } from "../managers/SaveManager";
 import { inputManager } from "../managers/InputManager";
 import { relayBooting } from "../ecs/systems/BeaconSystem";
@@ -59,6 +59,10 @@ interface Ctx {
   climb: boolean;
   /** A spitter is engaged. */
   spitter: boolean;
+  /** A stalker is close (it can't be seen while still). */
+  stalker: boolean;
+  /** A guardian close by is gathering a slam. */
+  slam: boolean;
   /** The Warden's shockwave was seen, and one cleared; its inhale seen, and choked. */
   quake: boolean;
   quakeCleared: boolean;
@@ -96,12 +100,6 @@ const HINTS: Hint[] = [
     done: (c) => c.heat < 35 && !c.overheated,
   },
   {
-    id: "wave",
-    text: () => `Clear the storm-spawn to bring the ${missionState.boot ? "machine" : "relay"} online`,
-    ready: (c) => c.wave,
-    done: (c) => !c.wave,
-  },
-  {
     id: "pulse",
     text: (d) => `${d === "gamepad" ? key("RB") : key(kb("pulse"))} pulse <span class="note">· stuns and shoves everything close</span>`,
     ready: (c) => c.hasCutter > 0 && c.crowd >= 3,
@@ -111,7 +109,8 @@ const HINTS: Hint[] = [
   {
     id: "dodge",
     text: (d) => `${d === "gamepad" ? key("B") : key(kb("dodge"))} roll <span class="note">· slams, strikes and bolts pass through you mid-roll</span>`,
-    ready: (c) => c.hasCutter > 0 && c.struck,
+    // The first guardian's slam teaches it before it lands, not after
+    ready: (c) => c.hasCutter > 0 && (c.struck || c.slam),
     done: (c) => c.dodged,
     timeout: 10,
   },
@@ -162,6 +161,13 @@ const HINTS: Hint[] = [
     ready: (c) => c.hasTether > 0 && c.spitter && c.tethered,
     done: (c) => c.yanked,
     timeout: 12,
+  },
+  {
+    id: "stalker",
+    text: (d) => `${d === "gamepad" ? key("SELECT") : key(kb("scanner"))} sonar ping <span class="note">· a stalker shows when pinged; listen for its clicks</span>`,
+    ready: (c) => c.stalker,
+    done: (c) => c.pinged,
+    timeout: 10,
   },
   {
     id: "fire",
@@ -228,7 +234,7 @@ class Hints {
     fired: false, heat: 0, overheated: false, wave: false, killed: false,
     collected: false, pinged: false, paused: false,
     crowd: 0, pulsed: false, charged: false, waveSize: 0,
-    hasTether: 0, tethered: false, yanked: false, climb: false, spitter: false, quake: false, quakeCleared: false, inhale: false, choked: false, flared: false, coreHit: false, falling: 0, braked: false, gustTime: 0, gusting: false,
+    hasTether: 0, tethered: false, yanked: false, climb: false, spitter: false, stalker: false, slam: false, quake: false, quakeCleared: false, inhale: false, choked: false, flared: false, coreHit: false, falling: 0, braked: false, gustTime: 0, gusting: false,
     struck: false, dodged: false,
   };
   private current: Hint | null = null;
@@ -321,9 +327,14 @@ class Hints {
     c.heat = cutter.heat;
     c.overheated = cutter.overheated;
     c.wave = (relayBooting() || !!missionState.boot) && fightLeft() > 0;
-    c.climb = missionState.objectiveId === "station";
+    // At the foot of the shelf, not the moment the lander's found 150 m off
+    const goal = c.hasTether > 0 && missionState.objectiveId === "station" ? getMissionTarget() : null;
+    const me = queries.player.first?.object3d?.position;
+    c.climb = !!goal && !!me && me.distanceTo(goal.position) < 45;
     c.yanked = tetherState().yanks > 0;
     c.spitter = false;
+    c.stalker = false;
+    c.slam = false;
     c.waveSize = fightLeft();
     c.crowd = 0;
     const here = queries.player.first?.object3d?.position;
@@ -332,6 +343,8 @@ class Hints {
         const k = e.creature;
         if (k && k.engaged && k.state !== "dying" && e.object3d.position.distanceTo(here) < 8) c.crowd++;
         if (k && k.engaged && k.kind === "spitter" && k.state !== "dying") c.spitter = true;
+        if (k && k.kind === "stalker" && k.state !== "dying" && e.object3d.position.distanceTo(here) < 25) c.stalker = true;
+        if (k && k.kind === "brute" && (k.state === "telegraph" || k.state === "windup") && e.object3d.position.distanceTo(here) < 20) c.slam = true;
         if (k && k.kind === "spitter" && k.state === "windup" && pc?.hasCutter && e.object3d.position.distanceTo(here) < 30) c.flared = true;
       }
     }

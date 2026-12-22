@@ -66,6 +66,17 @@ export class InputManager {
     return keyName(this.bindings[action][0]);
   }
 
+  /**
+   * Text with the player's own keys in it: "{scanner}" becomes "F" (or
+   * whatever sonar is bound to), "{jump}" "SPACE". Feed lines, tips and the
+   * journal are written with these, so a rebound key is never misnamed.
+   */
+  public keyed(text: string): string {
+    return text.replace(/\{(\w+)\}/g, (all, action: string) =>
+      action in this.bindings ? this.keyLabel(action as BindableAction) : all,
+    );
+  }
+
   /** Bind `code` to `action` (swapping with whatever had it). False if the key is reserved. */
   public rebind(action: BindableAction, code: string): boolean {
     const next = rebind(this.bindings, action, code);

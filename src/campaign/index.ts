@@ -25,6 +25,17 @@ export function isUnlocked(chapter: Chapter): boolean {
 }
 
 /** A chapter's objectives in play order, with the act each belongs to. */
+/**
+ * The tools a chapter starts with: whatever the chapters before it handed
+ * over (the arc cutter from Chapter 1's cache, the tether from Chapter 2's
+ * lander). A player who reached Chapter 3 has both.
+ */
+export function carriedTools(chapter: Chapter): { cutter: boolean; tether: boolean } {
+  const before = CHAPTERS.slice(0, Math.max(0, CHAPTERS.indexOf(chapter)));
+  const grants = before.flatMap((c) => flattenObjectives(c).map((s) => s.objective.onComplete ?? {}));
+  return { cutter: grants.some((g) => g.grantCutter), tether: grants.some((g) => g.grantTether) };
+}
+
 export function flattenObjectives(chapter: Chapter): { objective: Objective; act: number }[] {
   return chapter.acts.flatMap((act, i) => act.objectives.map((objective) => ({ objective, act: i })));
 }

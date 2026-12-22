@@ -28,7 +28,7 @@ import { restoreBeacons } from "../ecs/systems/BeaconSystem";
 import { BEACON_DIRECTIONS } from "../ecs/factories/BeaconFactory";
 import { getPlanetHeight } from "../ecs/factories/PlanetFactory";
 import { snapTransform } from "../ecs/systems/PhysicsSystem";
-import { activeChapter, chapterById, describeProgress, fillCounts, flattenObjectives } from "../campaign";
+import { activeChapter, carriedTools, chapterById, describeProgress, fillCounts, flattenObjectives } from "../campaign";
 import type {
   ActivateObjective,
   BossObjective,
@@ -134,6 +134,10 @@ export interface ChapterResult {
   next?: { id: string; number: number; title: string };
   band?: { eyebrow: string; title: string };
   title?: string;
+  /** Played from the chapter's start (a run resumed at a checkpoint has no comparable time). */
+  fullRun: boolean;
+  /** The game's last chapter. */
+  last: boolean;
 }
 
 export interface MissionTarget {
@@ -186,6 +190,10 @@ function targetOf(objective: Objective): TargetRef {
 }
 
 const ACT_CARD_MS = 3200;
+/** The longest an act or a chapter's end waits for lines still being told (sim s). */
+const STORY_WAIT_MAX = 25;
+/** The quiet after the last line before the next act lands (sim s). */
+const STORY_BEAT = 1.5;
 
 class MissionManager {
   private actCard!: HTMLElement;
@@ -203,7 +211,12 @@ class MissionManager {
    * menu and the deploy screen, and dies with the run (a wall-clock timer
    * used to open an act on the death screen).
    */
-  private due: { left: number; run: () => void } | null = null;
+  private due: { left: number; run: () => void; story?: boolean } | null = null;
+  /** Sim seconds a step due after the story has waited for it, and the quiet after. */
+  private storyWait = 0;
+  private storyQuiet = 0;
+  /** Codex entries held until the lines that reveal them have been heard. */
+  private heldCodex: string[] = [];
   /** Sim seconds the act card has left on screen. */
   private cardLeft = 0;
 
@@ -253,6 +266,11 @@ class MissionManager {
           if (toward) faceToward(toward);
         }
       }
+      // The tools the earlier chapters gave, carried into this one
+      const pc = queries.player.first?.playerControl;
+      const kit = carriedTools(chapter);
+      if (pc && kit.cutter) pc.hasCutter = true;
+      if (pc && kit.tether) pc.hasTether = true;
       // A resumed run is put back at once (the world exists by now), so it
       // shows behind "click to deploy"; the act itself opens on sim time
       if (resume) this.restoreFromCheckpoint();
@@ -295,7 +313,9 @@ class MissionManager {
     events.on("datapad:collected", (loreIndex: number) => {
       this.stats.padsFound++;
       const pad = chapter.world.dataPads[loreIndex];
-      if (pad) transmissions.play({ header: pad.header, body: pad.body, channel: "log" });
+      if (!pad) return;
+      this.log([pad.mark ? "MARKING FOUND" : "MERIDIAN DATA PAD RECOVERED", "success"]);
+      transmissions.play({ header: pad.header, body: pad.body, channel: pad.mark ? "mark" : "log" });
     });
 
     events.on("pickup:collected", (amount: number) => {
@@ -349,12 +369,22 @@ class MissionManager {
   public update(dt: number) {
     if (this.ended || !gameState.isPlaying) return;
     if (this.cardLeft > 0 && (this.cardLeft -= dt) <= 0) this.actCard.classList.remove("visible");
-    if (this.due && (this.due.left -= dt) <= 0) {
+    if (this.due && (this.due.left -= dt) <= 0 && !(this.due.story && this.holdForStory(dt))) {
       const run = this.due.run;
       this.due = null;
+      this.storyWait = this.storyQuiet = 0;
       run();
     }
+    if (this.heldCodex.length && transmissions.pending === 0) {
+      for (const id of this.heldCodex.splice(0)) events.emit("codex:unlock", id);
+    }
     if (missionState.actIndex < 0) return;
+    // Lines timed into the current objective
+    const cues = this.current?.cues;
+    if (cues && this.cuesPlayed < cues.length) {
+      this.activeTime += dt;
+      while (this.cuesPlayed < cues.length && this.activeTime >= cues[this.cuesPlayed].after) transmissions.play(cues[this.cuesPlayed++].line);
+    }
 
     const player = queries.player.first;
     if (!player?.object3d) return;
@@ -436,13 +466,26 @@ class MissionManager {
   private next() {
     const i = this.firstOpen();
     if (i < 0) {
-      // A chapter that doesn't end aboard the dropship ends here
-      if (!steps.some((s) => s.objective.kind === "evacuate")) events.emit("mission:complete");
+      // A chapter that doesn't end aboard the dropship ends here, once its
+      // last lines have been heard (the end screen would cover them)
+      if (!steps.some((s) => s.objective.kind === "evacuate")) {
+        transmissions.closeChapter(); // a straggler can't hold the last lines back
+        this.due = { left: 0, story: true, run: () => events.emit("mission:complete") };
+      }
       return;
     }
     const act = steps[i].act;
     if (act === missionState.actIndex) {
-      if (this.active !== i) this.activate(i);
+      if (this.active === i) return;
+      // An objective that waits for its reasons: current once they are heard
+      if (steps[i].objective.afterStory) {
+        this.active = -1;
+        missionState.objectiveId = null;
+        if (this.due?.story) return;
+        this.due = { left: 0, story: true, run: () => this.activate(i) };
+        return;
+      }
+      this.activate(i);
       return;
     }
     this.active = -1;
@@ -452,15 +495,36 @@ class MissionManager {
     this.openAct(act);
   }
 
-  /** Open an act after its entry pause, counted in sim seconds. */
+  /**
+   * Open an act after its entry pause, counted in sim seconds, and after
+   * the story: an act's card (and what it sets loose: a countdown, a boss)
+   * never lands on a line still being told.
+   */
   private openAct(act: number) {
     this.due = {
       left: chapter.acts[act].enterDelayMs / 1000,
+      story: true,
       run: () => {
         this.pendingAct = -1;
         this.startAct(act);
       },
     };
+  }
+
+  /**
+   * True while a step due now should wait for the story: lines queued or on
+   * screen, then a moment's quiet after the last. Never more than
+   * STORY_WAIT_MAX: a fight that holds recordings back can't stall the run.
+   */
+  private holdForStory(dt: number): boolean {
+    this.storyWait += dt;
+    if (this.storyWait > STORY_WAIT_MAX) return false;
+    if (transmissions.pending > 0) {
+      this.storyQuiet = 0;
+      return true;
+    }
+    this.storyQuiet += dt;
+    return this.storyWait > dt && this.storyQuiet < STORY_BEAT;
   }
 
   private startAct(index: number) {
@@ -531,6 +595,9 @@ class MissionManager {
 
     if (objective.announce) this.log([fill(objective.announce[0], objective), objective.announce[1]]);
     if (objective.alarm) audioManager.playKlaxon();
+    for (const line of objective.onStart ?? []) transmissions.play(line);
+    this.activeTime = 0;
+    this.cuesPlayed = 0;
   }
 
   private applyOutcome(outcome: Outcome) {
@@ -546,7 +613,10 @@ class MissionManager {
       events.emit("codex:unlock", "cutter");
     }
     if (pc && outcome.grantTether) pc.hasTether = true;
-    for (const id of outcome.codex ?? []) events.emit("codex:unlock", id);
+    // A codex entry told by this outcome's lines waits for them (its toast
+    // would give the story away before it is told)
+    if (outcome.transmissions?.length) this.heldCodex.push(...(outcome.codex ?? []));
+    else for (const id of outcome.codex ?? []) events.emit("codex:unlock", id);
     if (outcome.refuge) missionState.refuge = sitePosition(outcome.refuge)?.clone() ?? null;
     if (outcome.calm) wind.calm = true;
     for (const line of outcome.logs ?? []) this.log(line);
@@ -570,7 +640,8 @@ class MissionManager {
 
   /** Storm countdown, fog and pursuers. Returns true if the run just ended. */
   private updateEvacuation(objective: EvacuateObjective, dt: number, playerPos: THREE.Vector3) {
-    missionState.evacRemaining = Math.max(0, missionState.evacRemaining - dt);
+    // The clock starts once the act card has been read
+    if (this.cardLeft <= 0) missionState.evacRemaining = Math.max(0, missionState.evacRemaining - dt);
 
     stormFog(1 - missionState.evacRemaining / missionState.evacTotal);
 
@@ -676,14 +747,14 @@ class MissionManager {
 
   /** Hold out: the storm thickens and thins, stalkers and packs come. */
   private updateSurvive(objective: SurviveObjective, dt: number, playerPos: THREE.Vector3) {
-    missionState.evacRemaining = Math.max(0, missionState.evacRemaining - dt);
+    if (this.cardLeft <= 0) missionState.evacRemaining = Math.max(0, missionState.evacRemaining - dt);
     const t = 1 - missionState.evacRemaining / missionState.evacTotal;
     // Rolls in over the first tenth, clears over the last
     stormFog(Math.min(1, t / 0.1, (1 - t) / 0.1 + 0.15));
 
     if (missionState.evacRemaining <= 0) {
       missionState.stormActive = false;
-      dissolveStalkers();
+      dissolveStalkers(true); // all of them: the storm passes, they sink back
       stormFog(0);
       this.log(["THE STORM PASSES — THEY SINK BACK INTO THE ROCK", "success"]);
       this.complete(this.active);
@@ -703,9 +774,9 @@ class MissionManager {
     if (this.bossSpawned && !wardenAlive()) {
       if (missionState.stormActive) {
         missionState.stormActive = false;
-        dissolveStalkers();
         stormFog(0);
       }
+      dissolveStalkers(true); // its brood goes back into the floor with it
       this.complete(this.active);
       return;
     }
@@ -725,6 +796,7 @@ class MissionManager {
   private restoreFromCheckpoint() {
     const cp = saves.checkpoint;
     if (!cp || cp.chapter !== chapter.id) return this.openAct(0);
+    this.resumed = true;
 
     for (const { objective } of steps) {
       const s = cp.status[objective.id];
@@ -795,10 +867,17 @@ class MissionManager {
   private onWin() {
     this.ended = true;
     clearCreatures();
+    // Nothing of the run's text over the ending: no act card, no queued line
+    // (and what the lines were holding back is unlocked now)
+    for (const id of this.heldCodex.splice(0)) events.emit("codex:unlock", id);
+    this.actCard.classList.remove("visible");
+    this.cardLeft = 0;
+    transmissions.clear();
     const evac = steps.find((s) => s.objective.kind === "evacuate");
     if (evac) this.status[evac.objective.id] = "done";
     const previousBest = saves.record(chapter.id)?.bestTime;
-    saves.recordWin(chapter.id, this.stats.time); // also clears the checkpoint
+    // (A run resumed at a checkpoint counts as a win, not as a time)
+    saves.recordWin(chapter.id, this.resumed ? null : this.stats.time); // also clears the checkpoint
     if (this.branch) saves.recordEnding(chapter.id, this.branch);
     const ending = (this.branch && chapter.endings?.[this.branch]) || chapter.ending;
     this.result = {
@@ -812,6 +891,8 @@ class MissionManager {
       transmission: ending.transmission,
       band: ending.band,
       title: ending.title,
+      fullRun: !this.resumed,
+      last: !ending.next,
     };
     const next = ending.next ? chapterById(ending.next) : undefined;
     if (next) this.result.next = { id: next.id, number: next.number, title: next.title };
@@ -820,6 +901,11 @@ class MissionManager {
 
   /** The won chapter's debrief (null until the chapter is won). */
   public result: ChapterResult | null = null;
+  /** This run picked up at a checkpoint. */
+  private resumed = false;
+  /** Sim seconds the current objective has been current, and its timed lines played. */
+  private activeTime = 0;
+  private cuesPlayed = 0;
 
   /** Everything the objective banner needs, or null outside play. */
   public hudState(): HudObjective | null {
@@ -840,7 +926,7 @@ class MissionManager {
         ? {
             remaining: missionState.evacRemaining,
             total: missionState.evacTotal,
-            label: objective?.kind === "survive" ? "STORM · HOLD ON" : "STORM WALL",
+            label: objective?.kind === "survive" ? "STORM" : "STORM WALL",
           }
         : null,
       boot: missionState.boot,
@@ -848,8 +934,8 @@ class MissionManager {
       breath:
         wind.enabled && !wind.calm && !evacOn
           ? wind.phase === "gust"
-            ? { label: "GUST — GET IN THE LEE OF ROCK", remaining: wind.gustLeft, total: 6, gust: true }
-            : { label: "THE HEART BREATHES OUT IN", remaining: wind.toGust, total: wind.period, gust: false }
+            ? { label: "GUST · GET BEHIND ROCK", remaining: wind.gustLeft, total: 6, gust: true }
+            : { label: "LULL · NEXT GUST IN", remaining: wind.toGust, total: wind.period, gust: false }
           : null,
     };
   }

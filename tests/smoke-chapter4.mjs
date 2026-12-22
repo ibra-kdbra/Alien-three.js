@@ -23,6 +23,12 @@ await page.evaluateOnNewDocument((done) => {
   );
 }, DONE);
 await bootAndStart(page);
+{
+  // The tools the earlier chapters gave are in hand from the start
+  const kit = await page.evaluate(() => window.__astra.getPlayerState());
+  if (!kit.hasCutter || !kit.hasTether) throw new Error(`started without the earlier chapters' tools: ${JSON.stringify({ cutter: kit.hasCutter, tether: kit.hasTether })}`);
+  log(`carried in: the cutter and the tether`);
+}
 
 const ev = (fn, arg) => page.evaluate(fn, arg);
 const sim = async () => (await ev(() => window.__astra.getMission())).stats.time;
@@ -117,7 +123,8 @@ for (const [site, next] of [
 }
 log("trail followed and the Heart descended");
 await goTo("vasquez");
-await untilSim(onObjective, "found Vasquez", 10, "choice");
+// Her three lines first: the choice (and her codex entries) wait for them
+await untilSim(onObjective, "found Vasquez", 70, "choice");
 await clearAll();
 {
   const save = await ev(() => window.__astra.getSave());
@@ -128,7 +135,8 @@ log("Vasquez found: the truth about the network");
 
 // --- The choice: the world waits ---
 await goTo("uplink");
-await untilSim(async () => window.__astra.choiceOpen(), "the choice opens", 6);
+// The choice waits until she has said why
+await untilSim(async () => window.__astra.choiceOpen(), "the choice opens", 70);
 {
   const t0 = await sim();
   await sleep(1500);
@@ -181,7 +189,7 @@ await waitFor(page, () => window.__astra.getPlayerState().phase === "playing", "
 await page.evaluate(() => window.__astra.skipIntro());
 await untilSim(onObjective, "restored at the choice", 15, "choice");
 await goTo("uplink");
-await untilSim(async () => window.__astra.choiceOpen(), "the choice opens again", 6);
+await untilSim(async () => window.__astra.choiceOpen(), "the choice opens again", 30);
 await ev(() => window.__astra.choose("silence"));
 await untilSim(onObjective, "silence branch", 6, "silence-shutdown");
 await goTo("uplink");

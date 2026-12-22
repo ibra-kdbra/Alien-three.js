@@ -1,4 +1,5 @@
 import { events } from "../utils/EventBus";
+import { inputManager } from "../managers/InputManager";
 
 /**
  * The event feed, top right: what just happened, briefly. Newest on top,
@@ -64,6 +65,7 @@ class Feed {
   }
 
   public push(text: string, tone: Tone) {
+    text = inputManager.keyed(text);
     this.root ??= document.getElementById("feed");
     if (!this.root) return;
     if ((tone === "info" || tone === "success") && performance.now() < this.quietUntil) {

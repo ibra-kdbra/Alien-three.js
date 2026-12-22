@@ -1,6 +1,6 @@
 import { audioManager } from "./AudioManager";
 import { events } from "../utils/EventBus";
-import type { TransmissionLine } from "../campaign/types";
+import { channelChip, type TransmissionLine } from "../campaign/types";
 import { saves } from "./SaveManager";
 
 /**
@@ -70,11 +70,20 @@ class TransmissionManager {
 
     events.on("pause:changed", (paused) => (paused ? this.freeze("pause") : this.thaw("pause")));
     events.on("fight:changed", (on) => this.setFighting(on));
+    events.on("game:start", () => (this.closing = false));
+  }
+
+  /** The chapter is over: what is left plays now, fight or no fight. */
+  private closing = false;
+  public closeChapter() {
+    this.closing = true;
+    this.setFighting(false);
   }
 
   /** A fight started or ended: recordings step aside, then come back. */
   private setFighting(on: boolean) {
-    this.fighting = on;
+    this.fighting = on && !this.closing;
+    on = this.fighting;
     if (!on) {
       this.pump();
       return;
@@ -144,7 +153,7 @@ class TransmissionManager {
     this.showing = true;
     this.current = line;
     const radio = line.channel === "radio";
-    this.chip.textContent = radio ? "● LIVE" : "▶ REC";
+    this.chip.textContent = channelChip(line.channel);
     this.header.textContent = line.header;
     this.body.textContent = line.body;
     this.panel.classList.toggle("radio", radio);

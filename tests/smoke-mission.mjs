@@ -96,6 +96,8 @@ await waitFor(page, () => {
   const m = window.__astra.getMission();
   return m.actIndex === 2 && m.evacActive;
 }, "act III");
+// (The clock starts once the act card has been read)
+await waitFor(page, () => !document.getElementById("act-card")?.classList.contains("visible"), "act III card read");
 const e0 = (await page.evaluate(() => window.__astra.getMission())).evacRemaining;
 await sleep(4000);
 const e1 = (await page.evaluate(() => window.__astra.getMission())).evacRemaining;

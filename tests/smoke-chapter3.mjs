@@ -29,12 +29,22 @@ await page.evaluateOnNewDocument(() => {
   );
 });
 await bootAndStart(page);
+{
+  // The tools the earlier chapters gave are in hand from the start
+  const kit = await page.evaluate(() => window.__astra.getPlayerState());
+  if (!kit.hasCutter || !kit.hasTether) throw new Error(`started without the earlier chapters' tools: ${JSON.stringify({ cutter: kit.hasCutter, tether: kit.hasTether })}`);
+  log(`carried in: the cutter and the tether`);
+}
 
 const ev = (fn, arg) => page.evaluate(fn, arg);
 const sim = async () => (await ev(() => window.__astra.getMission())).stats.time;
 const keepAlive = () => ev(() => window.__astra.setOxygen(100));
 const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` });
 const radius = (p) => Math.hypot(p.x, p.y, p.z);
+
+/** A codex entry arrives once the lines that tell it have been heard. */
+// (Runs in the page: the id comes in as its argument, not a closure)
+const codexHas = async (id) => (await window.__astra.getSave()).codex.includes(id);
 
 async function untilSim(check, label, simBudget, arg, alive = true) {
   const start = await sim();
@@ -198,7 +208,8 @@ await readEcho("echo-3", "forest");
 log("down the ledges: three echoes read");
 
 // --- Act II: the crystal forest; a burrower ---
-await untilSim(async () => window.__astra.getMission().actIndex === 1, "act II", 10);
+// (An act waits for the lines still being told, then a moment's quiet)
+await untilSim(async () => window.__astra.getMission().actIndex === 1, "act II", 35);
 await ev(() => window.__astra.killKind("mite"));
 await untilSim(
   async () => (await window.__astra.getCombat()).positions.some((p) => p.kind === "burrower" && p.state === "telegraph"),
@@ -218,13 +229,13 @@ await goTo("renn");
 await untilSim(onObjective, "at Renn", 8, "renn");
 await sleep(3200);
 await readEcho("renn", "beacon");
-if (!(await ev(async () => (await window.__astra.getSave()).codex.includes("renn")))) throw new Error("Renn not in the codex");
+await untilSim(codexHas, "Renn in the codex", 45, "renn");
 await shot("c3-renn");
 log("Renn found in the crystal; his last echo read");
 
 await clearAll(); // the beacon's ambush (before the Warden: this would kill it too)
 await goTo("beacon");
-await untilSim(async () => window.__astra.getMission().actIndex === 2, "act III", 15);
+await untilSim(async () => window.__astra.getMission().actIndex === 2, "act III", 45);
 
 // --- Act III: the Warden ---
 // Risen: out of the ground (it is rarely still for long once it's up)

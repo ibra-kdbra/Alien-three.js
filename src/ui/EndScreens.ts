@@ -1,4 +1,6 @@
 import { events } from "../utils/EventBus";
+import { channelChip } from "../campaign/types";
+import { inputManager } from "../managers/InputManager";
 import { transmissions } from "../managers/TransmissionManager";
 import { saves } from "../managers/SaveManager";
 import { gameSettings } from "../core/GameSettings";
@@ -49,13 +51,13 @@ function tipFor(reason: string, top: O2Cause | undefined): string {
     case "CRUSHED BY THE SCAR'S GUARDIAN":
       return "The guardian crouches before it slams. Back out of reach when it winds up, then cut into it.";
     case "THE FALL CRACKED THE SUIT":
-      return "Falls past about 15 m crack the suit. Hold Space while falling: the jetpack brakes the drop. Go down ledge by ledge.";
+      return inputManager.keyed("Falls past about 15 m crack the suit. Hold {jump} while falling: the jetpack brakes the drop. Go down ledge by ledge.");
     case "TAKEN FROM BELOW":
       return "A ripple in the ground means a burrower is under it. Keep moving when the ground shivers, then shoot it while it's up.";
     case "THE WARDEN CRUSHED YOU":
       return "Every Warden attack marks the ground first. Leave the red ring; break the crystal pillars to drop its shield.";
     case "TAKEN BY A STALKER IN THE STORM":
-      return "Stalkers can't be seen while still. Listen for the clicks, then move; a sonar ping (F) or a pulse shows them, and the station deck refills your suit.";
+      return inputManager.keyed("Stalkers can't be seen while still. Listen for the clicks, then move; a sonar ping ({scanner}) or a pulse ({pulse}) shows them, and the station deck refills your suit.");
     case "SUIT BREACHED BY STORM-SPAWN":
       return "Storm-spawn drain your suit on contact. Fire in bursts, sidestep when one crouches to lunge, and move when a spitter flares magenta.";
   }
@@ -147,7 +149,7 @@ class EndScreens {
       /* private browsing */
     }
     if (deaths >= 2 && !gameSettings.assist) {
-      resumeText += " Assist mode (pause menu → Gameplay) lowers every O₂ loss by 40%.";
+      resumeText += " Assist mode (Pause → Settings → Gameplay) lowers every O₂ loss by 40%.";
     }
     $("go-resume").textContent = resumeText;
 
@@ -169,25 +171,27 @@ class EndScreens {
     const reveal = () => {
       const r = missionManager.result;
       if (r) {
-        $("win-eyebrow").textContent = `CHAPTER ${r.chapterNumber} · ${r.chapterTitle} · COMPLETE`;
+        $("win-eyebrow").textContent = r.last ? `ASTRA: LOST SIGNAL · THE END` : `CHAPTER ${r.chapterNumber} · ${r.chapterTitle} · COMPLETE`;
         const title = r.title ?? "SIGNAL RESTORED";
         $("win-title").textContent = title;
         $("win-title").dataset.text = title;
         $("win-headline").textContent = r.headline;
         const s = r.stats;
-        const newBest = r.previousBest !== undefined && s.time < r.previousBest;
-        const timeCell =
-          mmss(s.time) +
-          (newBest ? `<span class="best">NEW BEST</span>` : "") +
-          (r.previousBest !== undefined && !newBest ? ` <span style="color:var(--text-3)">· best ${mmss(r.previousBest)}</span>` : "");
+        // A run resumed at a checkpoint is timed from there: no best from it
+        const newBest = r.fullRun && r.previousBest !== undefined && s.time < r.previousBest;
+        const timeCell = r.fullRun
+          ? mmss(s.time) +
+            (newBest ? `<span class="best">NEW BEST</span>` : "") +
+            (r.previousBest !== undefined && !newBest ? ` <span style="color:var(--text-3)">· best ${mmss(r.previousBest)}</span>` : "")
+          : `${mmss(s.time)} <span style="color:var(--text-3)">· from the checkpoint</span>`;
         const missing = r.padsTotal - s.padsFound;
         $("win-stats").innerHTML = [
-          row("SURFACE TIME", timeCell),
+          row("MISSION TIME", timeCell),
           row("DISTANCE COVERED", `${Math.round(s.distance)} m`),
           row("STORM-SPAWN DOWN", String(s.kills)),
           row("O₂ RECOVERED", `${Math.round(s.o2Collected)}%`),
           row(
-            "MERIDIAN LOGS",
+            "DATA PADS",
             `${s.padsFound}/${r.padsTotal}${missing > 0 ? ` <span style="color:var(--text-3)">· ${missing} still out there</span>` : ""}`,
           ),
         ].join("");
@@ -195,7 +199,7 @@ class EndScreens {
         const tx = r.transmission;
         $("win-transmission").hidden = !tx;
         if (tx) {
-          $("win-tx-chip").textContent = tx.channel === "radio" ? "● LIVE" : "▶ REC";
+          $("win-tx-chip").textContent = channelChip(tx.channel);
           $("win-tx-header").textContent = tx.header;
           $("win-tx-body").textContent = tx.body;
           $("win-transmission").classList.toggle("radio", tx.channel === "radio");

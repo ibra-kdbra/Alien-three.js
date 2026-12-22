@@ -75,6 +75,7 @@ export const CHAPTER_4: Chapter = {
       {
         dir: along(STATION, HEART, 0.2, -6),
         header: "VASQUEZ — SCRATCHED INTO A ROCK",
+        mark: true,
         body: "An arrow, pointing into the wind, and a date three years old. Under it, newer, the same hand: “STILL WALKING.”",
       },
     ],
@@ -93,16 +94,13 @@ export const CHAPTER_4: Chapter = {
           radius: 4,
           text: "FOLLOW VASQUEZ'S TRAIL",
           marker: { label: "TRAIL", className: "waypoint-cache" },
-          announce: ["THE WIND COMES IN BREATHS — SHELTER BEHIND ROCK WHEN IT GUSTS", "warn"],
-          onComplete: {
-            transmissions: [
-              {
-                header: "CMDR. E. VASQUEZ — LIVE",
-                body: "“You feel it now. In, and out. When it breathes out, get behind something heavy. When it breathes in, walk. That's the whole trick. Took me a year.”",
-                channel: "radio",
-              },
-            ],
-          },
+          onStart: [
+            {
+              header: "CMDR. E. VASQUEZ",
+              body: "“You feel it now. In, and out. When it breathes out, get behind something heavy. When it breathes in, walk. That's the whole trick. Took me a year.”",
+              channel: "radio",
+            },
+          ],
         },
         {
           kind: "reach",
@@ -124,7 +122,7 @@ export const CHAPTER_4: Chapter = {
       ],
     },
     {
-      card: { num: "ACT II", title: "THE BREATHING HEART", sub: "She has been waiting three years." },
+      card: { num: "ACT II", title: "THE EYE", sub: "She has been waiting three years." },
       tone: 2,
       enterDelayMs: 2400,
       objectives: [
@@ -147,22 +145,24 @@ export const CHAPTER_4: Chapter = {
           onComplete: {
             transmissions: [
               {
-                header: "CMDR. E. VASQUEZ — LIVE",
-                body: "“That's close enough. The crystal's in the suit now; it's been breathing for me for three years. Sol got to Renn before I did. She sat down beside him and it took her too. I walked until the wind stopped pushing. This is where it stops.”",
+                header: "CMDR. E. VASQUEZ",
+                body: "“That's close enough. The crystal's in the suit now; it's been breathing for me for three years. Sol got to Renn before I did. She sat down beside him and it took her too. I walked until the wind stopped pushing. This is where it stops. Sol told you the beacon wasn't us any more. It's still me. Mostly.”",
                 channel: "radio",
               },
               {
-                header: "CMDR. E. VASQUEZ — LIVE",
-                body: "“Renn was right about what it is. The relays are a needle in it. A little traffic wakes it a little. A full broadcast, loud enough to land a capsule today, wakes all of it: one storm, the whole sky. Nothing on the surface lives through that. Not me.”",
+                header: "CMDR. E. VASQUEZ",
+                body: "“Renn was right: it's alive. Sol was right about what we did to it. The relays are a needle in it. A little traffic wakes it a little. A full broadcast, loud enough to land a capsule today, wakes all of it: one storm, the whole sky. Nothing that stays on the surface lives through that. Not me.”",
                 channel: "radio",
               },
               {
-                header: "CMDR. E. VASQUEZ — LIVE",
+                header: "CMDR. E. VASQUEZ",
                 body: "“Or we shut every node down and it goes back to sleep. The ship comes in forty days and has to find us blind. I shut it down once. Before that I left Hale on a ridge in a storm. I'm done making these calls. The uplink's behind you.”",
                 channel: "radio",
               },
             ],
             codex: ["vasquez", "truth"],
+            // The eye: the wind stops pushing here
+            calm: true,
           },
         },
         {
@@ -172,11 +172,13 @@ export const CHAPTER_4: Chapter = {
           radius: 4,
           text: "DECIDE AT THE UPLINK",
           marker: { label: "UPLINK", className: "waypoint-extract" },
+          // Not while she is still telling you why
+          afterStory: true,
           title: "THE NETWORK",
-          body: "BROADCAST puts every node behind one call: the capsule gets its lock and comes down today, through the storm the call starts. SILENCE shuts every node down: the planet settles, and in forty days a ship comes looking for you blind.",
+          body: "Every relay you lit answers to this console. A capsule can only come down through storm cover on a ground lock, and only a call on every node at once is loud enough to give it one.",
           options: [
-            { id: "broadcast", label: "BROADCAST", cost: "Go home today. The planet wakes into one storm, and Vasquez dies in it." },
-            { id: "silence", label: "SILENCE", cost: "Forty days on the station's air. With no lock, the ship may not find you." },
+            { id: "broadcast", label: "BROADCAST", cost: "Light every node. The capsule lands today. The planet wakes into one storm, and Vasquez dies in it." },
+            { id: "silence", label: "SILENCE", cost: "Shut every node down. The planet sleeps. Forty days on the station's air, beside her, and a ship that must find you without a lock." },
           ],
         },
       ],
@@ -193,10 +195,27 @@ export const CHAPTER_4: Chapter = {
           target: { kind: "site", id: "uplink" },
           seconds: 60,
           packs: { firstAfter: 4, every: 12, stalkers: 1, skitters: 2 },
-          text: "HOLD ON UNTIL THE RESCUE LOCK HOLDS",
+          text: "HOLD THE UPLINK UNTIL THE CAPSULE LOCKS ON",
           marker: { label: "UPLINK", className: "waypoint-extract" },
           announce: ["FULL BROADCAST — THE PLANET IS WAKING", "danger"],
           alarm: true,
+          onStart: [
+            {
+              header: "CMDR. E. VASQUEZ",
+              body: "“All right. Keep your back to the console, Vega. Here it comes.”",
+              channel: "radio",
+            },
+          ],
+          cues: [
+            {
+              after: 30,
+              line: {
+                header: "CMDR. E. VASQUEZ",
+                body: "“It's in the suit now. Don't come over here. Watch the lock, not me.”",
+                channel: "radio",
+              },
+            },
+          ],
         },
       ],
     },
@@ -218,6 +237,13 @@ export const CHAPTER_4: Chapter = {
           onComplete: {
             calm: true,
             logs: [["THE NETWORK IS DARK — THE WIND IS DROPPING", "success"]],
+            transmissions: [
+              {
+                header: "CMDR. E. VASQUEZ",
+                body: "“That's the last one. Quietest it's been in three years. Come and sit, Vega. Not that close.”",
+                channel: "radio",
+              },
+            ],
           },
         },
         {
@@ -237,11 +263,11 @@ export const CHAPTER_4: Chapter = {
     broadcast: {
       launch: false,
       title: "SIGNAL HOME",
-      band: { eyebrow: "RESCUE LOCK · ACQUIRED", title: "THE PLANET WAKES" },
+      band: { eyebrow: "RESCUE LOCK · ACQUIRED", title: "ALL ACCOUNTED FOR" },
       headline: "The capsule found your lock through the storm. You are going home.",
       epitaph: "Behind you the whole sky turned to weather, and the relays held the lock until they burned.",
       transmission: {
-        header: "CMDR. E. VASQUEZ — LIVE",
+        header: "CMDR. E. VASQUEZ",
         body: "“Vega. Log it properly. MERIDIAN: four crew, all accounted for. Commander last.”",
         channel: "radio",
       },
@@ -249,11 +275,11 @@ export const CHAPTER_4: Chapter = {
     silence: {
       launch: false,
       title: "SILENCE",
-      band: { eyebrow: "MERIDIAN NETWORK · DARK", title: "THE PLANET SLEEPS" },
+      band: { eyebrow: "MERIDIAN NETWORK · DARK", title: "DAY ONE OF FORTY" },
       headline: "The network is dark, and the storms are already coming further apart.",
       epitaph: "The station has air for forty days. Every morning you walk out to the Heart and sit with her.",
       transmission: {
-        header: "CMDR. E. VASQUEZ — LIVE",
+        header: "CMDR. E. VASQUEZ",
         body: "“Listen. It's breathing slower. Day one of forty, Vega. Tell me about home.”",
         channel: "radio",
       },

@@ -4,6 +4,7 @@ import { CHAPTER_2 } from "../../src/campaign/chapter2";
 import { CHAPTER_3 } from "../../src/campaign/chapter3";
 import { CHAPTER_4 } from "../../src/campaign/chapter4";
 import { CODEX } from "../../src/campaign/codex";
+import { carriedTools } from "../../src/campaign";
 import type { Chapter, Objective, Outcome } from "../../src/campaign/types";
 
 /**
@@ -113,5 +114,14 @@ describe("the campaign", () => {
   it("has a codex with unique ids, each with words in it", () => {
     expect(codexIds.size).toBe(CODEX.length);
     for (const c of CODEX) expect(c.body.trim().length, c.id).toBeGreaterThan(40);
+  });
+});
+
+describe("the tools a chapter starts with", () => {
+  it("are what the chapters before it handed over", () => {
+    expect(carriedTools(CHAPTER_1)).toEqual({ cutter: false, tether: false });
+    expect(carriedTools(CHAPTER_2)).toEqual({ cutter: true, tether: false });
+    expect(carriedTools(CHAPTER_3)).toEqual({ cutter: true, tether: true });
+    expect(carriedTools(CHAPTER_4)).toEqual({ cutter: true, tether: true });
   });
 });

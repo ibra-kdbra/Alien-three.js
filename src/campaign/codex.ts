@@ -38,7 +38,7 @@ export const CODEX: CodexEntry[] = [
     category: "STORM-SPAWN",
     title: "THE SCAR'S GUARDIAN",
     source: "CMDR. E. VASQUEZ — INCIDENT REPORT",
-    body: "Bigger, older, slower. It crouches before it slams, and the ground marks where it will land: be outside the ring. I put a full cutter cell into it and it only called for more. They came up behind us.",
+    body: "Bigger, older, slower. It crouches before it slams, and the ground marks where it will land: be outside the ring. I held the cutter on it until it vented, and it only called for more. They came up behind us.",
     hint: "Sonar ping the guardian in the Scar.",
   },
   {
@@ -94,7 +94,7 @@ export const CODEX: CodexEntry[] = [
     category: "THE PLANET",
     title: "THE IMMUNE RESPONSE",
     source: "DR. A. SOL — RESEARCH SUMMARY",
-    body: "No lineage, no young, no waste. They grow out of the crust wherever it is disturbed and sink back when the disturbance stops. Onset tracks the generator, the relays, the crew's footsteps. In a patient it would be inflammation. MERIDIAN was the splinter.",
+    body: "The response scales with the disturbance: one footstep, nothing; the generator, a handful; a relay, a wave. They sink back within minutes of the source going quiet. In a patient it would be inflammation. MERIDIAN was the splinter.",
     hint: "Open Dr. Sol's lab at the rim station.",
   },
   {

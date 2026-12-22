@@ -19,8 +19,14 @@ export interface TransmissionLine {
   /**
    * "log": a recording (MERIDIAN logs, data pads, manifests).
    * "radio": a live voice on the suit radio.
+   * "mark": something written or carved, found where it was left.
    */
-  channel?: "log" | "radio";
+  channel?: "log" | "radio" | "mark";
+}
+
+/** The tag a line wears in the story panel and the journal. */
+export function channelChip(channel: TransmissionLine["channel"]): string {
+  return channel === "radio" ? "● LIVE" : channel === "mark" ? "◆ FOUND" : "▶ REC";
 }
 
 /** The full-screen title card shown when an act begins. */
@@ -85,6 +91,12 @@ interface ObjectiveBase {
   ambush?: { burrowers?: number; mites?: number; skitters?: number; spitters?: number };
   /** Only played on this branch of a choice (skipped on the others). */
   branch?: string;
+  /** Lines heard as the objective becomes current. */
+  onStart?: TransmissionLine[];
+  /** Lines heard this many seconds into the objective (a long hold's turns). */
+  cues?: { after: number; line: TransmissionLine }[];
+  /** Becomes current only once the lines before it have been heard (a choice waits for its reasons). */
+  afterStory?: boolean;
   onComplete?: Outcome;
 }
 
@@ -230,6 +242,8 @@ export interface DataPad {
   dir: THREE.Vector3;
   header: string;
   body: string;
+  /** Written or carved, not a recording. */
+  mark?: boolean;
 }
 
 /** A chapter set piece placed in the world (src/ecs/factories/SiteFactory.ts). */

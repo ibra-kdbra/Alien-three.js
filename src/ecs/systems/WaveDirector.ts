@@ -5,6 +5,7 @@ import { events } from "../../utils/EventBus";
 import { missionState } from "../../managers/MissionManager";
 import type { Entity } from "../components";
 import { PLANET_RADIUS } from "../../core/Constants";
+import { moreToCome } from "./CreatureSystem";
 
 /**
  * The wave director: one coordinator for every storm-spawn on the field,
@@ -208,7 +209,8 @@ export function updateWaveDirector(dt: number) {
         c.stateTime = RETREAT_TIME - REGROUP_TIME; // a shorter fall-back than a wounded one
         c.token = false;
       }
-      events.emit("log:message", "THEY'RE FALLING BACK — REGROUPING", "warn");
+      // (Not as the next stage comes up: "falling back" and "more surfacing" in one breath)
+      if (!moreToCome()) events.emit("log:message", "THEY'RE FALLING BACK — REGROUPING", "warn");
     }
   }
 

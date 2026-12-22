@@ -480,7 +480,7 @@ export function spawnBrute(around: THREE.Vector3) {
       minionsSpawned: false,
     },
   });
-  events.emit("log:message", "MASSIVE SEISMIC SIGNATURE — SOMETHING OLD IS RISING", "danger");
+  events.emit("log:message", "THE GROUND IS MOVING — SOMETHING OLD IS RISING", "danger");
   audioManager.playCreatureAlert(group.position);
   events.emit("sound:caption", "Something vast, moving underground", group.position);
 }
@@ -674,6 +674,10 @@ export function fightLeft(): number {
 let fightPending = 0;
 export function setFightPending(n: number) {
   fightPending = n;
+}
+/** More of the open fight is still to come up. */
+export function moreToCome(): boolean {
+  return fightPending > 0;
 }
 
 export function aliveCreatureCount(): number {
@@ -890,13 +894,16 @@ export function spawnMites(count: number, around: THREE.Vector3) {
   }
   audioManager.playMiteHiss(around);
   events.emit("sound:caption", "Mites hissing", around);
-  events.emit("log:message", "MITES — THE SONAR WILL JAM. PULSE THEM (Q)", "danger");
+  // Taught once a run; after that the hiss and the swarm say it
+  if (!mitesTaught) events.emit("log:message", "MITES — THE SONAR WILL JAM. PULSE THEM ({pulse})", "danger");
+  mitesTaught = true;
 }
+
+let mitesTaught = false;
 
 /** The Warden rises at `at`, slowly. */
 export function spawnWarden(at: THREE.Vector3) {
   addCreature("warden", at.clone().normalize(), WARDEN_HP, WARDEN_SPEED, { engaged: true, phaseReached: 1 });
-  events.emit("log:message", "THE WARDEN", "danger");
 }
 
 /** Three pillars erupt around `center`, each marked on the ground first. */
@@ -1110,10 +1117,10 @@ export function spawnStalkers(count: number, around: THREE.Vector3) {
 }
 
 /** The storm has passed: every stalker sinks back into the rock. */
-export function dissolveStalkers() {
+export function dissolveStalkers(everything = false) {
   for (const e of queries.creatures.entities) {
     const c = e.creature;
-    if (c?.kind !== "stalker" || c.state === "dying") continue;
+    if (!c || (!everything && c.kind !== "stalker") || c.state === "dying") continue;
     c.vanish = true;
     c.state = "dying";
     c.stateTime = 0;

@@ -49,7 +49,7 @@ export interface SaveData {
 export interface JournalLine {
   header: string;
   body: string;
-  channel?: "log" | "radio";
+  channel?: "log" | "radio" | "mark";
 }
 
 function empty(): SaveData {
@@ -88,7 +88,7 @@ function sanitize(raw: any): SaveData {
   if (Array.isArray(raw?.journal)) {
     save.journal = raw.journal
       .filter((l: any) => typeof l?.header === "string" && typeof l?.body === "string")
-      .map((l: any) => ({ header: l.header, body: l.body, channel: l.channel === "radio" ? "radio" : "log" }));
+      .map((l: any) => ({ header: l.header, body: l.body, channel: l.channel === "radio" || l.channel === "mark" ? l.channel : "log" }));
   }
   return save;
 }
@@ -171,11 +171,12 @@ class SaveManager {
   }
 
   /** A chapter was won: mark it complete and keep the best time. */
-  public recordWin(chapter: string, time: number) {
+  /** A chapter won; `time` is null for a run resumed at a checkpoint (no best time from it). */
+  public recordWin(chapter: string, time: number | null) {
     const rec = this.data.chapters[chapter] ?? { completed: false, wins: 0 };
     rec.completed = true;
     rec.wins += 1;
-    if (rec.bestTime === undefined || time < rec.bestTime) rec.bestTime = time;
+    if (time !== null && (rec.bestTime === undefined || time < rec.bestTime)) rec.bestTime = time;
     this.data.chapters[chapter] = rec;
     this.data.checkpoint = null; // the next run of it is a fresh story
     this.persist();

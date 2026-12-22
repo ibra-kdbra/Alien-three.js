@@ -98,7 +98,7 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
         ud.stages = stages;
         ud.stage = 1;
         setFightPending(stages.slice(1).reduce((n, s) => n + stageSize(s), 0));
-        events.emit("log:message", "RELAY BOOTING — CLEAR THE STORM-SPAWN", "warn");
+        // (The banner says it: RELAY BOOTING · CLEAR THE STORM-SPAWN; the klaxon sounds it)
         audioManager.playKlaxon(object3d.position);
         continue;
       }
@@ -112,8 +112,8 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
       const s = stages[ud.stage++];
       spawnStage(s, object3d.position, playerPos);
       setFightPending(stages.slice(ud.stage).reduce((n, x) => n + stageSize(x), 0));
-      if (s.brute) events.emit("log:message", "THE GROUND BEHIND THE RELAY IS MOVING — THE GUARDIAN", "danger");
-      else if (s.behind) {
+      // (The guardian announces itself as it rises)
+      if (!s.brute && s.behind) {
         events.emit("log:message", "MORE SURFACING — BEHIND YOU", "danger");
         events.emit("sound:caption", "Shrieks behind you", playerPos);
       }

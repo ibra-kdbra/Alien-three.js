@@ -84,11 +84,18 @@ export const CHAPTER_2: Chapter = {
           radius: 5,
           text: "FIND THE CRASHED LANDER",
           marker: { label: "LANDER", className: "waypoint-cache" },
+          onStart: [
+            {
+              header: "AURA — CABIN STATUS",
+              body: "“Cabin air: nine days, Vega. Rescue: forty. MERIDIAN's rim station ran its own scrubbers; it stands on the shelf past their pilot's lander, and the lander's black box is still pinging. Recommend you start there.”",
+              channel: "radio",
+            },
+          ],
           onComplete: {
             transmissions: [
               {
                 header: "LANDER BLACK BOX — PILOT J. HALE",
-                body: "“Storm caught me on the ridge run. I'm down, I'm fine, the hull isn't. Vasquez, if you come for the tether rig it's in the cargo bay, it'll get you up the shelf faster than the stairs ever did. The stairs are gone, by the way. Something took them.”",
+                body: "“Storm caught me on the ridge run. I'm down, I'm fine, the hull isn't. Vasquez, if you come for the tether rig it's in the cargo bay, it'll get you up the shelf faster than the stairs ever did. The stairs are gone, by the way. Something took them.” The recording runs on: nine hours of wind, and no more voice.",
               },
             ],
             grantTether: true,
@@ -108,7 +115,7 @@ export const CHAPTER_2: Chapter = {
             transmissions: [
               {
                 header: "RIM STATION — AUTOMATED GREETING",
-                body: "“Welcome back, MERIDIAN. Station dormant: 1,114 days. Power: offline. Life support: offline. Laboratory: sealed by Dr. A. Sol.”",
+                body: "“Welcome back, MERIDIAN. Station dormant: 1,114 days. Power: offline. Life support: offline. Laboratory: sealed by Dr. A. Sol. Lab airlock: fault.”",
               },
             ],
             oxygen: 20,
@@ -136,7 +143,7 @@ export const CHAPTER_2: Chapter = {
             transmissions: [
               {
                 header: "MERIDIAN LOG 188 — DR. A. SOL",
-                body: "“Every time the generator turns over they come up the shelf. Not to the noise: to the hum in the rock. Renn's right, it isn't the sound. It's the vibration.”",
+                body: "“Every time the generator turns over, they come up the shelf. Not for the noise: for the hum in the rock. Renn says I need sleep. I say the rock is listening.”",
               },
             ],
             logs: [["STATION POWER RESTORED", "success"]],

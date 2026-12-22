@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import puppeteer from "puppeteer-core";
 import { execSync } from "node:child_process";
 
@@ -44,7 +46,46 @@ export async function launch() {
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(String(e)));
+  if (process.env.ASTRA_CAPTURE) await capture(page, process.env.ASTRA_CAPTURE);
   return { browser, page, errors };
+}
+
+/**
+ * ASTRA_CAPTURE=<dir>: a record of the run as a player meets it. Whenever
+ * the objective, a transmission, a hint, a caption, the act card, a choice
+ * or an end screen changes, its text goes to <dir>/story.log and, a moment
+ * later (once it is drawn), a screenshot to <dir>/NNN-<what>.png.
+ */
+async function capture(page, dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const story = path.join(dir, "story.log");
+  fs.writeFileSync(story, "");
+  let n = 0;
+  let pending = null;
+  await page.exposeFunction("__astraCapture", (what, text) => {
+    fs.appendFileSync(story, `${new Date().toISOString().slice(11, 19)} [${what}] ${text}\n`);
+    clearTimeout(pending);
+    const name = `${String(++n).padStart(3, "0")}-${what}`;
+    pending = setTimeout(() => page.screenshot({ path: path.join(dir, `${name}.png`) }).catch(() => {}), 700);
+  });
+  await page.evaluateOnNewDocument(() => {
+    const WATCH = ["obj-text", "transmission", "hud-hint", "captions", "act-card", "choice", "game-over-screen", "mission-complete-screen", "prompt", "deploy-overlay"];
+    const last = {};
+    // (Not offsetParent: it is null for every fixed panel)
+    const visible = (el) => {
+      if (!el || !el.getClientRects().length) return false;
+      const s = getComputedStyle(el);
+      return s.display !== "none" && s.visibility !== "hidden" && +s.opacity > 0.05;
+    };
+    setInterval(() => {
+      for (const id of WATCH) {
+        const el = document.getElementById(id);
+        const text = visible(el) ? el.innerText.replace(/\s+/g, " ").trim() : "";
+        if (text && text !== last[id]) window.__astraCapture?.(id, text);
+        last[id] = text;
+      }
+    }, 250);
+  });
 }
 
 export async function waitFor(page, fn, label, timeoutMs = 120000) {

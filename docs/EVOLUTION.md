@@ -1728,3 +1728,44 @@ the network throttled; times are from opening the page.
 - Not changed: the 107 shader programs compiled behind the title. On a
   real graphics card that is the next cost to look at; in the software
   renderer used here it cannot be measured fairly.
+
+## Era 55 — Fresh eyes
+
+Five reviewers who had not seen the game played all four chapters through
+recorded runs (`ASTRA_CAPTURE=<dir>` in the test helpers writes every
+objective, line, prompt, act card and end screen to a story log with a
+screenshot of each), then read the chapters' text. What they found, once
+checked, and what changed:
+
+- **Chapters 2 to 4 started without the cutter and the tether.** A later
+  chapter now carries in every tool the earlier ones gave
+  (`carriedTools` in `src/campaign/index.ts`); the chapter tests check it.
+- **The story waits for itself.** An act, a chapter's end and an
+  objective marked `afterStory` wait for the lines still being told,
+  then a moment's quiet (never more than 25 s). A codex entry told by a
+  line unlocks once the line has been heard. The storm and wind clocks
+  start when the act card has been read. At a chapter's end the last
+  lines play whatever stragglers are left, and when a storm passes or
+  the Warden falls everything it brought sinks back into the rock.
+- **The writing.** AURA is named at the start; Vasquez's pad on the Scar
+  floor agrees with her last log; the ending says each thing once. Sol's
+  thread runs into the Scar: AURA reads her door log, and her own echo
+  waits at Renn's column. The sonar has one verb (ping); found things
+  that were stage directions are lines spoken live; a carving reads
+  ◆ FOUND, not ▶ REC. After the choice Vasquez keeps talking in both
+  endings, and the last screen says THE END.
+- **The HUD says each thing once.** World markers keep out of the
+  objective banner, the story panel and the act card, and hide when you
+  stand on them. The doubled relay-booting, guardian, regroup and wave
+  messages are gone; low-air advice fits where you are (shards in a
+  fight, the AIR marker out of one) and stays quiet while you refill;
+  the critical number stays solid over a red storm. The Heart's wind
+  reads calm in a lull and red in a gust. Field notes are short.
+  Prompts, tips and the journal read the bound keys.
+- **Teaching.** The roll is taught as the first guardian winds up, the
+  sonar when the first stalker comes close, the tether at the foot of
+  the shelf.
+- **Menus.** The chapter list sits in the lower right and fits a 720p
+  screen, and BEGIN names the chapter. Settings open on Display, with a
+  visible scrollbar. A new chapter's deploy screen names the chapter; a
+  run picked up from a checkpoint records no best time.

@@ -28,6 +28,12 @@ await page.evaluateOnNewDocument(() => {
   );
 });
 await bootAndStart(page);
+{
+  // The tools the earlier chapters gave are in hand from the start
+  const kit = await page.evaluate(() => window.__astra.getPlayerState());
+  if (!kit.hasCutter) throw new Error(`started without the earlier chapters' tools: ${JSON.stringify({ cutter: kit.hasCutter, tether: kit.hasTether })}`);
+  log(`carried in: the cutter`);
+}
 
 const ev = (fn, arg) => page.evaluate(fn, arg);
 const sim = async () => (await ev(() => window.__astra.getMission())).stats.time;
@@ -35,6 +41,10 @@ const keepAlive = () => ev(() => window.__astra.setOxygen(100));
 const shot = async (name) => SHOTS && page.screenshot({ path: `${SHOTS}/${name}.png` });
 
 /** Poll `check` (in the page) until it holds or `simBudget` sim seconds pass. */
+/** A codex entry arrives once the lines that tell it have been heard. */
+// (Runs in the page: the id comes in as its argument, not a closure)
+const codexHas = async (id) => (await window.__astra.getSave()).codex.includes(id);
+
 async function untilSim(check, label, simBudget, arg, { alive = true } = {}) {
   const start = await sim();
   const wallStart = Date.now();
@@ -67,8 +77,8 @@ log("dropship stays shut outside an evacuation");
 // --- The lander: the tether ---
 await ev(() => window.__astra.standNear("lander", 3));
 await untilSim(objective(), "lander found", 10, "station");
-const save1 = await ev(() => window.__astra.getSave());
-if (!save1.codex.includes("tether") || !save1.codex.includes("lander")) throw new Error("lander codex entries missing");
+await untilSim(codexHas, "tether codex entry", 45, "tether");
+await untilSim(codexHas, "lander codex entry", 45, "lander");
 await shot("c2-lander");
 log("lander found: tether recovered");
 
@@ -215,7 +225,7 @@ await bootMachine("scrubbers", "lab");
 }
 
 await bootMachine("lab", "storm");
-if (!(await ev(() => window.__astra.getSave())).codex.includes("immune")) throw new Error("Sol's research not in the codex");
+await untilSim(codexHas, "Sol's research in the codex", 45, "immune");
 log("Sol's lab open: the immune response");
 
 // --- Act III: the storm and the stalkers ---

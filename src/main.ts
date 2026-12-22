@@ -901,6 +901,8 @@ async function bootstrap() {
         oxygen: player.playerControl.oxygen,
         fuel: player.playerControl.jetpackFuel,
         velocity: { ...player.playerControl.velocity },
+        hasCutter: !!player.playerControl.hasCutter,
+        hasTether: !!player.playerControl.hasTether,
       };
     },
   };

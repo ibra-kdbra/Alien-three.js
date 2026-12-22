@@ -149,8 +149,7 @@ function collect(entity: Entity) {
   spawnImpact(at, _n, datapad ? 0xffaa44 : 0x66eeff, datapad ? 10 : 7, 2.4);
 
   if (datapad) {
-    events.emit("datapad:collected", pickup.loreIndex ?? 0);
-    events.emit("log:message", "MERIDIAN DATA PAD RECOVERED", "success");
+    events.emit("datapad:collected", pickup.loreIndex ?? 0); // (the mission says what it was)
   } else {
     events.emit("pickup:collected", pickup.amount);
     if (isShard(entity)) events.emit("shard:collected");

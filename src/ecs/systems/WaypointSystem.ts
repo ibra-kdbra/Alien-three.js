@@ -130,6 +130,7 @@ function placeMarker(
   const half = Math.min(80, w / 2 - 8);
   x = THREE.MathUtils.clamp(x, half, w - half);
   y = THREE.MathUtils.clamp(y, 24, h - 24);
+  y = clearOfPanels(x, y);
 
   const dist = Math.round(playerPos.distanceTo(distanceTo));
   marker.root.style.display = "flex";
@@ -142,6 +143,40 @@ function placeMarker(
   marker.root.classList.toggle("near-aim", !outside && ax * ax + ay * ay < 130 * 130);
   marker.distLabel.textContent = `${dist} m`;
   return true;
+}
+
+/**
+ * The HUD panels a marker stays out of: the objective banner, the story
+ * panel and the act card. Read once a frame, before any marker moves.
+ */
+const PANELS = ["objective", "transmission", "act-card"];
+const _panels: DOMRect[] = [];
+function readPanels() {
+  _panels.length = 0;
+  for (const id of PANELS) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    const s = getComputedStyle(el);
+    if (s.display === "none" || s.visibility === "hidden" || +s.opacity < 0.1) continue;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) _panels.push(r);
+  }
+}
+
+/** A marker centred at (x, y) that would sit on a panel goes just past its nearer edge. */
+function clearOfPanels(x: number, y: number): number {
+  const scale = parseFloat(document.documentElement.style.getPropertyValue("--hud-scale")) || 1;
+  const hw = 80 * scale;
+  const hh = 26 * scale;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const r of _panels) {
+      if (x + hw < r.left || x - hw > r.right || y + hh < r.top || y - hh > r.bottom) continue;
+      const above = r.top - hh - 6;
+      const below = r.bottom + hh + 6;
+      y = below > window.innerHeight - 24 || (above > 24 && y - above < below - y) ? above : below;
+    }
+  }
+  return y;
 }
 
 const DATA_HINT_RADIUS = 50;
@@ -160,13 +195,15 @@ export function updateWaypointSystem() {
   const playerPos = player.object3d.position;
   renderer.camera.updateMatrixWorld();
   _touched.clear();
+  readPanels();
 
   // During a relay fight the objective is the wave, not the node
   const fighting = relayBooting() && fightLeft() > 0;
   // Nothing over the opening shot: the markers come in with the HUD
   const cinematic = introPlaying();
   const target = gameState.isPlaying && !fighting && !cinematic ? getMissionTarget() : null;
-  if (target) {
+  // Standing on it: the banner already says where, the marker would only cover the view
+  if (target && playerPos.distanceTo(target.position) > 3.5) {
     const marker = getMarker("target", target.label, "waypoint-objective");
     marker.label.textContent = target.label;
     _ground.copy(target.position);

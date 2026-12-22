@@ -127,7 +127,9 @@ export class UIManager {
       actions.replaceChildren(cont, fresh, settings);
       this.primary = cont;
     } else {
-      const begin = make("BEGIN <kbd>ENTER</kbd>", "btn primary", () => this.startGame(false));
+      // Past the first chapter, BEGIN says which one it starts
+      const label = chapter.number > 1 ? `BEGIN · CHAPTER ${chapter.number} <kbd>ENTER</kbd>` : "BEGIN <kbd>ENTER</kbd>";
+      const begin = make(label, "btn primary", () => this.startGame(false));
       begin.id = "btn-begin";
       actions.replaceChildren(begin, settings);
       this.primary = begin;
@@ -189,7 +191,7 @@ export class UIManager {
       row.title = c.tagline;
       row.textContent = `${String(c.number).padStart(2, "0")}  ${c.title}`;
       const tag = document.createElement("span");
-      tag.className = "chapter-state";
+      tag.className = rec?.completed ? "chapter-state done" : "chapter-state";
       tag.textContent = state;
       row.appendChild(tag);
       row.addEventListener("click", (e) => {
@@ -349,9 +351,14 @@ export class UIManager {
     events.emit("game:start", { resume: true }); // a retry picks up at the checkpoint
     this.hideLoadingScreen();
     import("../ecs/systems/CameraSystem").then((m) => m.skipIntro());
-    // Pointer lock and audio need a user gesture, which the reload used up
-    setPaused("deploy", true);
-    this.deploy.classList.add("visible");
+    // Pointer lock and audio need a user gesture, which the reload used up.
+    // A retry says where it picks up; a new chapter says which one it is
+    const ch = activeChapter();
+    const resuming = saves.checkpoint?.chapter === ch.id;
+    this.holdForClick(
+      "CLICK OR PRESS ENTER TO DEPLOY",
+      resuming ? "You pick up at your last checkpoint" : `Chapter ${ch.number} · ${ch.title}`,
+    );
   }
 
   private engage() {
@@ -367,8 +374,8 @@ export class UIManager {
     this.deploy = document.createElement("div");
     this.deploy.id = "deploy-overlay";
     this.deploy.innerHTML =
-      '<div class="deploy-box"><div class="deploy-title">CLICK TO DEPLOY</div>' +
-      '<div class="deploy-sub">Your run resumes from the checkpoint</div></div>';
+      '<div class="deploy-box"><div class="deploy-title">CLICK OR PRESS ENTER TO DEPLOY</div>' +
+      '<div class="deploy-sub"></div></div>';
     this.deploy.addEventListener("click", () => this.engage());
     document.body.appendChild(this.deploy);
     // Enter or Space count as the click (a key press is a user gesture), and

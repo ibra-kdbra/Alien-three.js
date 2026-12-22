@@ -32,7 +32,7 @@ const CAUSE_TAG: Record<O2Cause, string> = {
   stalker: "HIT",
   fall: "FALL",
   burrower: "HIT",
-  uplink: "UPLINK",
+  uplink: "REFILL",
 };
 
 const _cam = new THREE.Vector3();
@@ -211,9 +211,14 @@ class Hud {
     const evac = state.evac;
     const brute = wave || state.boss ? bruteHealth() : null;
 
+    // The wind's clock only rides on a plain objective (not a hold, a fight or the boss)
+    const breath = !wave && !evac && !state.boss && !state.boot ? state.breath : null;
     this.objective.classList.toggle("wave", wave);
-    this.objective.classList.toggle("evac", (!!evac || !!state.breath) && !wave);
-    this.objective.classList.toggle("gust", !!state.breath?.gust && !wave);
+    this.objective.classList.toggle("evac", (!!evac || !!breath) && !wave);
+    this.objective.classList.toggle("breath", !!breath && !wave);
+    this.objective.classList.toggle("gust", !!breath?.gust);
+    // A timer row only for a clock that is running
+    if (!evac && !breath) this.objTimer.textContent = "";
     this.objective.classList.toggle("boss", brute !== null);
 
     if (wave) {
@@ -229,9 +234,9 @@ class Hud {
       this.objective.classList.toggle("urgent", evac.remaining <= 20);
       this.setText(state.text);
       this.objDist.textContent = this.distanceText();
-    } else if (state.breath && !state.boss && !state.boot) {
+    } else if (breath) {
       // Chapter 4: the wind's clock rides on the objective
-      const b = state.breath;
+      const b = breath;
       this.objEyebrow.textContent = b.label;
       this.objTimer.textContent = `0:${String(Math.ceil(b.remaining)).padStart(2, "0")}`;
       this.objBarFill.style.width = `${Math.min(100, (b.remaining / b.total) * 100)}%`;
@@ -239,7 +244,7 @@ class Hud {
       this.setText(state.text || "✓ OBJECTIVE COMPLETE");
       this.objDist.textContent = this.distanceText();
     } else if (state.boss) {
-      this.objEyebrow.textContent = "THE WARDEN";
+      this.objEyebrow.textContent = state.eyebrow;
       this.setText(wardenShielded() ? "BREAK THE CRYSTAL PILLARS" : state.text);
       this.objDist.textContent = "";
     } else if (state.boot) {

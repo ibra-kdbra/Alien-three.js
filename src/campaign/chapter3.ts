@@ -71,13 +71,13 @@ export const CHAPTER_3: Chapter = {
           id: "rim",
           target: { kind: "site", id: "echo-1" },
           radius: 6,
-          text: "GO DOWN INTO THE SCAR",
+          text: "REACH THE OPENING",
           marker: { label: "THE OPENING", className: "waypoint-beacon" },
           onComplete: {
             transmissions: [
               {
                 header: "AURA — SURVEY",
-                body: "“Vega, the floor's opened up since you crossed it. Sinkhole, thirty metres, old basalt ledges down the wall, and the beacon's at the bottom. Falls past fifteen metres will crack the suit: brake with the jetpack.”",
+                body: "“Vega, the floor's opened up since you crossed it: a sinkhole, thirty metres, old basalt ledges down the wall. MERIDIAN's beacon is at the bottom, and Sol's door log says that's where she went. Falls past fifteen metres will crack the suit: brake with the jetpack.”",
                 channel: "radio",
               },
             ],
@@ -90,14 +90,14 @@ export const CHAPTER_3: Chapter = {
           target: { kind: "site", id: "echo-1" },
           radius: 14,
           ghostTo: "ledge-1",
-          text: "SONAR THE MEMORY CRYSTAL",
+          text: "PING THE CRYSTAL AT THE EDGE",
           marker: { label: "CRYSTAL", className: "waypoint-cache" },
-          announce: ["A CRYSTAL IS GLOWING AT THE EDGE — PING IT (F)", "info"],
+          announce: ["A CRYSTAL IS GLOWING AT THE EDGE — PING IT ({scanner})", "info"],
           onComplete: {
             transmissions: [
               {
                 header: "RENN — ECHO",
-                body: "“Third day out. The floor opened an hour after I left the rover. Ledges going down, old basalt, spaced like stairs. And the air moves, Sol: down into the hole for a slow count of twenty, then back up. I'm following it.”",
+                body: "“Third day out from the station. The floor opened again this morning. Ledges going down, old basalt, spaced like stairs. And the air moves, Sol: down into the hole for a slow count of twenty, then back up. I'm following it.”",
               },
             ],
             codex: ["echoes"],
@@ -108,7 +108,7 @@ export const CHAPTER_3: Chapter = {
           id: "ledge-1",
           target: { kind: "site", id: "ledge-1" },
           radius: 3.5,
-          text: "FOLLOW RENN DOWN",
+          text: "DROP TO THE FIRST LEDGE",
           marker: { label: "LEDGE", className: "waypoint-beacon" },
         },
         {
@@ -117,7 +117,7 @@ export const CHAPTER_3: Chapter = {
           target: { kind: "site", id: "echo-2" },
           radius: 14,
           ghostTo: "ledge-2",
-          text: "SONAR THE MEMORY CRYSTAL",
+          text: "PING THE CRYSTAL ON THE LEDGE",
           marker: { label: "CRYSTAL", className: "waypoint-cache" },
           onComplete: {
             transmissions: [
@@ -133,9 +133,9 @@ export const CHAPTER_3: Chapter = {
           id: "ledge-2",
           target: { kind: "site", id: "ledge-2" },
           radius: 3.5,
-          text: "FOLLOW RENN DOWN",
+          text: "CROSS TO THE LOWER LEDGE",
           marker: { label: "LEDGE", className: "waypoint-beacon" },
-          announce: ["TOO FAR TO JUMP — JETPACK ACROSS OR TETHER (E)", "info"],
+          announce: ["TOO FAR TO JUMP — JETPACK ACROSS OR TETHER ({action})", "info"],
         },
         {
           kind: "echo",
@@ -143,13 +143,13 @@ export const CHAPTER_3: Chapter = {
           target: { kind: "site", id: "echo-3" },
           radius: 14,
           ghostTo: "renn",
-          text: "SONAR THE MEMORY CRYSTAL",
+          text: "PING THE LAST CRYSTAL",
           marker: { label: "CRYSTAL", className: "waypoint-cache" },
           onComplete: {
             transmissions: [
               {
                 header: "RENN — ECHO",
-                body: "“Something big moves under the floor. The small ones come in clouds and the scanner goes blind. When the ground shivers, move.”",
+                body: "“Halfway down I stopped hearing the wind and started hearing the floor. Something big is moving under it, Sol. Every time I stop, it stops.”",
               },
             ],
           },
@@ -176,13 +176,17 @@ export const CHAPTER_3: Chapter = {
           id: "renn",
           target: { kind: "site", id: "renn" },
           radius: 14,
-          text: "SONAR RENN",
+          text: "PING RENN'S COLUMN",
           marker: { label: "RENN", className: "waypoint-cache" },
           onComplete: {
             transmissions: [
               {
                 header: "I. RENN — LAST ECHO",
                 body: "“Last survey note. The breath doesn't start here: the wind goes into the ground at a vent upwind of the rim. The Scar is only where it was hurt once. The crystal's up to my chest and it doesn't hurt. Sol, you told me not to come down. Don't you come down.”",
+              },
+              {
+                header: "DR. A. SOL — ECHO",
+                body: "“Found him. Chest-deep, warm, still talking to the crystal. I'm staying with him. Whoever woke the station: the beacon isn't ours. Don't answer it.”",
               },
             ],
             codex: ["renn"],
@@ -195,12 +199,12 @@ export const CHAPTER_3: Chapter = {
           radius: 4,
           text: "REACH THE MERIDIAN BEACON",
           marker: { label: "BEACON", className: "waypoint-extract" },
-          ambush: { burrowers: 1, mites: 4 },
           onComplete: {
             transmissions: [
               {
-                header: "SUIT BEACON — CMDR. E. VASQUEZ",
-                body: "Set up on its stand beside the column and slaved to a suit radio: someone keys it from far off. Scratched into the casing: RENN. SOL. The boot prints leading away are glazed with crystal. They climb out of the Scar, into the wind.",
+                header: "AURA — SURVEY",
+                body: "“It's a suit beacon, Vega, on a stand, slaved to a radio somewhere else. Someone's keying it from a long way off. Two names scratched in the casing: Renn. Sol. And boot prints going away from it, glazed with crystal, up out of the Scar into the wind.”",
+                channel: "radio",
               },
             ],
           },
@@ -217,7 +221,7 @@ export const CHAPTER_3: Chapter = {
           id: "warden",
           boss: "warden",
           target: { kind: "site", id: "floor" },
-          text: "SURVIVE THE WARDEN",
+          text: "BRING DOWN THE WARDEN",
           marker: { label: "THE WARDEN", className: "waypoint-extract" },
           announce: ["THE FLOOR IS RISING — SOMETHING HUGE", "danger"],
           alarm: true,
@@ -250,7 +254,7 @@ export const CHAPTER_3: Chapter = {
     headline: "The Warden is down. Renn and Sol stay with the crystal. Vasquez went on, into the wind.",
     epitaph: "On the sinkhole floor, crystal is already closing over the place where the Warden fell.",
     transmission: {
-      header: "CMDR. E. VASQUEZ — LIVE",
+      header: "CMDR. E. VASQUEZ",
       body: "“That was its Warden. It'll grow another; it always does. Your ship says your name a lot, Vega. I'm not down there. I'm where the wind starts. Follow it, and send nothing on that network until we've talked.”",
       channel: "radio",
     },

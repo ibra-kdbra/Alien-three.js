@@ -5,6 +5,7 @@ import { audioManager } from "../../managers/AudioManager";
 import { gameState, endRun } from "../../core/GameState";
 import { damageMultiplier } from "../../core/GameSettings";
 import { reportLoss, reportRate } from "../../core/OxygenTelemetry";
+import { fightLeft } from "./CreatureSystem";
 
 const BASE_DRAIN_RATE = 0.35;      // ~100 O₂ ≈ 4.75 minutes at baseline
 const SPRINT_DRAIN_RATE = 1.5;     // sprinting burns ~4x oxygen
@@ -110,7 +111,7 @@ export function updateOxygenSystem(delta: number) {
         rate = STORM_REFUGE_RATE;
         if (!stormRefugeTold) {
           stormRefugeTold = true;
-          events.emit("log:message", "STORM IN THE SCRUBBERS — DECK AIR AT A TRICKLE", "warn");
+          events.emit("log:message", "DUST IN THE SCRUBBERS — STATION AIR AT A TRICKLE", "warn");
         }
       }
     }
@@ -139,12 +140,15 @@ export function updateOxygenSystem(delta: number) {
 
     // Warnings, on crossing (includes losses from last tick's attacks)
     const o2 = playerControl.oxygen;
-    if (lastOxygen > O2_LOW && o2 <= O2_LOW && o2 > O2_CRITICAL) {
-      events.emit("log:message", "O₂ LOW — REFILL AT A RELAY, THE DROPSHIP OR SHARDS", "warn");
+    // The advice fits where you are: in a fight the air is in the shards;
+    // out of one, the AIR marker shows the nearest refill
+    const fighting = fightLeft() > 0;
+    if (lastOxygen > O2_LOW && o2 <= O2_LOW && o2 > O2_CRITICAL && !isRefueling) {
+      events.emit("log:message", fighting ? "O₂ LOW — KILLS DROP SHARDS · GET CLOSE TO THEM" : "O₂ LOW — THE AIR MARKER SHOWS THE NEAREST REFILL", "warn");
       audioManager.playLowOxygenWarning();
     }
-    if (lastOxygen > O2_CRITICAL && o2 <= O2_CRITICAL && o2 > 0) {
-      events.emit("log:message", "O₂ CRITICAL — REFILL NOW", "danger");
+    if (lastOxygen > O2_CRITICAL && o2 <= O2_CRITICAL && o2 > 0 && !isRefueling) {
+      events.emit("log:message", fighting ? "O₂ CRITICAL — GRAB SHARDS NOW" : "O₂ CRITICAL — GET TO AIR NOW", "danger");
       audioManager.playLowOxygenWarning();
     }
     lastOxygen = o2;
