@@ -126,6 +126,11 @@ const REST_SHAPE = [1, 1.3, 0.85, 1.15, 0.9, 1.4];
 const PAD_EVERY = 5.5;
 const PAD_HOLD = 6.4;
 
+/** The instruments a chapter's music between fights plays. */
+export function exploreInstruments(cue: ExploreCue): string[] {
+  return [cue.lead, cue.bass.inst, cue.signal.inst, "bass_pad", "cello_pad", ...(cue.double ? [cue.double] : [])];
+}
+
 export function exploreCue(chapter: number): ExploreCue {
   return CUES[chapter] ?? CUES[1];
 }
@@ -178,7 +183,7 @@ export class Explorer {
 
   /** Every instrument this chapter's music needs. */
   get instruments(): string[] {
-    return [this.cue.lead, this.cue.bass.inst, this.cue.signal.inst, "bass_pad", "cello_pad", ...(this.cue.double ? [this.cue.double] : [])];
+    return exploreInstruments(this.cue);
   }
 
   setChapter(chapter: number) {

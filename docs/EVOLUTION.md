@@ -1690,3 +1690,41 @@ commits.
   helmet.
 - About 15 minutes of audio in all: 5.5 MB to download, and about 97 MB
   once decoded.
+
+## Era 54 — Load time and memory
+
+Measured on a production build served compressed, a fresh cache, with
+the network throttled; times are from opening the page.
+
+- **The physics engine's WebAssembly is its own file.** Rapier's
+  "compat" build carried it inside its JavaScript as a 2 MB base64
+  string. A small build plugin (`vite.config.ts`) serves the binary
+  instead: it downloads alongside the scripts (preloaded from the page),
+  gzips better, and compiles while it streams in. The game's JavaScript
+  went from 3.5 MB (1.18 MB gzipped) to 1.37 MB (374 kB), plus the
+  587 kB WebAssembly.
+- **The code is split** into the game, three.js and the physics glue, so
+  a game update leaves the libraries cached.
+- **The astronaut ships gzipped** (1.52 MB → 432 kB) and is unpacked in
+  the browser, byte for byte the original; the .glb is the fallback.
+  (Repacking it with meshopt was tried and dropped: it renamed the
+  meshes the helmet code looks for, and its smaller files only win where
+  the host does not compress.)
+- **What has to arrive before the world can be built** fell from 4.0 MB
+  to 2.7 MB. The world is ready to build 4.3 s sooner on a 4 Mbps line
+  (12.3 → 8.0 s) and 1.2 s sooner at 8 Mbps (6.0 → 4.8 s); on a fast
+  line it was never the network (3.0 s either way).
+- **Each chapter keeps only the recordings it can play**
+  (`src/audio/Library.ts`): its fight score and its music between
+  fights, every effect, the Warden's sounds only in the Scar, loaded
+  breathing and music first. Changing chapter lets the last one's go. A
+  unit test plays every cue and the exploration music through and checks
+  the chapter holds all they used. Decoded audio: 86–91 MB per chapter,
+  from 97 MB. The chapters share most of the orchestra, so this is the
+  saving there is without lowering the sound's quality.
+- Two effects nothing played were dropped from the library.
+- Boot stages are marked for the Performance panel (`astra:boot`,
+  `physics`, `assets`, `world`, `ready`).
+- Not changed: the 107 shader programs compiled behind the title. On a
+  real graphics card that is the next cost to look at; in the software
+  renderer used here it cannot be measured fairly.

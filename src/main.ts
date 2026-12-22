@@ -250,6 +250,8 @@ function createWorldClutter(planetRadius: number) {
 }
 
 async function bootstrap() {
+  // Boot stages, as performance marks (Performance panel; the load tests read them)
+  performance.mark("astra:boot");
   // Initialize Managers
   uiManager;
   codexManager;
@@ -259,8 +261,9 @@ async function bootstrap() {
   // Assets download while the physics engine starts (they used to wait
   // for it: the WASM compile and the model and textures are independent)
   assetManager.anisotropy = renderer.renderer.capabilities.getMaxAnisotropy();
-  const assets = assetManager.loadAllAssets();
+  const assets = assetManager.loadAllAssets().then(() => performance.mark("astra:assets"));
   await engine.init();
+  performance.mark("astra:physics");
   await assets;
 
   // --- Lighting Setup ---
@@ -364,6 +367,7 @@ async function bootstrap() {
   }
 
   console.log("ASTRA: LOST SIGNAL — Game initialized");
+  performance.mark("astra:world");
 
   // Compile every shader now, behind the title, not mid-fight
   const { prewarmShaders } = await import("./core/Prewarm");
@@ -371,6 +375,7 @@ async function bootstrap() {
 
   // Only now may a run start: the title held any press until here
   const { events } = await import("./utils/EventBus");
+  performance.mark("astra:ready");
   events.emit("world:ready");
 
   // Auto quality: if the player never chose a tier, measure real frame cost

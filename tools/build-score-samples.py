@@ -194,11 +194,10 @@ INSTRUMENTS = {
     "fx_metal_impact": dict(files=[("OGA:kenney-scifi/x/Audio/impactMetal_00*.ogg", None, 1)], length=0.8, fade=0.3),
     "fx_stones": dict(files=[("OGA:rubberduck-rpg/x/stones_0*.ogg", None, 1)], length=0.9, fade=0.3),
     # The cutter: recorded electrical arcs (VSCO's zaps, cut to their crack)
-    # and faxcorp's electricity
+    # and faxcorp's electricity (its hit, power up and power down)
     "fx_zap": dict(files=[(f"Miscellania Raw/Misc 1/{n}.wav", None, i + 1) for i, n in enumerate("zap1 zap3 zap4 zap7 zap8 zap9".split())],
                    length=0.24, fade=0.12),
     "fx_elec_hit": dict(files=[("OGA:electricity/hit.wav", None, 1), ("OGA:electricity/groundhit.wav", None, 2)], length=0.45, fade=0.2),
-    "fx_charge": dict(files=[("OGA:electricity/charge.wav", None, 1)], length=1.6, fade=0.3),
     "fx_powerup": dict(files=[("OGA:electricity/powerup.wav", None, 1)], length=1.2, fade=0.4),
     "fx_powerdown": dict(files=[("OGA:electricity/powerdown.wav", None, 1)], length=1.4, fade=0.5),
     # Creatures (rubberduck's creature voices)
@@ -292,13 +291,10 @@ INSTRUMENTS = {
     "fx_grapple": dict(files=[("FS:792318", None, 1, {"cuts": [(0.62, 1.35)]}), ("FS:541975", None, 1, {"cuts": [(0.08, 0.5)]})], rms=-20, edge=0.01),
     "fx_reel": dict(files=[("FS:792318", None, 1, {"cuts": [(2.15, 3.1)]})], rms=-20, edge=0.02),
     # Creatures: insect clicking (LucasDuff), ice cracking (j_p_higgins,
-    # ecfike), a monster's breath (mucky_pete7) and the same breath reversed:
-    # air drawn in
+    # ecfike), and a monster's breath (mucky_pete7) reversed: air drawn in
     "fx_clicks": dict(files=[("FS:467700", None, 1, {"cuts": [(0.28, 1.0), (1.05, 1.6), (1.78, 2.1), (2.1, 2.98), (3.25, 3.9)]})], rms=-20, edge=0.01),
     "fx_crack": dict(files=[("FS:262635", None, 1, {"cuts": [(0.08, 0.47), (0.47, 1.1)]}), ("FS:177225", None, 1, {"cuts": [(0.02, 0.42), (0.42, 1.5)]})],
                      rms=-18, edge=0.004),
-    "fx_monster_breath": dict(files=[("FS:574208", None, 1, {"cuts": [(0.25, 3.7), (8.7, 11.3), (14.45, 16.5), (18.35, 20.4)]})],
-                              rms=-18, sr=22050, edge=0.15),
     "fx_monster_inhale": dict(files=[("FS:574208", None, 1, {"cuts": [(0.25, 3.7), (8.7, 11.3)], "reverse": True})],
                               rms=-18, sr=22050, edge=0.05),
     # The radio: squelch breaking (magnuswaker, ReadeOnly, LukaCafuka), the

@@ -424,6 +424,20 @@ const CH4: Cue = {
 export const CUES: Record<string, Cue> = { ch1: CH1, ch2: CH2, ch3: CH3, ch4: CH4, warden: WARDEN };
 
 /** The cue for a chapter (the Warden has its own). */
+/**
+ * Every instrument a cue can call on: its parts (and their sustained long
+ * notes), the stinger and the outro the conductor adds, and how it ends.
+ * (A unit test plays every cue through and holds this to what it played.)
+ */
+export function cueInstruments(cue: Cue): string[] {
+  const s = new Set<string>(["bdrum", "timp_hit", "tbn_stac", "tuba_stac", "bass_sus", "cello_sus", "tbn_sus", "tuba_sus", "horn_sus", "violin_trem", "crash", cue.end]);
+  for (const p of cue.parts) {
+    s.add(p.inst);
+    if (p.long) s.add(p.long);
+  }
+  return [...s];
+}
+
 export function cueFor(chapter: number, boss: boolean): Cue {
   if (boss) return WARDEN;
   return CUES[`ch${chapter}`] ?? CH1;

@@ -10,7 +10,7 @@ must never produce a `console.error`).
 
 | File | Source | License | Processing |
 |---|---|---|---|
-| `models/astronaut.glb` | "Astronaut" by Quaternius — <https://poly.pizza/m/3hC2i0CTuO> | CC0 1.0 | Stripped unused animation clips (kept Idle/Idle_Neutral/Idle_Gun/Idle_Gun_Pointing/Idle_Gun_Shoot/Walk/Run/Run_Back/Run_Shoot/Death/HitRecieve/Roll) via `@gltf-transform` `resample()` + `prune()`. 1.94 MB → 1.5 MB. 20.7k verts, skinned, flat-color materials, 1.89 m tall. |
+| `models/astronaut.glb` | "Astronaut" by Quaternius — <https://poly.pizza/m/3hC2i0CTuO> | CC0 1.0 | Stripped unused animation clips (kept Idle/Idle_Neutral/Idle_Gun/Idle_Gun_Pointing/Idle_Gun_Shoot/Walk/Run/Run_Back/Run_Shoot/Death/HitRecieve/Roll) via `@gltf-transform` `resample()` + `prune()`. 1.94 MB → 1.5 MB. 20.7k verts, skinned, flat-color materials, 1.89 m tall. Shipped as `astronaut.glb.gz` too (432 KB, made by `tools/pack-models.py`), which the game unpacks in the browser; the bytes are the original's exactly. |
 
 Creatures and the dropship are deliberately procedural (no files): the
 crystalline storm-creature look is original to the game, and no open-licensed
@@ -70,7 +70,7 @@ required by CC0, and is given here gladly.
   <https://github.com/sgossner/VCSL>. The hand chimes (the Heart's
   doubling, the Signal in the pits, the O₂ pickups and beacons).
 
-### The effects: `audio/sfx/` (220 sounds, 2.0 MB)
+### The effects: `audio/sfx/` (215 sounds, 2.0 MB)
 
 From OpenGameArt, CC0 1.0:
 
@@ -79,7 +79,7 @@ From OpenGameArt, CC0 1.0:
 | Footsteps on sand and stone | Fantozzi, [Footsteps (Grass/Sand & Stone)](https://opengameart.org/content/fantozzis-footsteps-grasssand-stone) (recordings) |
 | Footsteps on gravel (a run on dust) | Corsica_S, [42 Snow and Gravel Footsteps](https://opengameart.org/content/42-snow-and-gravel-footsteps) (recordings) |
 | Footsteps on metal decks | Thimras, [Metal footsteps on concrete](https://opengameart.org/content/metal-footsteps-on-concrete) (recordings) |
-| The cutter's arc (VSCO's recorded zaps); its hit, charge and power up/down | VSCO 2 CE (above); faxcorp, [Electricity game sound pack](https://opengameart.org/content/electricity-game-sound-pack) |
+| The cutter's arc (VSCO's recorded zaps); its hit and power up/down | VSCO 2 CE (above); faxcorp, [Electricity game sound pack](https://opengameart.org/content/electricity-game-sound-pack) |
 | Creature calls, spits, gurgles, insects, roars, death cries | rubberduck, [80 CC0 creature SFX](https://opengameart.org/content/80-cc0-creature-sfx) and [80 CC0 creature SFX 2](https://opengameart.org/content/80-cc0-creture-sfx-2) |
 | Rock grit on impacts and landings | rubberduck, [80 CC0 RPG SFX](https://opengameart.org/content/80-cc0-rpg-sfx) |
 | Metal impacts, the jetpack's thruster, a beacon's field | Kenney, [Sci-Fi Sounds](https://opengameart.org/content/sci-fi-sounds) |
@@ -175,10 +175,15 @@ manifest `src/audio/ScoreSamples.ts`):
   of audio in all), because decoded audio is memory.
 - At runtime `ScorePlayer` decodes each file at the rate it needs (24 kHz
   for the low instruments, the wind, rumbles and breathing, 32 kHz for the
-  rest: about 97 MB decoded, not the 170 MB the device's 48 kHz would take). It skips any
-  codec padding at the start (and, for loops, the end), stretches a note
-  at most three semitones from its recording, and rotates the round-robin
-  takes.
+  rest), not the device's 48 kHz. Each chapter holds only what it can play
+  (`src/audio/Library.ts`: its own fight score and music between fights,
+  every effect, the Warden's sounds only in the Scar), loaded most urgent
+  first, and lets the rest go when the chapter changes: 86–91 MB decoded
+  per chapter, against 97 MB for the whole library (and 170 MB at 48 kHz).
+  The chapters share most of the orchestra, so that is the saving there is
+  without lowering the sound's quality. It skips any codec padding at the
+  start (and, for loops, the end), stretches a note at most three
+  semitones from its recording, and rotates the round-robin takes.
 
 Reproduce: `python3 tools/build-score-samples.py --vsco <VSCO-2-CE> --vcsl <VCSL> --oga <packs folder> --fs <freesound folder> --fetch`
 (needs ffmpeg with libmp3lame, numpy, and py7zr for the .7z packs).

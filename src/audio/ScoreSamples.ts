@@ -417,9 +417,6 @@ export const SCORE_SAMPLES: Record<string, Zone[]> = {
     { url: "sfx/fx_elec_hit-x-1.mp3", midi: null, rr: 1, vel: 1.0 },
     { url: "sfx/fx_elec_hit-x-2.mp3", midi: null, rr: 2, vel: 1.0 },
   ],
-  fx_charge: [
-    { url: "sfx/fx_charge-x-1.mp3", midi: null, rr: 1, vel: 1.0 },
-  ],
   fx_powerup: [
     { url: "sfx/fx_powerup-x-1.mp3", midi: null, rr: 1, vel: 1.0 },
   ],
@@ -664,12 +661,6 @@ export const SCORE_SAMPLES: Record<string, Zone[]> = {
     { url: "sfx/fx_crack-x-2.mp3", midi: null, rr: 2, vel: 1.0 },
     { url: "sfx/fx_crack-x-3.mp3", midi: null, rr: 3, vel: 1.0 },
     { url: "sfx/fx_crack-x-4.mp3", midi: null, rr: 4, vel: 1.0 },
-  ],
-  fx_monster_breath: [
-    { url: "sfx/fx_monster_breath-x-1.mp3", midi: null, rr: 1, vel: 1.0 },
-    { url: "sfx/fx_monster_breath-x-2.mp3", midi: null, rr: 2, vel: 1.0 },
-    { url: "sfx/fx_monster_breath-x-3.mp3", midi: null, rr: 3, vel: 1.0 },
-    { url: "sfx/fx_monster_breath-x-4.mp3", midi: null, rr: 4, vel: 1.0 },
   ],
   fx_monster_inhale: [
     { url: "sfx/fx_monster_inhale-x-1.mp3", midi: null, rr: 1, vel: 1.0 },

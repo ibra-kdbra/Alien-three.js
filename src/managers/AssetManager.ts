@@ -55,6 +55,34 @@ const MANIFEST: AssetEntry[] = [
   { name: "metal_rough", url: `${BASE}assets/textures/surfaces/metal_rough.jpg`, kind: "texture" },
 ];
 
+/**
+ * A model's bytes. Its gzipped copy (`.glb.gz`, made by
+ * tools/pack-models.py) is fetched first and unpacked in the browser: the
+ * binary glTF is mostly vertex floats, which gzip to under a third, and
+ * static hosts rarely compress .glb themselves. The original file is the
+ * fallback (no DecompressionStream, or no packed copy).
+ */
+async function fetchModel(url: string): Promise<ArrayBuffer> {
+  if (typeof DecompressionStream !== "undefined") {
+    try {
+      const res = await fetch(`${url}.gz`);
+      if (res.ok) {
+        const packed = await res.arrayBuffer();
+        const b = new Uint8Array(packed, 0, 2);
+        // A host that sends .gz with Content-Encoding has unpacked it already
+        if (b[0] !== 0x1f || b[1] !== 0x8b) return packed;
+        const stream = new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"));
+        return await new Response(stream).arrayBuffer();
+      }
+    } catch {
+      /* the original below */
+    }
+  }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url}: ${res.status}`);
+  return res.arrayBuffer();
+}
+
 export class AssetManager {
   private gltfLoader = new GLTFLoader();
   private textureLoader = new TextureLoader();
@@ -79,9 +107,8 @@ export class AssetManager {
       MANIFEST.map(async (entry) => {
         try {
           if (entry.kind === "gltf") {
-            this.models[entry.name] = await this.gltfLoader.loadAsync(
-              entry.url,
-            );
+            const bytes = await fetchModel(entry.url);
+            this.models[entry.name] = await this.gltfLoader.parseAsync(bytes, entry.url.replace(/[^/]*$/, ""));
           } else {
             const tex = await this.textureLoader.loadAsync(entry.url);
             tex.colorSpace = entry.srgb ? SRGBColorSpace : NoColorSpace;

@@ -4,16 +4,13 @@ import { gameSettings } from "../core/GameSettings";
 import { MODES, SIGNAL, cadence, degreeFreq, nextDegree, type Walk } from "../audio/MusicTheory";
 import { Conductor, cueFor } from "../audio/FightScore";
 import { ScorePlayer } from "../audio/ScorePlayer";
+import { chapterLibrary } from "../audio/Library";
 import { Explorer, exploreCue } from "../audio/ExploreScore";
 
 /** The score's level on the music bus: under the weapons and the creatures (about -20 LUFS in a fight). */
 const SCORE_LEVEL = 0.6;
 /** The music between fights: about -26 LUFS, well under a fight's -20 and the effects. */
 const EXPLORE_LEVEL = 1.6;
-/** The music between fights loads first (it plays from the start)… */
-const EXPLORE_FIRST = ["piano", "harp", "chimes", "bass_pad", "cello_pad"];
-/** …then what a fight needs; the rest after. */
-const SCORE_FIRST = ["bdrum", "timp_hit", "bass_spic", "cello_spic", "viola_spic", "tbn_stac", "tuba_stac", "horn_stac", "horn_sus", "crash", "swell"];
 
 /** The reverb send on the open plain, and on a pit's floor. */
 export const SPACE_OPEN = 0.12;
@@ -247,7 +244,8 @@ class AudioManager {
       hall.connect(this.musicBus);
       this.score = new ScorePlayer(this.ctx, this.fightBus, `${import.meta.env.BASE_URL}assets/audio/`);
       const score = this.score;
-      void score.load(EXPLORE_FIRST).then(() => score.load(SCORE_FIRST)).then(() => score.load());
+      // This chapter's recordings, the music between fights first
+      void score.want(chapterLibrary(this.chapter));
       this.applyVolumes(true);
       
       this.setupJetpackNode();
@@ -408,6 +406,8 @@ class AudioManager {
 
   /** Pick the chapter's voice (call before or after the audio starts). */
   public setChapterMusic(chapter: number) {
+    // Another chapter: its recordings load, the last one's are let go
+    if (chapter !== this.chapter && this.score) void this.score.want(chapterLibrary(chapter));
     this.chapter = chapter;
     this.explorer.setChapter(chapter);
     this.mode = MODES[chapter] ?? MODES[1];

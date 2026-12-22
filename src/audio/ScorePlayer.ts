@@ -81,16 +81,33 @@ export class ScorePlayer {
 
   constructor(private ctx: BaseAudioContext, private out: AudioNode, private base: string) {}
 
+  /**
+   * The library to hold: these instruments, fetched in the order given (the
+   * first are needed soonest); anything loaded and not in the list is let go
+   * (its memory freed). A newer call takes over from one still loading.
+   */
+  want(insts: string[]): Promise<void> {
+    const keep = new Set(insts.flatMap((i) => (SCORE_SAMPLES[i] ?? []).map((z) => z.url)));
+    for (const url of [...this.loaded.keys()]) if (!keep.has(url)) this.loaded.delete(url);
+    this.wanted = keep;
+    return this.load(insts);
+  }
+
+  private generation = 0;
+  private wanted: Set<string> | null = null;
+
   /** Fetch and decode instruments (in order, a few at a time). Missing files warn once and are skipped. */
   async load(insts: string[] = Object.keys(SCORE_SAMPLES)): Promise<void> {
-    const queue = insts.flatMap((i) => (SCORE_SAMPLES[i] ?? []).map((z) => z.url)).filter((u) => !this.loaded.has(u));
+    const gen = ++this.generation;
+    const queue = [...new Set(insts.flatMap((i) => (SCORE_SAMPLES[i] ?? []).map((z) => z.url)))].filter((u) => !this.loaded.has(u));
     const work = async () => {
-      for (let url = queue.shift(); url; url = queue.shift()) {
+      for (let url = queue.shift(); url && gen === this.generation; url = queue.shift()) {
         try {
           const res = await fetch(this.base + url);
           if (!res.ok) throw new Error(`${res.status}`);
           const buf = await this.decoder(url).decodeAudioData(await res.arrayBuffer());
-          this.loaded.set(url, { buf, start: onset(buf) });
+          // Not if the library moved on while it decoded
+          if (!this.wanted || this.wanted.has(url)) this.loaded.set(url, { buf, start: onset(buf) });
         } catch (e) {
           if (!this.warned) console.warn("Score sample unavailable; the music plays without it:", url, e);
           this.warned = true;
