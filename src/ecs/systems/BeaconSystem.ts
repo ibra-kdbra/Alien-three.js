@@ -8,6 +8,7 @@ import { relayLight, paintRelay } from "../factories/BeaconFactory";
 import { spawnImpact } from "./ParticleSystem";
 import { gameState } from "../../core/GameState";
 import { relayStages, stageSize, nextStageAt, type Stage } from "./RelayStages";
+import { network, nodeLit } from "../../core/Network";
 
 let totalBeacons = 3;
 let collectedCount = 0;
@@ -34,6 +35,7 @@ function spawnStage(s: Stage, relay: THREE.Vector3, playerPos: THREE.Vector3) {
 const _lightAt = new THREE.Vector3();
 let litThisTick = false;
 
+
 export function updateBeaconSystem(delta: number, elapsed: number) {
   if (queries.player.entities.length === 0) return;
   if (!litThisTick) relayLight.intensity = 0; // no live relay: dark
@@ -50,9 +52,28 @@ export function updateBeaconSystem(delta: number, elapsed: number) {
     if (ud.pingFlash > 0) ud.pingFlash = Math.max(0, ud.pingFlash - delta / 1.2);
     // Online relays stand where they were brought up, lit, their lamp blinking
     if (beacon.collected) {
+      // Shut down one by one: the highest-numbered node goes first
+      const out = !nodeLit(ud.index, totalBeacons);
+      if (out) {
+        paintRelay(group, "dead", t);
+        if (ud.beam) ud.beam.visible = false;
+        if (ud.beamCore) ud.beamCore.material.opacity = 0;
+        continue;
+      }
       paintRelay(group, "online", t);
+      if (network.mode === "waking") {
+        // Every node at once: the full beam back, pulsing with the storm
+        const k = 0.5 + 0.5 * Math.sin(t * 3.1);
+        if (ud.beam) {
+          ud.beam.visible = true;
+          ud.beam.material.opacity = 0.45 + 0.3 * k;
+        }
+        if (ud.beamCore) ud.beamCore.material.opacity = 0.6 + 0.35 * k;
+        continue;
+      }
       // Up, it keeps a thin line to the sky: the network you brought online
       // is drawn across the horizon
+      if (ud.beam) ud.beam.visible = false;
       if (ud.beamCore) ud.beamCore.material.opacity = 0.12 + Math.max(0, Math.sin(t * 0.8)) * 0.06;
       continue;
     }

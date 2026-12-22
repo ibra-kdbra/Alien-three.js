@@ -25,6 +25,7 @@ import {
 import { sitePosition, setConsoleState, markConsolesOnline, playEcho, markEchoesRead, seatFigure } from "../ecs/factories/SiteFactory";
 import { faceToward } from "../ecs/systems/CameraSystem";
 import { restoreBeacons } from "../ecs/systems/BeaconSystem";
+import { setNetwork } from "../core/Network";
 import { BEACON_DIRECTIONS } from "../ecs/factories/BeaconFactory";
 import { getPlanetHeight } from "../ecs/factories/PlanetFactory";
 import { snapTransform } from "../ecs/systems/PhysicsSystem";
@@ -379,6 +380,10 @@ class MissionManager {
       for (const id of this.heldCodex.splice(0)) events.emit("codex:unlock", id);
     }
     if (missionState.actIndex < 0) return;
+    // The network on the horizon follows the objective that drives it
+    const net = this.current?.network;
+    if (net === "wake") setNetwork("waking");
+    else if (net === "dark") setNetwork("dark", 1 - (missionState.boot?.progress ?? 0));
     // Lines timed into the current objective
     const cues = this.current?.cues;
     this.activeTime += dt;
@@ -621,6 +626,7 @@ class MissionManager {
     if (outcome.refuge) missionState.refuge = sitePosition(outcome.refuge)?.clone() ?? null;
     if (outcome.calm) wind.calm = true;
     if (outcome.sits) seatFigure(outcome.sits);
+    if (outcome.network) setNetwork(outcome.network, outcome.network === "dark" ? 0 : 1);
     for (const line of outcome.logs ?? []) this.log(line);
   }
 
@@ -833,6 +839,7 @@ class MissionManager {
       if (objective.onComplete?.refuge) missionState.refuge = sitePosition(objective.onComplete.refuge)?.clone() ?? null;
       if (objective.onComplete?.calm) wind.calm = true;
       if (objective.onComplete?.sits) seatFigure(objective.onComplete.sits, true);
+      if (objective.onComplete?.network) setNetwork(objective.onComplete.network, objective.onComplete.network === "dark" ? 0 : 1);
       last = objective;
     }
     restoreBeacons(relays);

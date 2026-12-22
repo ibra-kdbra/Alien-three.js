@@ -67,6 +67,8 @@ export interface Outcome {
   calm?: boolean;
   /** A crew figure at this site sits down (Vasquez, once it is quiet). */
   sits?: string;
+  /** The relay network, as the sky shows it from now on. */
+  network?: "lit" | "dark";
   logs?: LogLine[];
 }
 
@@ -99,6 +101,11 @@ interface ObjectiveBase {
   cues?: { after: number; line: TransmissionLine }[];
   /** Becomes current only once the lines before it have been heard (a choice waits for its reasons). */
   afterStory?: boolean;
+  /**
+   * The relay network on the horizon while this is current: "wake" flares
+   * every beam; "dark" puts the nodes out one by one as a machine's bar fills.
+   */
+  network?: "wake" | "dark";
   onComplete?: Outcome;
 }
 

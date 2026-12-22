@@ -153,6 +153,10 @@ log("BROADCAST: the planet wakes");
 await ev(() => window.__astra.setEvacRemaining(45));
 await untilSim(async () => !!window.__astra.warden(), "the Heart grows another Warden", 6);
 log("a second Warden rises from the vent");
+{
+  const net = await ev(async () => (await import("/src/core/Network.ts")).network);
+  if (net.mode !== "waking") throw new Error(`the network isn't waking in the broadcast: ${JSON.stringify(net)}`);
+}
 await ev(() => window.__astra.setEvacRemaining(1));
 await waitFor(page, () => window.__astra.getPlayerState().phase === "won", "broadcast won", 120000).catch(async (e) => {
   const st = await ev(() => {
@@ -202,6 +206,10 @@ await untilSim(onObjective, "silence branch", 6, "silence-shutdown");
 await goTo("uplink");
 await untilSim(onObjective, "the network goes dark", 25, "silence-rest");
 if (!(await ev(() => window.__astra.windState())).calm) throw new Error("the wind kept breathing after the network went dark");
+{
+  const net = await ev(async () => (await import("/src/core/Network.ts")).network);
+  if (net.mode !== "dark" || net.lit !== 0) throw new Error(`relays still lit after the shutdown: ${JSON.stringify(net)}`);
+}
 log("SILENCE: the network is dark, the wind drops");
 await untilSim(async () => window.__astra.seated("vasquez"), "Vasquez sits down", 6);
 log("Vasquez sits");

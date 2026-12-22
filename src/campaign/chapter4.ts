@@ -192,6 +192,7 @@ export const CHAPTER_4: Chapter = {
           kind: "survive",
           id: "broadcast-hold",
           branch: "broadcast",
+          network: "wake",
           target: { kind: "site", id: "uplink" },
           seconds: 75,
           packs: { firstAfter: 4, every: 12, stalkers: 1, skitters: 2 },
@@ -238,6 +239,7 @@ export const CHAPTER_4: Chapter = {
           kind: "activate",
           id: "silence-shutdown",
           branch: "silence",
+          network: "dark",
           target: { kind: "site", id: "uplink" },
           radius: 3,
           seconds: 8,
@@ -247,6 +249,7 @@ export const CHAPTER_4: Chapter = {
           onComplete: {
             calm: true,
             sits: "vasquez",
+            network: "dark",
             logs: [["THE NETWORK IS DARK — THE WIND IS DROPPING", "success"]],
             transmissions: [
               {

@@ -1836,3 +1836,20 @@ Two things the reviewers said the last chapter promised and didn't pay:
 
 The Chapter 4 test checks both: the Warden rises during the hold and is
 gone when it ends, and Vasquez is sitting once the network is dark.
+
+## Era 58 — The network you can see
+
+The shutdown at the end of SILENCE was a percentage on a banner; the
+broadcast's "every node sings at once" was a line on an act card. Now
+the network shows what the console is doing to it (`src/core/Network.ts`):
+
+- **SHUT THE NETWORK DOWN.** As the bar fills, the relays go out one at a
+  time, the last one you lit first: crystal dark, lamp out, no line to the
+  sky. The uplink carries a lamp for each node on a plate on its mast,
+  above the terminal, so you watch them go out where you stand. After
+  the shutdown (and on a restore past it) the network stays dark.
+- **BROADCAST.** Through the hold every node's full beam comes back,
+  pulsing, and the uplink's node lamps race.
+
+The Chapter 4 test checks the network is waking during the hold and dark
+after the shutdown.

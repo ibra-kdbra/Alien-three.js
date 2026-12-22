@@ -11,6 +11,7 @@ import { clone as skeletonClone } from "three/addons/utils/SkeletonUtils.js";
 import { assetManager } from "../../managers/AssetManager";
 import { fitHelmet, type FaceStyle } from "./Helmet";
 import { wind } from "../systems/WindSystem";
+import { network, nodeLit } from "../../core/Network";
 import { decalMaterial, groundDecal } from "./GroundDecal";
 import { scorchTexture } from "../../utils/ProceduralTexture";
 import { blinkNavLights, buildDropship, halo, type NavLight } from "./DropshipModel";
@@ -134,6 +135,19 @@ export function setConsoleState(id: string, progress: number, online: boolean) {
   }
 }
 
+/** The uplink's node lamps, one per relay. */
+const NODES = 3;
+const nodeLamps: THREE.MeshBasicMaterial[] = [];
+const LAMP_LIT = new THREE.Color(0x22ffcc);
+const LAMP_OUT = new THREE.Color(0x0a1412);
+function updateNodeLamps(elapsed: number) {
+  nodeLamps.forEach((m, k) => {
+    if (!nodeLit(k, NODES)) m.color.copy(LAMP_OUT);
+    else if (network.mode === "waking") m.color.copy(LAMP_LIT).multiplyScalar(Math.sin(elapsed * 11 + k * 1.7) > 0 ? 2.2 : 0.4);
+    else m.color.copy(LAMP_LIT);
+  });
+}
+
 /** Blink the mast and lander beacons (render tick). */
 export function updateSiteVisuals(elapsed: number) {
   const on = Math.sin(elapsed * 3) > 0.2 ? 4 : 0.2;
@@ -153,6 +167,7 @@ export function updateSiteVisuals(elapsed: number) {
   lastSiteTick = elapsed;
   vasquezMixer?.update(delta);
   updateSeating(delta);
+  if (nodeLamps.length) updateNodeLamps(elapsed);
   updateVent(elapsed, wind.strength);
   updateGhosts(elapsed);
 }
@@ -1175,6 +1190,21 @@ function buildConsole(site: Site) {
       yoke.add(rod(new THREE.Vector3(Math.cos(a) * 0.85, 0.2, Math.sin(a) * 0.85), feedAt, 0.018, darkMetal));
     }
     group.add(cabinet, stripeC, mount, yoke);
+    // A lamp for each node of the network, on a plate on the mast above the
+    // terminal: they say what the console is doing to it (all racing in a
+    // broadcast; going out one by one in a shutdown)
+    const plateN = new THREE.Mesh(new RoundedBoxGeometry(0.95, 0.3, 0.08, 2, 0.02), darkMetal);
+    plateN.position.set(0, 1.85, -1.55);
+    group.add(plateN);
+    for (let k = 0; k < NODES; k++) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x22ffcc, toneMapped: false });
+      const lampK = new THREE.Mesh(new THREE.SphereGeometry(0.07, 12, 8), mat);
+      lampK.position.set((k - (NODES - 1) / 2) * 0.3, 1.85, -1.49);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.018, 6, 16), metal);
+      rim.position.copy(lampK.position);
+      group.add(lampK, rim);
+      nodeLamps.push(mat);
+    }
     cable(new THREE.Vector3(0, 0.15, -0.2), new THREE.Vector3(0, 0.15, -1.3));
     parts.push({ shape: RAPIER.ColliderDesc.cuboid(0.8, 0.5, 0.6), at: new THREE.Vector3(0, 0.5, -1.9) });
     parts.push({ shape: RAPIER.ColliderDesc.cylinder(0.85, 0.3), at: new THREE.Vector3(0, 1.85, -1.9) });
