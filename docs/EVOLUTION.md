@@ -1769,3 +1769,45 @@ checked, and what changed:
   screen, and BEGIN names the chapter. Settings open on Display, with a
   visible scrollbar. A new chapter's deploy screen names the chapter; a
   run picked up from a checkpoint records no best time.
+
+## Era 56 — The last grey boxes
+
+The reviewers' other finding: the story's set pieces were stand-ins. Renn
+was two dark spheres in a hex prism, the beacon a grey box with a disc of
+light, the Warden's pillars red slabs, the crashed lander a capsule and a
+plank, and the uplink at the end of the game the same console as the
+station's, with a grey block behind it.
+
+- **Renn and Sol.** Renn stands where the crystal took him, in the
+  player's own suit gone grey, inside a column of the Scar's memory
+  crystal that has grown over his head. Sol sits with her back against
+  it, legs out, hands in her lap, head bowed toward him, the same
+  crystal over her shins and up her sides. They have faces behind their
+  visors (two more in `Helmet.ts`, grown over like Vasquez's). The rig's
+  bones don't share axes, so a pose is set by where each limb should
+  point (`aimBone`), not by guessed angles; the loader drops the dots
+  from its bone names, which is why the first attempt left her standing.
+  The crystal forest leaves a clearing round them.
+- **The beacon** is a suit beacon on a survey tripod: splayed legs on
+  pads, crystal creeping up the feet, a housing with MERIDIAN's orange
+  band, a mast with a dipole and a whip, the amber lamp, and RENN · SOL
+  scratched into the casing. Its glow fades as you walk up to it.
+- **The Warden's pillars** are clusters of red quartz, one tall point
+  among leaning younger ones, the core burning in the tip.
+- **The crashed lander** is the same class of ship as yours
+  (`buildDropship({ wreck: true })`): registration MSV-2, burned dark,
+  front legs sheared off, nose-down and rolled in its scorch, no lights
+  but the black box's beacon, and solid as drawn from the ship's own
+  convex parts. You find the tether rig behind its open tail.
+- **The station's machines.** Each terminal has a raked desk, a hooded
+  screen showing a readout in its state's colour, a vent and a cable to
+  its machine. The generator stands on a skid with exhaust stacks; the
+  scrubbers have domed tanks on a manifold; Sol's lab has an airlock with
+  a hazard-striped door, a lit window, roof plant and her name on a plate.
+- **The uplink** is a dish on a slewing mount over an equipment cabinet,
+  its feed held on three spars, looking up at the sky the storms come
+  from.
+- **No dark squares on High.** The ambient-occlusion pass drew glow
+  sprites and see-through crystal into its depth and normals, which left
+  a dark square behind every lamp's glow; it now leaves out whatever
+  doesn't write depth, as it already did points and lines.

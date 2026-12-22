@@ -14,7 +14,10 @@ import { crystalGeometry, crystalMaterial } from "../../core/Surfaces";
  * Shared GLB geometry is processed once and reused by every clone.
  */
 
-export type FaceStyle = "player" | "vasquez";
+export type FaceStyle = "player" | "vasquez" | "renn" | "sol";
+
+/** Faces the planet has grown into: veins, and quartz through one cheek. */
+const GROWN = new Set<FaceStyle>(["vasquez", "renn", "sol"]);
 
 /**
  * Head-bone units to "metres" as measured on the player's helmet (the
@@ -333,6 +336,22 @@ const SKINS: Record<FaceStyle, Skin> = {
     iris: srgb(0.3, 0.2, 0.12),
     brow: srgb(0.1, 0.07, 0.06),
   },
+  renn: {
+    // Deep brown, three years under the crystal
+    base: srgb(0.4, 0.28, 0.22),
+    lip: srgb(0.34, 0.21, 0.2),
+    flush: srgb(0.44, 0.29, 0.24),
+    iris: srgb(0.12, 0.08, 0.05),
+    brow: srgb(0.05, 0.04, 0.03),
+  },
+  sol: {
+    // Fair and lined, the brows gone grey
+    base: srgb(0.8, 0.66, 0.6),
+    lip: srgb(0.66, 0.44, 0.43),
+    flush: srgb(0.84, 0.6, 0.55),
+    iris: srgb(0.34, 0.42, 0.36),
+    brow: srgb(0.5, 0.45, 0.4),
+  },
 };
 
 /** Sculpt the head from a fine sphere: brow, sockets, nose, cheekbones, mouth, chin. */
@@ -557,7 +576,7 @@ function buildFace(style: FaceStyle): THREE.Group {
     // Light that has been through skin: never quite black inside a dark helmet
     emissive: skin.base.clone().multiplyScalar(0.06),
   });
-  if (style === "vasquez") veins(skinMat);
+  if (GROWN.has(style)) veins(skinMat);
   const head = new THREE.Mesh(geos.head, skinMat);
   face.add(head);
 
@@ -565,7 +584,7 @@ function buildFace(style: FaceStyle): THREE.Group {
   const eyeMat = new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.08, clearcoat: 1, clearcoatRoughness: 0.02 });
   const lidMat = skinMat;
   for (const sx of [-1, 1]) {
-    const infected = style === "vasquez" && sx > 0;
+    const infected = GROWN.has(style) && sx > 0;
     const eye = new THREE.Mesh(
       geos.eye,
       infected
@@ -594,8 +613,8 @@ function buildFace(style: FaceStyle): THREE.Group {
 
   face.add(commCap());
 
-  if (style === "vasquez") {
-    // Crystal breaking through her cheek, temple and jaw on one side
+  if (GROWN.has(style)) {
+    // Crystal breaking through the cheek, temple and jaw on one side
     const quartz = crystalGeometry();
     const mat = crystalMaterial("vasquez-face", 0x241636, 0x9a5cff, 0.45);
     const spots: [number, number, number, number, number][] = [

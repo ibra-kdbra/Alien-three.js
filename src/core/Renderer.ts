@@ -97,6 +97,22 @@ export class Renderer {
     this.aoPass.updateGtaoMaterial({ radius: 1.2, distanceExponent: 1.5, thickness: 2.0, scale: 1.0, samples: 12 });
     this.aoPass.updatePdMaterial({ lumaPhi: 10, depthPhi: 2, normalPhi: 3, radius: 6, rings: 2, samples: 12 });
     this.aoPass.blendIntensity = 0.85;
+    // The pass draws the scene's normals and depth to find creases; a glow
+    // sprite or see-through crystal drawn there turns into a dark square.
+    // Leave out everything that doesn't write depth, as it does points and lines.
+    const ao = this.aoPass as unknown as { _overrideVisibility: () => void; _visibilityCache: THREE.Object3D[] };
+    ao._overrideVisibility = () => {
+      this.scene.traverse((o) => {
+        if (!o.visible) return;
+        const m = (o as THREE.Mesh).material as THREE.Material | THREE.Material[] | undefined;
+        const seeThrough = !!m && !Array.isArray(m) && m.transparent && !m.depthWrite;
+        const x = o as THREE.Object3D & { isPoints?: boolean; isLine?: boolean; isLine2?: boolean; isSprite?: boolean };
+        if (x.isPoints || x.isLine || x.isLine2 || x.isSprite || seeThrough) {
+          o.visible = false;
+          ao._visibilityCache.push(o);
+        }
+      });
+    };
     this.composer.addPass(this.aoPass);
 
     // Bloom — downscaled to 1/4 resolution for low-end graphics efficiency

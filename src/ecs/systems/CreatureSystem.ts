@@ -235,6 +235,19 @@ function addShardRing(
 
 type Kind = "skitter" | "spitter" | "brute" | "stalker" | "burrower" | "mite" | "warden" | "pillar";
 
+/** A quartz point one unit tall: a six-sided prism with a pyramid tip. */
+let bladeGeo: THREE.BufferGeometry | null = null;
+function pillarBlade(): THREE.BufferGeometry {
+  if (bladeGeo) return bladeGeo;
+  const prism = new THREE.CylinderGeometry(0.42, 0.5, 0.78, 6, 1, true);
+  prism.translate(0, 0.39, 0);
+  const tip = new THREE.ConeGeometry(0.42, 0.22, 6, 1, true);
+  tip.translate(0, 0.89, 0);
+  bladeGeo = mergeGeometries([prism.toNonIndexed(), tip.toNonIndexed()])!;
+  bladeGeo.computeVertexNormals();
+  return bladeGeo;
+}
+
 /**
  * Bake a body's static parts (the shard rings, the column, the root
  * collar) into one mesh per material. A skitter was ~19 separate meshes,
@@ -370,14 +383,27 @@ function buildBody(kind: Kind): THREE.Group {
   };
 
   if (pillar) {
-    // A column of red crystal with a bright core at the top: the Warden's
-    // shield draws on it, and it fires like a spitter
-    const column = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.7, 4.2, 6), shardMat);
-    column.position.y = 2.1;
-    group.add(column);
-    addRoots(0.6, 7, 1.1);
-    addCore(4.3, 1.3);
-    group.userData.muzzle = 4.3;
+    // A cluster of red quartz, one tall point among leaning younger ones,
+    // with a bright core in its tip: the Warden's shield draws on it, and
+    // it fires like a spitter. (A single hex column read as a red slab.)
+    const blades: [x: number, z: number, h: number, w: number, tiltX: number, tiltZ: number, turn: number][] = [
+      [0, 0, 4.3, 0.95, 0, 0.04, 0],
+      [0.62, 0.18, 2.9, 0.6, 0.06, -0.3, 0.5],
+      [-0.55, 0.32, 2.2, 0.5, 0.18, 0.34, 1.1],
+      [0.12, -0.66, 1.7, 0.42, -0.36, 0.05, 0.3],
+      [-0.42, -0.48, 1.2, 0.34, -0.3, 0.3, 0.8],
+      [0.5, -0.4, 0.9, 0.3, -0.25, -0.35, 0.2],
+    ];
+    for (const [x, z, h, w, tx, tz, turn] of blades) {
+      const s = new THREE.Mesh(pillarBlade(), shardMat);
+      s.scale.set(w, h, w);
+      s.position.set(x, -0.15, z);
+      s.rotation.set(tx, turn, tz);
+      group.add(s);
+    }
+    addRoots(0.7, 8, 1.15);
+    addCore(4.05, 1.25);
+    group.userData.muzzle = 4.05;
   } else if (burrower) {
     // Low and wide: a ring of blades around a mouth, built for coming up
     addShardRing(group, shardMat, 7, 0.45, 0.25, { x: 1.2, y: 1.1, z: 1.2 }, 0.9);

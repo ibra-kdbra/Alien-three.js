@@ -273,9 +273,13 @@ function stencil(text: string): THREE.Texture {
   return t;
 }
 
-export function buildDropship(): DropshipModel {
+/**
+ * The ship. `wreck`: MERIDIAN's lander as Hale left it, the same class of
+ * hull burned dark, its front legs gone, no lights but the black box's.
+ */
+export function buildDropship({ reg: regText = "AURA-9", wreck = false }: { reg?: string; wreck?: boolean } = {}): DropshipModel {
   const group = new THREE.Group();
-  group.name = "AURA-9";
+  group.name = regText;
   const hull = hullTexture("#9c9d9b");
   const hullMat = new THREE.MeshStandardMaterial({
     map: hull.map,
@@ -427,6 +431,7 @@ export function buildDropship(): DropshipModel {
     [-1.1, -1.85],
     [1.1, -1.85],
   ]) {
+    if (wreck && lz > 0) continue; // sheared off on the ridge
     const top = new THREE.Vector3(lx, 0.62, lz);
     const foot = new THREE.Vector3(lx * 1.45, 0.08, lz + Math.sign(lz) * 0.2);
     group.add(strutBetween(top, foot, 0.075, legMat));
@@ -491,7 +496,7 @@ export function buildDropship(): DropshipModel {
 
   // Registration on both flanks
   const reg = new THREE.MeshStandardMaterial({
-    map: stencil("AURA-9"),
+    map: stencil(regText),
     transparent: true,
     roughness: 0.6,
     polygonOffset: true,
@@ -507,13 +512,37 @@ export function buildDropship(): DropshipModel {
 
   // Navigation lights: red to port, green to starboard, white strobes on
   // the fins, an amber beacon on the spine
-  const lights: NavLight[] = [
-    navLight(group, new THREE.Vector3(-2.88, 1.3, -0.4), 0xff2a1a, "steady"),
-    navLight(group, new THREE.Vector3(2.88, 1.3, -0.4), 0x1aff5a, "steady"),
-    navLight(group, new THREE.Vector3(-0.85, 3.05, -3.1), 0xffffff, "strobe", 0, 0.8),
-    navLight(group, new THREE.Vector3(0.85, 3.05, -3.1), 0xffffff, "strobe", 0.12, 0.8),
-    navLight(group, new THREE.Vector3(0, 2.52, 0.2), 0xffa020, "beacon", 0, 0.7),
-  ];
+  const lights: NavLight[] = wreck
+    ? [navLight(group, new THREE.Vector3(0, 2.52, 0.2), 0xffa020, "beacon", 0, 0.7)] // the black box, still pinging
+    : [
+        navLight(group, new THREE.Vector3(-2.88, 1.3, -0.4), 0xff2a1a, "steady"),
+        navLight(group, new THREE.Vector3(2.88, 1.3, -0.4), 0x1aff5a, "steady"),
+        navLight(group, new THREE.Vector3(-0.85, 3.05, -3.1), 0xffffff, "strobe", 0, 0.8),
+        navLight(group, new THREE.Vector3(0.85, 3.05, -3.1), 0xffffff, "strobe", 0.12, 0.8),
+        navLight(group, new THREE.Vector3(0, 2.52, 0.2), 0xffa020, "beacon", 0, 0.7),
+      ];
+
+  if (wreck) {
+    // Burned: every surface darker and duller, soot toward the nose
+    const burned = new Map<THREE.Material, THREE.Material>();
+    group.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh || lights.some((l) => l.mesh === m)) return;
+      const src = m.material as THREE.MeshStandardMaterial;
+      if (!src || !(src as THREE.MeshStandardMaterial).isMeshStandardMaterial) return;
+      let b = burned.get(src);
+      if (!b) {
+        const c = src.clone();
+        if (src.transparent && src.opacity < 1) c.opacity = Math.min(1, src.opacity + 0.1); // the canopy, smoked
+        else c.color.multiply(new THREE.Color(0.64, 0.6, 0.56));
+        c.roughness = Math.min(1, c.roughness + 0.25);
+        if (c.metalness > 0.3) c.metalness *= 0.7;
+        burned.set(src, c);
+        b = c;
+      }
+      m.material = b;
+    });
+  }
 
   return { group, leftNozzle: nozzles[0], rightNozzle: nozzles[1], lights, hulls, struts };
 }
